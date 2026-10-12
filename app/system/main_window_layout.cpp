@@ -180,6 +180,37 @@ void MainWindowLayout::buildLeftPanel()
     mPalette->setTabVisible(bindex, false);
     mTranslatable.push_back({mPalette->tabBar(), "Pipeline", bindex});
   }
+  // -----------------------------------------------------------------------------
+  // Verification
+  {
+    auto* pContainer = new QWidget(mPalette);
+    auto* pcLayout = new QVBoxLayout(pContainer);
+    pcLayout->setContentsMargins(0, theme.spacing, theme.spacing, 0);
+    pcLayout->setSpacing(theme.spacing);
+
+    mVerificationTab = new StyledFrame();
+    mVerificationTab->setBackgroundRole(StyledFrame::BackgroundRole::Base);
+    mVerificationTab->setBorderRole(StyledFrame::BorderRole::Mid);
+    mVerificationTab->setRadius(theme.borderRadius);
+    mVerificationTab->setBorderWidth(theme.borderWidth);
+
+    QVBoxLayout* behaviourLayout = new QVBoxLayout(mVerificationTab);
+    behaviourLayout->setContentsMargins(Config::CONTENT_PADDING, Config::CONTENT_PADDING, Config::CONTENT_PADDING, Config::CONTENT_PADDING);
+    mVerificationTab->setLayout(behaviourLayout);
+
+    mVerificationScrollArea = new QScrollArea(this);
+    mVerificationScrollArea->setWidgetResizable(true);
+    mVerificationScrollArea->setFrameShape(QFrame::NoFrame);
+    mVerificationScrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    mVerificationScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    mVerificationScrollArea->setWidget(mVerificationTab);
+
+    pcLayout->addWidget(mVerificationScrollArea);
+
+    auto bindex = mPalette->addTab(pContainer, QIcon(":/icons/verification.svg"), tr("Verification"));
+    mPalette->setTabVisible(bindex, false);
+    mTranslatable.push_back({mPalette->tabBar(), "Verification", bindex});
+  }
 
   // Rest of palette
   mPalette->tabBar()->setIconSize(Config::SMALL_BUTTON_SIZE);

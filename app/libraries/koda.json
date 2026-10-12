@@ -1924,6 +1924,532 @@
           }
         }
       ]
+    },
+    {
+      "type": "verification",
+      "nodes": [
+        {
+          "type": "Started",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_start.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Started" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Running",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_start.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Running" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Aborted",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_start.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Aborted" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Rejected",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_start.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Rejected" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Stopped",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_start.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Stopped" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Always",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Always" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+       {
+          "type": "Never",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Never" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Eventually",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Eventually" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Immediately after",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Immediately after" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Between",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Between" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Not",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Not" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Until",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Until" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "And",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "And" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Or",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Or" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "Implies",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "Implies" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        },
+        {
+          "type": "If",
+          "body": {"icon":"node_start.svg"},
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": { "kind": "string", "value": "If" }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": { "kind": "string", "value": "-" },
+                  "event": {"kind":"string","value":"-"},
+                  "control": {"kind":"string","value":"event_select"},
+                  "componentId": {"kind":"string","value":""},
+                  "componentType": {"kind":"string","value":""},
+                  "callId": {"kind":"string","value":""}
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {"id":"output","position":"east","type":"out"},
+            {"id":"input","position":"east","type":"in"}
+          ]
+        }
+      ]
     }
   ]
 }

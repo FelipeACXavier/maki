@@ -301,6 +301,8 @@ private:
   void onActionLogLevelChanged();                                         /// Handles log level change action.
   void onFileLoaded(const QString& file, const SaveInfo& info, const QString& error, bool fromTemplate);
   VoidResult loadLastSession();
+
+  void showTabOfType(Types::LibraryTypes type);
 };  // namespace qlementclassMainWindow:public MainWindowLayout
 
 #endif  // MAINWINDOW_H

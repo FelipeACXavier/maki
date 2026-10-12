@@ -1941,6 +1941,7 @@ void Canvas::onNodeHovered(NodeItem* node, bool entered)
         }
     });
     connect(control, &TaskNodeMenu::addFlowRequested, this, [this, node] { emit createEvent(node); });
+    connect(control, &TaskNodeMenu::addVerificationProperty, this, [this, node] { emit createVerificationProperty(node); });
     node->showControls(control, ControlProperties{
                                     .isFading = true,
                                     .position = Config::ControlPosition::Right,

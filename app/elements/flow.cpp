@@ -8,6 +8,7 @@ Flow::Flow(const QString& name, std::shared_ptr<FlowSaveInfo> storage)
     : mId((!storage->getid().isEmpty() && !storage->getid().isNull()) ? storage->getid() : QUuid::createUuid().toString())
     , mName(name)
     , mStorage(storage)
+    , mTransitions({})
 {
   mStorage->setId(this->id());
   mStorage->setName(this->name());

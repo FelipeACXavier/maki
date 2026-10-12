@@ -35,7 +35,6 @@
 #include "compiler/plugin_action_registry.h"
 #include "compiler/plugin_pipeline.h"
 #include "config.h"
-#include "data_flow_model.h"
 #include "edge_router.h"
 #include "elements/flow.h"
 #include "elements/node.h"
@@ -59,6 +58,7 @@
 #include "system/main_window_layout.h"
 #include "type_registry.h"
 #include "types.h"
+#include "verification_canvas.h"
 #include "widgets/dialogs/prompt.h"
 #include "widgets/dialogs/text_prompt.h"
 #include "widgets/language_manager.h"
@@ -305,6 +305,10 @@ void MainWindow::onSettingsChanged()
   for (const auto& section : mPipelineTab->findChildren<SectionWidget*>())
     if (auto* library = qobject_cast<LibraryContainer*>(section->content()))
       library->setColumnCount(mSettingsManager->appearance().numberOfColumns);
+
+  for (const auto& section : mVerificationTab->findChildren<SectionWidget*>())
+    if (auto* library = qobject_cast<LibraryContainer*>(section->content()))
+      library->setColumnCount(mSettingsManager->appearance().numberOfColumns);
 }
 
 void MainWindow::startUI()
@@ -318,6 +322,7 @@ void MainWindow::startUI()
 
   mUndoGroup->addStack(canvas->undoStack());
   mUndoGroup->setActiveStack(canvas->undoStack());
+  showTabOfType(Types::LibraryTypes::STRUCTURAL);
 }
 
 void MainWindow::bind()
@@ -575,6 +580,21 @@ void MainWindow::bindCanvas(Canvas* canvas)
     if (mPropertiesMenu)
       LOG_WARN_ON_FAILURE(mPropertiesMenu->onCreateEvent(node, false));
   });
+  connect(canvas, &Canvas::createVerificationProperty, this, [this](NodeItem* node) {
+    CanvasView* newView = new CanvasView(mCanvasPanel);
+    newView->setProperty(ConfigKeys::ID.toUtf8(), "propertyID");
+
+    auto* canvas = new VerificationCanvas(mRouter, newView);
+    bindCanvas(canvas);
+    newView->setScene(canvas);
+
+    // Hide all tabs in the palette but the pipeline one
+    showTabOfType(Types::LibraryTypes::VERIFICATION);
+    mPalette->setCurrentIndex(libraryTypeToIndex(Types::LibraryTypes::VERIFICATION));
+
+    mCanvasPanel->addTab(newView, QIcon(":/icons/verification.svg"), "Property");
+    mCanvasPanel->setCurrentWidget(newView);
+  });
   connect(canvas, &Canvas::transitionSelected, mPropertiesMenu, &PropertiesMenu::onTransitionSelected);
 }
 
@@ -827,6 +847,7 @@ VoidResult MainWindow::loadElements()
   dynamic_cast<QVBoxLayout*>(mStructureTab->layout())->addStretch();
   dynamic_cast<QVBoxLayout*>(mBehaviourTab->layout())->addStretch();
   dynamic_cast<QVBoxLayout*>(mPipelineTab->layout())->addStretch();
+  dynamic_cast<QVBoxLayout*>(mVerificationTab->layout())->addStretch();
 
   NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Loaded all libraries");
   return VoidResult();
@@ -879,6 +900,8 @@ VoidResult MainWindow::loadElementLibrary(const QString& name, const JSON& confi
     toolbox = mBehaviourTab;
   else if (type == ConfigKeys::PIPELINE)
     toolbox = mPipelineTab;
+  else if (type == ConfigKeys::VERIFICATION)
+    toolbox = mVerificationTab;
   else
     return VoidResult::Failed("Unknown library type: {}", type);
 
@@ -916,6 +939,8 @@ VoidResult MainWindow::loadElementLibrary(const QString& name, const JSON& confi
       nodeConfig->libraryType = Types::LibraryTypes::BEHAVIOUR;
     else if (type == ConfigKeys::PIPELINE)
       nodeConfig->libraryType = Types::LibraryTypes::PIPELINE;
+    else if (type == ConfigKeys::VERIFICATION)
+      nodeConfig->libraryType = Types::LibraryTypes::VERIFICATION;
 
     auto nodeId = QStringLiteral("%1::%2").arg(name, nodeConfig->type);
     nodeConfig->type = nodeId;
@@ -1196,9 +1221,7 @@ void MainWindow::onActionEditPipeline(const QString& pipelineId)
   canvas->populate(*pipeline);
 
   // Hide all tabs in the palette but the pipeline one
-  mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), false);
-  mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), false);
-  mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), true);
+  showTabOfType(Types::LibraryTypes::PIPELINE);
   mPalette->setCurrentIndex(libraryTypeToIndex(Types::LibraryTypes::PIPELINE));
 
   mCanvasPanel->addTab(newView, QIcon(":/icons/pipeline.svg"), pipeline->getname());
@@ -1426,20 +1449,7 @@ void MainWindow::onCanvasTabChanged(int index)
 
   mUndoGroup->setActiveStack(activeStack);
 
-  if (canvas()->type() == Types::LibraryTypes::PIPELINE)
-  {
-    // If we are closing a pipeline canvas, then we must hide it
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), false);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), false);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), true);
-  }
-  else
-  {
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), true);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), true);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), false);
-  }
-
+  showTabOfType(canvas()->type());
   NodeItem* toFocus = nullptr;
   for (const auto& item : mActiveCanvas->selectedItems())
     if (item->type() == NodeItem::Type)
@@ -1472,22 +1482,8 @@ void MainWindow::closeCanvasTab(int index)
           mActiveCanvas = qobject_cast<Canvas*>(newCanvas->scene());
           if (canvas())
           {
-            if (canvas()->type() == Types::LibraryTypes::PIPELINE)
-            {
-              // If we are closing a pipeline canvas, then we must hide it
-              mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), false);
-              mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), false);
-              mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), true);
-            }
-            else
-            {
-              mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), true);
-              mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), true);
-              mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), false);
-            }
-
-            auto libIndex = libraryTypeToIndex(canvas()->type());
-            mPalette->setCurrentIndex(libIndex);
+            showTabOfType(canvas()->type());
+            mPalette->setCurrentIndex(libraryTypeToIndex(canvas()->type()));
           }
         }
       }
@@ -1706,6 +1702,16 @@ void MainWindow::onFlowRemoved(const QString& flowId, NodeItem* node)
   LOG_WARN_ON_FAILURE(mPropertiesMenu->onFlowRemoved(flowId, node));
 }
 
+void MainWindow::showTabOfType(Types::LibraryTypes type)
+{
+  if (!mPalette)
+    return;
+
+  const auto typeIndex = libraryTypeToIndex(type);
+  for (int i = 0; i < mPalette->count(); ++i)
+    mPalette->setTabVisible(i, i == typeIndex);
+}
+
 int MainWindow::libraryTypeToIndex(Types::LibraryTypes type) const
 {
   switch (type)
@@ -1716,6 +1722,8 @@ int MainWindow::libraryTypeToIndex(Types::LibraryTypes type) const
       return 1;
     case Types::LibraryTypes::PIPELINE:
       return 2;
+    case Types::LibraryTypes::VERIFICATION:
+      return 3;
     default:
       LOG_ERROR("Unknown library type");
       return 0;

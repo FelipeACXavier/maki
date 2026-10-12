@@ -207,7 +207,7 @@ public:
    */
   BodyConfig(const QJsonObject& object);
 
-  Types::Shape shape = Types::Shape::ROUNDED_RECTANGLE;  /// Shape of the body.
+  Types::Shape shape = Types::Shape::ELLIPSE;  /// Shape of the body.
 
   QColor textColor = Qt::black;            /// Text color.
   QColor iconColor = Qt::black;            /// Icon color.

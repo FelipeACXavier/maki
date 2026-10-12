@@ -715,9 +715,9 @@ VoidResult KodaGenerator::createSimulationScene(QGraphicsScene* scene, const QJs
   if (!mTraceBuilder->buildScene(obj, scene, clickHandler, &err))
     return VoidResult::Failed("Failed to build scene: " + err.toStdString());
 
-  auto focus = getSetting("focusOnSimulation");
-  if (focus.getType() == Types::PropertyTypes::BOOLEAN && focus.getValue().toBool())
-    highlightActiveNode(obj, scene, currentTheme);
+  // auto focus = getSetting("focusOnSimulation");
+  // if (focus.getType() == Types::PropertyTypes::BOOLEAN && focus.getValue().toBool())
+  //   highlightActiveNode(obj, scene, currentTheme);
 
   return VoidResult();
 };

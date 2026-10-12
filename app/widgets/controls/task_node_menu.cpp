@@ -134,14 +134,17 @@ TaskNodeMenu::TaskNodeMenu(QWidget* parent)
 
   const QString mainIconPath = iconPathFromTheme("icon_start");
   const QString flowIconPath = iconPathFromTheme("button_addflow");
+  const QString verificationIconPath = iconPathFromTheme("button_addproperty");
   const QString subtaskIconPath = iconPathFromTheme("button_addsubtask");
 
   auto* mainWidget = new NodeActionRow(mainIconPath, tr("Open main flow"), this);
   auto* flowWidget = new NodeActionRow(flowIconPath, tr("Add flow"), this);
   auto* subtaskWidget = new NodeActionRow(subtaskIconPath, tr("Add subtask"), this);
+  auto* verificationWidget = new NodeActionRow(verificationIconPath, tr("Add verification property"), this);
   mainLayout->addWidget(mainWidget);
   mainLayout->addWidget(flowWidget);
   mainLayout->addWidget(subtaskWidget);
+  mainLayout->addWidget(verificationWidget);
 
   connect(mainWidget, &NodeActionRow::clicked, this, [this] {
     hideMenu();
@@ -154,6 +157,10 @@ TaskNodeMenu::TaskNodeMenu(QWidget* parent)
   connect(subtaskWidget, &NodeActionRow::clicked, this, [this] {
     hideMenu();
     emit addSubtaskRequested();
+  });
+  connect(verificationWidget, &NodeActionRow::clicked, this, [this] {
+    hideMenu();
+    emit addVerificationProperty();
   });
 
   auto* layout = new QVBoxLayout(this);

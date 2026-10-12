@@ -68,6 +68,7 @@ static const QString CANVAS = "canvas";
 static const QString STRUCTURAL = "structural";
 static const QString BEHAVIOURAL = "behavioural";
 static const QString PIPELINE = "pipeline";
+static const QString VERIFICATION = "verification";
 static const QString TRANSITIONS = "transitions";
 static const QString NODES = "nodes";
 static const QString CAPABILITY = "capability";
