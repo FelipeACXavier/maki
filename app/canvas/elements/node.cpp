@@ -24,8 +24,8 @@
 #include "logging.h"
 #include "macros.h"
 #include "system/undo_commands/move_node.h"
-#include "system/undo_commands/rename_node.h"
 #include "system/undo_commands/resize_node.h"
+#include "system/undo_commands/set_property.h"
 #include "widgets/controls/label_editor.h"
 
 NodeItem::NodeItem(const QString& nodeId, std::shared_ptr<NodeSaveInfo> info, const QPointF& initialPosition, std::shared_ptr<NodeConfig> nodeConfig,
@@ -422,7 +422,7 @@ void NodeItem::renameNode()
       return;
 
     if (auto canvas = qobject_cast<Canvas*>(scene()))
-      canvas->undoStack()->push(new RenameNodeCommand(id(), nodeName(), name));
+      canvas->undoStack()->push(new SetNodePropertyCommand(id(), ConfigKeys::NAME, maki::Value::createString(name)));
   };
 
   constexpr QPointF labelOffset{0.5, -0.5};

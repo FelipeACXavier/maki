@@ -431,7 +431,7 @@ void Canvas::dropEvent(QGraphicsSceneDragDropEvent* event)
     info->setParentSubFlow(subFlowId);
   }
 
-  mUndoStack->push(new AddNodeCommand(this, *info, NodeCreation::Dropping));
+  undoStack()->push(new AddNodeCommand(this, *info, NodeCreation::Dropping));
   event->acceptProposedAction();
 
   // Make sure we show that we are no longer dragging
@@ -871,7 +871,7 @@ void Canvas::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)
 
         // Remove temporary transition before AddTransitionCommand recreates it.
         removeItem(mTransition);
-        mUndoStack->push(new AddTransitionCommand(this, info));
+        undoStack()->push(new AddTransitionCommand(this, info));
       }
       else
       {
@@ -1150,7 +1150,7 @@ void Canvas::createAlignMenu(QMenu* alignMenu, const QList<Types::AlignmentNode>
 
 void Canvas::requestAlignNodes(const QList<Types::AlignmentNode>& items, Types::AlignmentMode mode, Types::AlignmentDirection direction)
 {
-  mUndoStack->push(new AlignCommand(this, items, mode, direction));
+  undoStack()->push(new AlignCommand(this, items, mode, direction));
 }
 
 void Canvas::alignNodes(const QList<Types::AlignmentNode>& nodes, Types::AlignmentMode mode, Types::AlignmentDirection direction, bool useGiven)
@@ -1214,7 +1214,7 @@ void Canvas::requestDistributeNodes()
       itemIds.append(Types::AlignmentNode{node->id(), node->pos()});
 
   if (!itemIds.isEmpty())
-    mUndoStack->push(new DistributeCommand(this, itemIds));
+    undoStack()->push(new DistributeCommand(this, itemIds));
 }
 
 void Canvas::distributeNodes(const QList<Types::AlignmentNode>& items)
@@ -1524,7 +1524,7 @@ void Canvas::deleteSelectedItems()
 
   // --------------------------------------------------------------------------
   // One user operation = one undo command.
-  mUndoStack->push(new BatchRemoveCommand(this, nodesToDelete, transitionsToDelete));
+  undoStack()->push(new BatchRemoveCommand(this, nodesToDelete, transitionsToDelete));
 }
 
 void Canvas::renameSelectedNode()
@@ -1731,7 +1731,7 @@ void Canvas::pasteCopiedItems(const QPointF& mousePosition, NodeItem* parentNode
   }
 
   // Make a macro so they are all added as one command
-  mUndoStack->beginMacro("Node paste");
+  undoStack()->beginMacro("Node paste");
   for (const auto& copy : copiedNodes)
   {
     const QPointF position = absolute ? mousePosition - copy.posRelativeToMouse : parentPosition + (copy.info.getposition() - copy.posRelativeToMouse);
@@ -1741,9 +1741,9 @@ void Canvas::pasteCopiedItems(const QPointF& mousePosition, NodeItem* parentNode
 
     // The command modifies the document.
     // The NodeAdded event creates the graphics later.
-    mUndoStack->push(new AddNodeCommand(this, info, NodeCreation::Pasting));
+    undoStack()->push(new AddNodeCommand(this, info, NodeCreation::Pasting));
   }
-  mUndoStack->endMacro();
+  undoStack()->endMacro();
 }
 
 void Canvas::pasteCopiedItems()
@@ -1849,7 +1849,7 @@ VoidResult Canvas::loadFromSave(const SaveInfo& info)
   clearCanvas();
 
   // Make sure old undo commands are not attempted in this fresh canvas
-  mUndoStack->clear();
+  undoStack()->clear();
 
   // Reset canvas
   auto canvasInfo = info.canvasInfo(id());
@@ -2051,7 +2051,7 @@ NodeItem* Canvas::materializeNode(const std::shared_ptr<NodeSaveInfo>& modelInfo
   }
 
   // Preserve the existing canvas callbacks.
-  node->nodeModified = [this](NodeItem* item) { emit nodeModified(this, item->id()); };
+  node->nodeModified = [this](NodeItem* item) { selectNode(item, true); };
   node->flowAdded = [this](PFlow flow, NodeItem* owner) { addedItemFlow(flow, owner); };
   node->nodeMoved = [this](NodeItem* item, bool done) { onNodeMoved(item, done); };
   node->geometryChanged = [this](NodeItem* item, const QRectF& oldRect) { onNodeGeometryChanged(item, oldRect); };
@@ -2485,7 +2485,7 @@ void Canvas::createSuggestedNode(const QString& nodeType, NodeItem* sourceNode)
     info.setParentId(sourceNode->id());
 
   LOG_DEBUG("Adding node {} with parent: {}", nodeType, info.getparentId());
-  mUndoStack->push(new AddNodeCommand(this, info, NodeCreation::Populating));
+  undoStack()->push(new AddNodeCommand(this, info, NodeCreation::Populating));
 }
 
 std::pair<NodeItem*, PFlow> Canvas::getFlow(const QString& flowId) const

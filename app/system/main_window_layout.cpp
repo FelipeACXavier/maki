@@ -531,6 +531,7 @@ void MainWindowLayout::buildMenuBar()
   mActionOpenRecent = file->addMenu(iconFromTheme("document-open-recent"), tr("Open Recent"));
   mTranslatable.push_back({mActionOpenRecent, "Open Recent"});
   mActionOpenRecent->setMaximumWidth(MAXIMUM_MENU_WIDTH);
+  mActionOpenRecent->setToolTipsVisible(true);
 
   file->addSeparator();
 

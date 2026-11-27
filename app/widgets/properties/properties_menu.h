@@ -14,6 +14,7 @@ class QLayout;
 class QStandardItemModel;
 class QTableView;
 class TransitionItem;
+class QUndoStack;
 
 class FlowSaveInfo;
 class NodeSaveInfo;
@@ -44,9 +45,10 @@ public:
   VoidResult onFlowRemoved(const QString& flowId, const QString& nodeId);
 
   QLayout* layout() const;
+  void setUndoStack(QUndoStack* stack);
 
 signals:
-  void propertyUpdated(const QString& parameterId, const QString& nodeId, const maki::Value& value);
+  void propertyUpdated(const QString& parameterId, const QString& nodeId, const maki::Value& value) const;
   void openParameter(const QString& parameterId);
   void nodeFocused(const QString& nodeId);
   void flowSelected(const QString& flowId, const QString& nodeId);
@@ -63,6 +65,7 @@ private:
   QDialog* mCurrentDialog = nullptr;
   StyledFrame* mFrame = nullptr;
   EventDispatcher<DocumentEvent>::Subscription mDocumentSubscription;
+  QUndoStack* mUndoStack = nullptr;  /// Pointer to the undo stack.
 
   VoidResult onNodeModified(const QString& nodeId);
 
@@ -90,4 +93,6 @@ private:
   void updateBlockName(std::shared_ptr<NodeSaveInfo> nodeInfo, const QString& componentName, const QString& eventName) const;
 
   std::shared_ptr<FlowSaveInfo> getFlowConfigOfRow(std::shared_ptr<NodeSaveInfo> nodeInfo, QTableWidget* table, int row) const;
+
+  void setNodeProperty(std::shared_ptr<NodeSaveInfo> nodeInfo, const QString& key, const maki::Value& value, bool shouldEmitSignal = true) const;
 };

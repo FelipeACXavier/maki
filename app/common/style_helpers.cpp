@@ -538,10 +538,17 @@ QString createDefaultMessage()
                  "</tr></table>");
 }
 
-QString elideLeft(const QString& text, const QWidget* const component)
+QString elideLeft(const QString& text, const QMenu* menu)
 {
-  QFontMetrics fm(component->font());
-  return fm.elidedText(text, Qt::ElideLeft, component->maximumWidth());
+  const QFontMetrics fm(menu->font());
+  const auto* style = menu->style();
+
+  const int margin = style->pixelMetric(QStyle::PM_MenuHMargin, nullptr, menu);
+  const int panel = style->pixelMetric(QStyle::PM_MenuPanelWidth, nullptr, menu);
+  const int icon = style->pixelMetric(QStyle::PM_SmallIconSize, nullptr, menu);
+  const int padding = 2 * (margin + panel) + icon + Config::SMALL_BUTTON;
+
+  return fm.elidedText(text, Qt::ElideLeft, qMax(0, menu->maximumWidth() - padding));
 }
 
 QString elideRight(const QString& text, const QWidget* const component)

@@ -181,7 +181,7 @@ void addSectionLabel(QMenu* menu, const QString& text);
  * @param component The widget to elide the text for.
  * @return QString The elided text.
  */
-QString elideLeft(const QString& text, const QWidget* const component);
+QString elideLeft(const QString& text, const QMenu* component);
 
 /**
  * @brief Elides text on the right side of a widget.

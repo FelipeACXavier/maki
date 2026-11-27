@@ -7,6 +7,7 @@
 #include <QScopedValueRollback>
 #include <QStandardItemModel>
 #include <QTableWidget>
+#include <QUndoStack>
 #include <QVBoxLayout>
 #include <oclero/qlementine/widgets/Label.hpp>
 
@@ -19,6 +20,7 @@
 #include "macros.h"
 #include "mission_parameter.h"
 #include "style_helpers.h"
+#include "system/undo_commands/set_property.h"
 #include "widgets/scroll_area.h"
 #include "widgets/structure/event_dialog.h"
 
@@ -95,6 +97,11 @@ QLayout* PropertiesMenu::layout() const
   return mFrame ? mFrame->layout() : QFrame::layout();
 }
 
+void PropertiesMenu::setUndoStack(QUndoStack* stack)
+{
+  mUndoStack = stack;
+}
+
 VoidResult PropertiesMenu::start()
 {
   mDocumentSubscription = SaveInfo::instance().subscribe([this](const DocumentEvent& event) {
@@ -118,10 +125,10 @@ VoidResult PropertiesMenu::start()
           return;
 
         // For compound values, it is easier to just rebuild the menu
-        if (data->propertyValue.isRecord())
-          onNodeModified(nodeId);
-        else if (auto* editor = findChild<maki::InputWidget*>(propertyId))
-          BLOCK_AND_SET(editor, data->propertyValue);
+        // if (data->propertyValue.isRecord())
+        onNodeModified(nodeId);
+        // else if (auto* editor = findChild<maki::InputWidget*>(propertyId))
+        //   BLOCK_AND_SET(editor, data->propertyValue);
 
         break;
       }
@@ -293,12 +300,12 @@ VoidResult PropertiesMenu::loadValueProperty(const std::shared_ptr<IParameter>& 
       if (automaticallyGenerated)
         value = maki::Value::createString(nodeInfo->getnodeId().replace(ConfigKeys::KODA_NAMESPACE, ""));
 
+      // No need to emit this update
       if (nodeInfo->getProperty("name_auto_generated"))
-        nodeInfo->setProperty("name_auto_generated", maki::Value::createBool(automaticallyGenerated));
+        setNodeProperty(nodeInfo, "name_auto_generated", maki::Value::createBool(automaticallyGenerated), false);
     }
 
-    nodeInfo->setProperty(id, value);
-    emit propertyUpdated(id, nodeId, value);
+    setNodeProperty(nodeInfo, id, value);
   });
 
   layout()->addWidget(editor);
@@ -326,9 +333,7 @@ VoidResult PropertiesMenu::loadColorProperty(const std::shared_ptr<IParameter>& 
 
     maki::Value value;
     value.data = color;
-    nodeInfo->setProperty(id, value);
-
-    emit propertyUpdated(id, nodeId, value);
+    setNodeProperty(nodeInfo, id, value);
   });
 
   layout()->addWidget(editor);
@@ -354,7 +359,7 @@ VoidResult PropertiesMenu::loadSelectProperty(const std::shared_ptr<IParameter>&
 
   BLOCK_AND_SET(editor, selected.toString());
   connect(editor, &maki::SelectorWidget::dataChanged, this,
-          [nodeId, id = property->getid(), record, items](const QString& /* text */, const QVariant& data) mutable {
+          [this, nodeId, id = property->getid(), record, items](const QString& /* text */, const QVariant& data) mutable {
             if (!data.isValid())
               return;
 
@@ -365,7 +370,7 @@ VoidResult PropertiesMenu::loadSelectProperty(const std::shared_ptr<IParameter>&
             if (const auto nodeInfo = SaveInfo::instance().getNodeWithId(nodeId))
             {
               record[ConfigKeys::VALUE.toStdString()] = items[index];
-              nodeInfo->setProperty(id, maki::Value::createRecord(record));
+              setNodeProperty(nodeInfo, id, maki::Value::createRecord(record));
             }
           });
 
@@ -394,7 +399,7 @@ VoidResult PropertiesMenu::loadLinkProperty(const std::shared_ptr<IParameter>& p
   BLOCK_AND_SET(editor, component)
 
   connect(editor, &maki::SelectorWidget::dataChanged, this,
-          [nodeId, id = property->getid(), record, targetNodes](const QString& text, const QVariant& data) mutable {
+          [this, nodeId, id = property->getid(), record, targetNodes](const QString& text, const QVariant& data) mutable {
             if (!data.isValid())
               return;
 
@@ -410,7 +415,7 @@ VoidResult PropertiesMenu::loadLinkProperty(const std::shared_ptr<IParameter>& p
             }
 
             if (const auto nodeInfo = SaveInfo::instance().getNodeWithId(nodeId))
-              nodeInfo->setProperty(id, maki::Value::createRecord(record));
+              setNodeProperty(nodeInfo, id, maki::Value::createRecord(record));
           });
 
   layout()->addWidget(editor);
@@ -522,7 +527,7 @@ VoidResult PropertiesMenu::loadComponentSelectProperty(const std::shared_ptr<IPa
                 setRecordValue(valueRecord, key, maki::Value::createString(callName));
                 setRecordValue(valueRecord, ConfigKeys::CALL_ID, maki::Value::createString(callId.toString()));
                 setRecordValue(valueRecord, ConfigKeys::ARGUMENTS, maki::Value::createList({}));
-                nodeInfo->setProperty(propertyId, maki::Value::createRecord(valueRecord));
+                setNodeProperty(nodeInfo, propertyId, maki::Value::createRecord(valueRecord));
                 argumentsGroup->clear();
                 const auto call = findCall(componentEditor->getData().toString(), callName);
                 LOG_WARN_ON_FAILURE(loadCallArguments(call, propertyId, nodeId, argumentsGroup));
@@ -555,7 +560,7 @@ VoidResult PropertiesMenu::loadComponentSelectProperty(const std::shared_ptr<IPa
               setRecordValue(valueRecord, ConfigKeys::COMPONENT_TYPE, maki::Value::createString(componentInfo.toStringList().at(1)));
               setRecordValue(valueRecord, ConfigKeys::CALL_ID, maki::Value::createString(""));
 
-              nodeInfo->setProperty(propertyId, maki::Value::createRecord(valueRecord));
+              setNodeProperty(nodeInfo, propertyId, maki::Value::createRecord(valueRecord));
               argumentsGroup->clear();
 
               if (callEditor)
@@ -648,9 +653,7 @@ VoidResult PropertiesMenu::loadCallArguments(const std::shared_ptr<FlowSaveInfo>
       arguments[static_cast<size_t>(index)] = editor->getValue();
       maki::setRecordValue(valueRecord, ConfigKeys::ARGUMENTS, maki::Value::createList(arguments));
       auto propertyValue = maki::Value::createRecord(valueRecord);
-      nodeInfo->setProperty(propertyId, propertyValue);
-
-      emit propertyUpdated(propertyId, nodeInfo->getid(), propertyValue);
+      setNodeProperty(nodeInfo, propertyId, propertyValue);
     });
     connect(editor, &maki::InputWidget::openParameter, this, [this](const QString& parameterId) { emit openParameter(parameterId); });
   }
@@ -954,5 +957,22 @@ void PropertiesMenu::updateBlockName(PNodeSaveInfo nodeInfo, const QString& comp
     return;
 
   const auto newName = componentName + (eventName.isEmpty() ? "" : " " + eventName);
-  nodeInfo->setProperty(ConfigKeys::NAME, maki::Value::createString(newName));
+  setNodeProperty(nodeInfo, ConfigKeys::NAME, maki::Value::createString(newName));
+}
+
+void PropertiesMenu::setNodeProperty(std::shared_ptr<NodeSaveInfo> nodeInfo, const QString& key, const maki::Value& value, bool shouldEmitSignal) const
+{
+  // Even if we don't have a stack, we still want to set the property
+  if (mUndoStack)
+  {
+    mUndoStack->push(new SetNodePropertyCommand(nodeInfo->getid(), key, value));
+  }
+  else
+  {
+    LOG_WARNING("Setting property, but no undo stack is available");
+    nodeInfo->setProperty(key, value);
+  }
+
+  if (shouldEmitSignal)
+    emit propertyUpdated(key, nodeInfo->getid(), value);
 }

@@ -326,6 +326,7 @@ void MainWindow::startUI()
 
   // Start all the different menus
   mPropertiesMenu->start();
+  mPropertiesMenu->setUndoStack(structureCanvas->undoStack());
   mSystemMenu->start();
   mPipelineRun->start();
 }
@@ -400,14 +401,19 @@ void MainWindow::bind()
 
   connect(mActionOpenRecent, &QMenu::aboutToShow, this, [this] {
     mActionOpenRecent->clear();
+
     const auto recentFiles = mSettingsManager->general().recentFiles;
+
     for (const auto& file : recentFiles)
     {
-      auto* action = mActionOpenRecent->addAction(elideLeft(file, mActionOpenRecent));
+      auto text = elideLeft(file, mActionOpenRecent);
+      text.replace("&", "&&");
+
+      auto* action = mActionOpenRecent->addAction(text);
+      action->setToolTip(file);
       connect(action, &QAction::triggered, this, [this, file] { onActionLoad(file); });
     }
-  });
-  // View actions =============================================================
+  });  // View actions =============================================================
   mOpenComponentsPanel->setShortcut(QKeySequence(Qt::Key_F7));
   mOpenInfoPanel->setShortcut(QKeySequence(Qt::Key_F8));
   mOpenPropertiesPanel->setShortcut(QKeySequence(Qt::Key_F9));
@@ -1391,6 +1397,7 @@ void MainWindow::onCanvasTabChanged(QWidget* widget)
     mUndoGroup->addStack(activeStack);
 
   mUndoGroup->setActiveStack(activeStack);
+  mPropertiesMenu->setUndoStack(activeStack);
 
   if (canvas()->type() == Types::LibraryTypes::PIPELINE)
   {
