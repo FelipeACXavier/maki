@@ -1,66 +1,67 @@
 #pragma once
 
+#include <QByteArray>
+#include <QHash>
+#include <QMap>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
-#include <mutex>
+#include <QString>
+#include <QStringList>
 
-#include "pipeline_action.h"
+#include "pipeline.h"  // Pipeline::Info is used for completed-run snapshots.
 #include "pipeline_context.h"
 #include "pipeline_graph.h"
 #include "result.h"
 
-class Pipeline;
-
 namespace maki
 {
+class ActionScheduler;
+class PipelineActionRegistry;
+
+// UI-facing wrapper around ActionScheduler. Each action owns a separate
+// Pipeline runner; process-detail widgets are recreated from live runners or
+// immutable completion snapshots whenever the notification is refreshed.
 class PluginPipeline : public QObject
 {
   Q_OBJECT
 public:
-  explicit PluginPipeline(Pipeline* pipeline, QObject* parent = nullptr);
-  ~PluginPipeline();
+  explicit PluginPipeline(QObject* parent = nullptr);
+  ~PluginPipeline() override;
 
   VoidResult run(const PipelineGraph& graph, const PipelineContext& context, bool clearCache);
-
   bool isRunning() const;
   VoidResult abort();
+  void setMaxParallelActions(int count);
+  int maxParallelActions() const;
+  PipelineActionRegistry* registry() const;
 
 signals:
   void nodeStarted(const QString& nodeId, const QString& displayName);
+  void runnerPipelineCreated(const QString& actionId, const QString& nodeId, Pipeline* runner);
   void nodeFinished(const QString& nodeId);
   void nodeFailed(const QString& nodeId, const QString& error);
   void pipelineStarted();
   void pipelineFinished(const QString& generationDir);
+  void processOutput(const QString& nodeId, const QByteArray& data, bool stderr);
 
 private:
-  Pipeline* mPipeline;
-  QStringList mExecutionOrder;
-  int mCurrentIndex;
-  QString mCurrentGroup;
-  PipelineContext mContext;
-  PipelineGraph mGraph;
+  ActionScheduler* mScheduler = nullptr;
   QString mProgressId;
+  QMap<QString, QString> mActiveNodes;
+  QHash<QString, QPointer<Pipeline>> mRunners;
+  QHash<QString, Pipeline::Info> mCompletedProcessInfo;
+  QHash<QString, QString> mNodeNames;
+  QHash<QString, QString> mFailedNodes;
+  QSet<QString> mSucceededNodes;
+  QStringList mNodeOrder;
+  int mCompleted = 0;
+  int mTotal = 0;
+  bool mRefreshQueued = false;
 
-  mutable std::mutex mStateMutex;
-  enum class State
-  {
-    Idle,
-    Running,
-    Aborting
-  } mRunning;
-
-  std::optional<PipelineNode> findNode(const PipelineGraph& graph, const QString& nodeId) const;
-  VoidResult validateInputs(const IPipelineAction& action, const PipelineContext& context) const;
-  Result<QList<QString>> executionOrder(const PipelineGraph& graph) const;
-
-  VoidResult runNextNode();
-  VoidResult continueAfterNode();
-  void done(const QString& message);
-
-  int mInitialCount = 0;
-  QVector<QPointer<QWidget>> mOldWidgets = {};
   QWidget* progressWidget() const;
+  void refreshProgress(bool error = false);
+  void queueProgressRefresh();
 };
 
 }  // namespace maki

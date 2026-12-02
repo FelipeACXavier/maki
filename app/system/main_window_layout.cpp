@@ -394,27 +394,6 @@ void MainWindowLayout::buildCentralPanel()
   }
 
   // -----------------------------------------------------------------
-  // Process tab
-  {
-    auto* pluginContainer = new StyledFrame(mBottomPanel);
-    pluginContainer->setBackgroundRole(StyledFrame::BackgroundRole::Base);
-    pluginContainer->setBorderRole(StyledFrame::BorderRole::Mid);
-    pluginContainer->setRadius(theme.borderRadius);
-    pluginContainer->setBorderWidth(theme.borderWidth);
-
-    QVBoxLayout* pluginLayout = new QVBoxLayout(pluginContainer);
-    pluginLayout->setContentsMargins(theme.borderWidth, theme.borderWidth, theme.borderWidth, theme.borderWidth);
-    pluginLayout->setSpacing(0);
-
-    mProcessTab = new ProcessTab(pluginContainer);
-    pluginLayout->addWidget(mProcessTab);
-
-    PROCESS_TAB_INDEX = mBottomNavigation->addItem(tr("Generation"), QIcon(":/icons/terminal.svg"));
-    auto widgetIndex = mBottomPanel->addWidget(pluginContainer);
-    assert(PROCESS_TAB_INDEX == widgetIndex);
-  }
-
-  // -----------------------------------------------------------------
   // Final detals
   connect(mBottomNavigation, &oclero::qlementine::NavigationBar::currentIndexChanged,
           [this]() { mBottomPanel->setCurrentIndex(mBottomNavigation->currentIndex()); });

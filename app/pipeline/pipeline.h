@@ -38,6 +38,7 @@ public:
   struct ProcessInfo
   {
     QString name = "";              /// Name of the process.
+    QString originalName = "";      /// Command + args of the process
     State status = State::Unknown;  /// Current status of the process.
   };
 
@@ -131,6 +132,7 @@ public:
   void endGroup() override;
 
   QWidget* progressWidget(bool subMenu = false) const;
+  static QWidget* progressWidgetFromInfo(const Info& info, bool subMenu = false);
 
 signals:
   /**
@@ -258,6 +260,12 @@ private:
     /// Process to be executed.
     QProcess* process = nullptr;
 
+    /// Command to be executed;
+    QString command = "";
+
+    // Arguments of the command
+    QStringList arguments = {};
+
     /// Policy describing behavior when the process fails.
     maki::OnFail onFail = maki::OnFail::STOP;
 
@@ -344,9 +352,9 @@ private:
 
   Info constructInfo() const;
 
-  QString getRunningTask(const GroupInfo& info) const;
-  bool tasksInError(const GroupInfo& info) const;
-  int getCompleteTasks(const GroupInfo& info) const;
+  static QString getRunningTask(const GroupInfo& info);
+  static bool tasksInError(const GroupInfo& info);
+  static int getCompleteTasks(const GroupInfo& info);
 
   void finishAbort();
 };

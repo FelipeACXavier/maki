@@ -11,7 +11,9 @@ add_library(${PROJECT_NAME}
     ${SOURCES}
 )
 
-set_target_properties(${PROJECT_NAME} PROPERTIES VERSION ${PROJECT_VERSION})
+set_target_properties(${PROJECT_NAME} PROPERTIES
+  VERSION ${PROJECT_VERSION}
+)
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Core

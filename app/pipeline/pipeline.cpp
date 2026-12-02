@@ -1,6 +1,7 @@
 #include "pipeline.h"
 
 #include <QFileInfo>
+#include <QPointer>
 #include <QProcess>
 #include <QProgressBar>
 #include <QRegularExpression>
@@ -37,6 +38,7 @@ Pipeline::Pipeline(QObject* parent)
 
 Pipeline::~Pipeline()
 {
+  blockSignals(true);
   abort(SYNC_ABORT);
 }
 
@@ -63,55 +65,70 @@ bool Pipeline::isRunning() const
 
 VoidResult Pipeline::abort(bool syncAbort)
 {
-  if (!mRunningProcess || !mRunningProcess->process)
-    return VoidResult();
-
+  // Cancellation is also valid between processes/groups. In that case there
+  // is no active QProcess, but there may still be queued commands.
   {
     std::unique_lock<std::mutex> lock(mStateMutex);
+    if (mState == State::Aborting && !syncAbort)
+      return VoidResult();
+    if (mState == State::Idle)
+      return VoidResult();
     mState = State::Aborting;
   }
 
-  auto* process = mRunningProcess->process;
-  if (process->state() == QProcess::NotRunning)
+  if (!mRunningProcess || !mRunningProcess->process)
   {
     finishAbort();
     return VoidResult();
+  }
+
+  QPointer<QProcess> process = mRunningProcess->process;
+  if (process->state() == QProcess::NotRunning)
+  {
+    finishAbort();
+    return {};
   }
 
   if (syncAbort)
   {
     process->terminate();
-    if (!process->waitForFinished(2500))
+    if (process && !process->waitForFinished(2500))
     {
       process->kill();
-      if (!process->waitForFinished(2500))
-        return VoidResult::Failed("Failed to abort running process");
+      if (process && !process->waitForFinished(2500))
+        return VoidResult::Failed("Failed to stop process after SIGKILL");
     }
+    // onFinished() may already have finalized the abort.
     finishAbort();
   }
   else
   {
-    connect(process, &QProcess::finished, this, [this](int, QProcess::ExitStatus) { finishAbort(); }, Qt::SingleShotConnection);
     process->terminate();
-
-    // Give the process 2.5 seconds to terminate gracefully.
+    // Never capture an unguarded QProcess* in a delayed callback.
     QTimer::singleShot(2500, this, [process]() {
-      if (process->state() != QProcess::NotRunning)
+      if (process && process->state() != QProcess::NotRunning)
         process->kill();
     });
+    // onFinished() is already connected in add(); it is our only asynchronous
+    // terminal path. If terminate() synchronously stopped the process, the
+    // finished signal will report it (or the NotRunning case is handled here).
   }
-
-  return VoidResult();
+  return {};
 }
 
 void Pipeline::finishAbort()
 {
-  clearGroups();
-
   {
     std::unique_lock<std::mutex> lock(mStateMutex);
+    if (mState != State::Aborting)
+      return;  // Idempotent: finishedLast is emitted exactly once.
     mState = State::Idle;
   }
+
+  const Info info = constructInfo();
+  mRunningProcess.reset();
+  clearGroups();
+  emit finishedLast(info, 130, "Aborted");
 }
 
 int Pipeline::getIndexOfGroup(const QString& name) const
@@ -147,11 +164,21 @@ void Pipeline::clearGroups()
 {
   for (auto it = mGroups.begin(); it != mGroups.end();)
   {
-    // We must keep the default group
+    for (const auto& entry : (*it)->processes)
+    {
+      if (auto* process = entry->process)
+      {
+        process->disconnect(this);
+        if (process->parent() == this)
+          process->deleteLater();
+        entry->process = nullptr;
+      }
+    }
+
     if ((*it)->name == DEFAULT_GROUP)
     {
       (*it)->processes.clear();
-      it++;
+      ++it;
     }
     else
     {
@@ -159,7 +186,9 @@ void Pipeline::clearGroups()
     }
   }
 
+  mRunningProcess.reset();
   mGroupIndex = 0;
+  mCurrentGroup.clear();
 }
 
 void Pipeline::startGroup(const QString& groupName)
@@ -187,13 +216,20 @@ void Pipeline::endGroup()
 
 VoidResult Pipeline::add(QProcess* process, maki::OnFail onFail, std::function<void(int& exitCode, QProcess::ExitStatus& status)> callback)
 {
+  if (!process)
+    return VoidResult::Failed("Null QProcess");
+
   QString exe = QStandardPaths::findExecutable(process->program());
-  if (exe.isEmpty())
+  if (exe.isEmpty() && !QFileInfo(process->program()).isExecutable())
     return VoidResult::Failed("Executable not found in PATH: {}", process->program());
 
   auto group = getGroup();
   if (!group)
     return VoidResult::Failed("Invalid group");
+
+  // Own unparented processes; a plugin may still explicitly own its process.
+  if (!process->parent())
+    process->setParent(this);
 
   connect(process, &QProcess::finished, this, &Pipeline::onFinished);
   connect(process, &QProcess::readyReadStandardOutput, this, &Pipeline::onReadyReadStandardOutput);
@@ -201,21 +237,23 @@ VoidResult Pipeline::add(QProcess* process, maki::OnFail onFail, std::function<v
   connect(process, &QProcess::errorOccurred, this, &Pipeline::onErrorOccurred);
 
   auto pp = std::make_shared<PipelineProcess>();
+  pp->command = process->program();
+  pp->arguments = process->arguments();
   pp->process = process;
   pp->onFail = onFail;
   pp->onFinish = callback;
   pp->state = State::Idle;
-
   group->processes.push_back(pp);
 
   LOG_DEBUG("Adding process to group: {} ({})", group->name, group->size());
-
   return VoidResult();
 }
 
 VoidResult Pipeline::start()
 {
-  // Always reset on startup
+  if (isRunning())
+    return VoidResult::Failed("Pipeline is already running");
+
   mGroupIndex = 0;
   mCurrentGroup.clear();
   return start(DEFAULT_GROUP, true);
@@ -226,10 +264,7 @@ VoidResult Pipeline::start(const QString& groupName, bool first)
   {
     std::unique_lock<std::mutex> lock(mStateMutex);
     if (mState == State::Aborting)
-    {
-      LOG_DEBUG("Trying to start during abort");
-      return VoidResult();
-    }
+      return VoidResult::Failed("Pipeline is aborting");
   }
 
   int index = getIndexOfGroup(groupName);
@@ -239,32 +274,35 @@ VoidResult Pipeline::start(const QString& groupName, bool first)
   auto group = mGroups.at(index);
   if (group->isEmpty())
   {
-    // We try to run the first non-empty group
     index = getIndexofFirstNonEmptyGroup();
     if (index < 0)
       return VoidResult();
 
     group = mGroups.at(index);
-    mGroupIndex = index;
   }
+  mGroupIndex = index;
 
-  int processIndex = group->getNextIndex();
+  const int processIndex = group->getNextIndex();
   if (processIndex < 0)
-    return VoidResult::Failed("Something went wrong, no process to start");
+    return VoidResult::Failed("No pending process to start");
 
   mRunningProcess = group->processes.at(processIndex);
-  if (mRunningProcess->state != State::Idle)
-    return VoidResult::Failed("Something went wrong, cannot start process that is not idle");
+  if (mRunningProcess->state != State::Idle || !mRunningProcess->process)
+    return VoidResult::Failed("Cannot start a non-idle process");
 
-  const QString programName = mRunningProcess->process->program();
-  const QStringList args = mRunningProcess->process->arguments();
-
+  auto* process = mRunningProcess->process;
+  const QString programName = process->program();
+  const QStringList args = process->arguments();
   mRunningProcess->state = State::Running;
+  {
+    // Set Running BEFORE QProcess::start(): FailedToStart may emit immediately.
+    std::unique_lock<std::mutex> lock(mStateMutex);
+    mState = State::Running;
+  }
 
   if (first)
     emit startingPipeline(constructInfo());
 
-  // LOG_DEBUG("Starting group: {}, was running {}", group->name, mCurrentGroup);
   if (mCurrentGroup != group->name)
   {
     mCurrentGroup = group->name;
@@ -272,88 +310,117 @@ VoidResult Pipeline::start(const QString& groupName, bool first)
   }
 
   emit startingProcess(constructInfo(), programName, args);
-  mRunningProcess->process->start();
+  process->start();
+  process->closeWriteChannel();
 
-  // This makes the ide work
-  mRunningProcess->process->closeWriteChannel();
-
-  if (!mRunningProcess->process->waitForStarted())
-    return VoidResult::Failed("Command not found or not executable!");
-
-  emit processStarted(constructInfo(), programName, args);
-
+  if (!process->waitForStarted())
   {
-    std::unique_lock<std::mutex> lock(mStateMutex);
-    mState = State::Running;
+    // Usually onErrorOccurred(FailedToStart) has already reported terminal
+    // failure; handle it here if Qt didn't deliver the signal.
+    if (mRunningProcess && mRunningProcess->process == process && isRunning())
+      startNextOrEnd(1, QProcess::NormalExit);
+
+    return VoidResult::Failed("Command failed to start: {}", programName);
   }
 
+  emit processStarted(constructInfo(), programName, args);
   return VoidResult();
 }
 
 void Pipeline::startNextOrEnd(int exitCode, QProcess::ExitStatus status)
 {
-  if (!mRunningProcess)
-  {
-    LOG_DEBUG("What happened here? How can we have finished with no process");
-    return;
-  }
-
-  mRunningProcess->state = exitCode == SUCCESS ? State::Done : State::Error;
-  mRunningProcess->process = nullptr;
-
-  bool aborting = false;
   {
     std::unique_lock<std::mutex> lock(mStateMutex);
-    aborting = mState == State::Aborting;
+    if (mState == State::Aborting)
+    {
+      lock.unlock();
+      finishAbort();
+      return;
+    }
   }
 
-  // LOG_DEBUG("Process ended with code: {}", exitCode);
+  if (!mRunningProcess)
+    return;
 
   auto group = getGroup();
-  if (exitCode != SUCCESS)
+  if (!group)
+    return;
+
+  mRunningProcess->state = (exitCode == SUCCESS && status == QProcess::NormalExit) ? State::Done : State::Error;
+
+  // Detach the finished process before queue progression; do not retain its
+  // signals if this Pipeline is reused for another run.
+  if (auto* process = mRunningProcess->process)
   {
-    // On failure, we clear the queue manually
-    // There is no "continue" after failure option yet
-    emit finishedGroup(constructInfo(), group->name, exitCode, aborting ? "Aborted" : "Error");
-    emit finishedLast(constructInfo(), exitCode, aborting ? "Aborted" : "Error");
+    process->disconnect(this);
+    if (process->parent() == this)
+      process->deleteLater();
+    mRunningProcess->process = nullptr;
+  }
+
+  if (exitCode != SUCCESS || status != QProcess::NormalExit)
+  {
+    const Info info = constructInfo();
+    {
+      std::unique_lock<std::mutex> lock(mStateMutex);
+      mState = State::Idle;
+    }
     clearGroups();
-
-    std::unique_lock<std::mutex> lock(mStateMutex);
-    mState = State::Idle;
-
+    emit finishedGroup(info, group->name, exitCode == SUCCESS ? 1 : exitCode, "Error");
+    emit finishedLast(info, exitCode == SUCCESS ? 1 : exitCode, "Error");
     return;
   }
 
-  if (group->getNextIndex() < 0)
+  if (group->getNextIndex() >= 0)
   {
-    emit finishedGroup(constructInfo(), group->name, exitCode, "Success");
-
-    // Check if there are more groups to run
-    LOG_DEBUG("Done running group: {}. ({} of {})", group->name, mGroupIndex + 1, mGroups.size());
-    if (mGroupIndex + 1 < mGroups.size())
+    const auto started = start(group->name);
+    if (!started && isRunning())
     {
-      // Move on to the next group
-      mGroupIndex += 1;
-      auto nextGroup = getGroup();
-      start(nextGroup->name);
-    }
-    else
-    {
-      // If everything finished, we can emit last
-      emit finishedLast(constructInfo(), exitCode, "Success");
-
-      std::unique_lock<std::mutex> lock(mStateMutex);
-      mState = State::Idle;
+      // FailedToStart may already have emitted finishedLast synchronously.
+      const Info info = constructInfo();
+      {
+        std::unique_lock<std::mutex> lock(mStateMutex);
+        mState = State::Idle;
+      }
       clearGroups();
+      emit finishedLast(info, 1, QString::fromStdString(started.ErrorMessage()));
     }
+    return;
   }
-  else
-  {
-    // LOG_DEBUG("Running next process");
 
-    // Keep running the same group
-    start(group->name);
+  emit finishedGroup(constructInfo(), group->name, SUCCESS, "Success");
+  // A listener may abort the pipeline from finishedGroup.
+  if (!isRunning())
+    return;
+
+  // Find the next nonempty group, skipping empty trailing groups.
+  for (int i = mGroupIndex + 1; i < (int)mGroups.size(); ++i)
+  {
+    if (mGroups.at(i)->getNextIndex() < 0)
+      continue;
+    mGroupIndex = i;
+    const auto started = start(mGroups.at(i)->name);
+    if (!started && isRunning())
+    {
+      // FailedToStart may already have emitted finishedLast synchronously.
+      const Info info = constructInfo();
+      {
+        std::unique_lock<std::mutex> lock(mStateMutex);
+        mState = State::Idle;
+      }
+      clearGroups();
+      emit finishedLast(info, 1, QString::fromStdString(started.ErrorMessage()));
+    }
+    return;
   }
+
+  const Info info = constructInfo();
+  {
+    std::unique_lock<std::mutex> lock(mStateMutex);
+    mState = State::Idle;
+  }
+  clearGroups();
+  emit finishedLast(info, SUCCESS, "Success");
 }
 
 bool Pipeline::handleInputData(QByteArray& data) const
@@ -406,70 +473,78 @@ void Pipeline::onReadyReadStandardError()
 
 void Pipeline::onFinished(int exitCode, QProcess::ExitStatus status)
 {
-  if (!mRunningProcess || !mRunningProcess->process)
-  {
-    LOG_WARNING("Process finished, but there are no processes running");
+  if (!mRunningProcess || !mRunningProcess->process || sender() != mRunningProcess->process)
     return;
-  }
-
-  if (mRunningProcess->onFinish &&
-      ((exitCode != SUCCESS && mRunningProcess->onFail == maki::OnFail::EXECUTE) || mRunningProcess->onFail == maki::OnFail::ALWAYS_EXECUTE))
-  {
-    mRunningProcess->onFinish(exitCode, status);
-  }
-
-  emit finished(constructInfo(), exitCode, status);
-
-  startNextOrEnd((exitCode == SUCCESS || mRunningProcess->onFail == maki::OnFail::CONTINUE) ? SUCCESS : exitCode, status);
-}
-
-void Pipeline::onErrorOccurred(QProcess::ProcessError error)
-{
-  if (!mRunningProcess || !mRunningProcess->process)
-  {
-    LOG_WARNING("Process errored, but there are no processes running");
-    return;
-  }
 
   {
     std::unique_lock<std::mutex> lock(mStateMutex);
     if (mState == State::Aborting)
     {
-      LOG_DEBUG("Process error during abort");
-      return;
+      lock.unlock();
+      finishAbort();
+      return;  // Never invoke callbacks or start another group after abort.
     }
   }
 
-  QString errorMessage = "";
-  switch (error)
-  {
-    case QProcess::ProcessError::FailedToStart:
-      errorMessage = "Process failed to start";
-      break;
-    case QProcess::ProcessError::Crashed:
-      errorMessage = "Process crashed";
-      break;
-    case QProcess::ProcessError::Timedout:
-      errorMessage = "Process timed out";
-      break;
-    case QProcess::ProcessError::ReadError:
-      errorMessage = "Could not read location";
-      break;
-    case QProcess::ProcessError::WriteError:
-      errorMessage = "Could not write location";
-      break;
-    case QProcess::ProcessError::UnknownError:
-      errorMessage = "Unknown process error";
-    default:
-      break;
-  }
-  emit errorOccurred(constructInfo(), error, errorMessage);
-  clearGroups();
+  const auto onFail = mRunningProcess->onFail;
+  const auto callback = mRunningProcess->onFinish;
+  if (callback && ((exitCode != SUCCESS && onFail == maki::OnFail::EXECUTE) || onFail == maki::OnFail::ALWAYS_EXECUTE))
+    callback(exitCode, status);
+
+  // A callback or signal observer might synchronously request cancellation.
+  if (!mRunningProcess || sender() != mRunningProcess->process)
+    return;
+
+  emit finished(constructInfo(), exitCode, status);
+
+  // An explicit CONTINUE policy only applies to a normal process exit.
+  const int effectiveExit = (status == QProcess::NormalExit && onFail == maki::OnFail::CONTINUE) ? SUCCESS : exitCode;
+  startNextOrEnd(effectiveExit, status);
+}
+
+void Pipeline::onErrorOccurred(QProcess::ProcessError error)
+{
+  if (!mRunningProcess || !mRunningProcess->process || sender() != mRunningProcess->process)
+    return;
 
   {
     std::unique_lock<std::mutex> lock(mStateMutex);
-    mState = State::Idle;
+    if (mState == State::Aborting)
+      return;  // onFinished will deliver the abort terminal event.
   }
+
+  QString errorMessage;
+  switch (error)
+  {
+    case QProcess::FailedToStart:
+      errorMessage = "Process failed to start";
+      break;
+    case QProcess::Crashed:
+      errorMessage = "Process crashed";
+      break;
+    case QProcess::Timedout:
+      errorMessage = "Process timed out";
+      break;
+    case QProcess::ReadError:
+      errorMessage = "Could not read process output";
+      break;
+    case QProcess::WriteError:
+      errorMessage = "Could not write process input";
+      break;
+    case QProcess::UnknownError:
+      errorMessage = "Unknown process error";
+      break;
+  }
+
+  emit errorOccurred(constructInfo(), error, errorMessage);
+
+  if (error == QProcess::FailedToStart)
+  {
+    // No finished signal is guaranteed for FailedToStart. Terminate once.
+    startNextOrEnd(1, QProcess::NormalExit);
+  }
+  // For Crashed, Qt emits finished() as well. For read/write errors, the
+  // process may still be alive. Do NOT clearGroups() here.
 }
 
 Pipeline::Info Pipeline::constructInfo() const
@@ -490,7 +565,8 @@ Pipeline::Info Pipeline::constructInfo() const
     for (const auto& p : g->processes)
     {
       ProcessInfo pInfo;
-      pInfo.name = p->process ? QString("%1 %2").arg(p->process->program(), p->process->arguments().join(' ')) : "Done";
+      pInfo.originalName = QString("%1 %2").arg(p->command, p->arguments.join(' '));
+      pInfo.name = p->process ? pInfo.originalName : "Done";
       pInfo.status = p->state;
       groupInfo.processes.push_back(pInfo);
     }
@@ -500,7 +576,7 @@ Pipeline::Info Pipeline::constructInfo() const
   return info;
 }
 
-QString Pipeline::getRunningTask(const GroupInfo& info) const
+QString Pipeline::getRunningTask(const GroupInfo& info)
 {
   bool allDone = true;
   for (const auto& p : info.processes)
@@ -516,25 +592,29 @@ QString Pipeline::getRunningTask(const GroupInfo& info) const
   return QString(allDone ? "Done" : "Waiting");
 }
 
-int Pipeline::getCompleteTasks(const GroupInfo& info) const
+int Pipeline::getCompleteTasks(const GroupInfo& info)
 {
   return maki::countIf<int>(info.processes, [](const auto& opt) { return opt.status == Pipeline::State::Done; });
 }
 
-bool Pipeline::tasksInError(const GroupInfo& info) const
+bool Pipeline::tasksInError(const GroupInfo& info)
 {
   return maki::anyOf(info.processes, [](const auto& opt) { return opt.status == Pipeline::State::Error; });
 }
 
 QWidget* Pipeline::progressWidget(bool subMenu) const
 {
-  const auto info = constructInfo();
+  return progressWidgetFromInfo(constructInfo(), subMenu);
+}
+
+QWidget* Pipeline::progressWidgetFromInfo(const Info& info, bool subMenu)
+{
   QWidget* container = new QWidget();
   container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
   QVBoxLayout* layout = new QVBoxLayout(container);
+  layout->setContentsMargins(subMenu ? 4 : 0, 0, 0, 0);
   layout->setSpacing(0);
-  layout->setContentsMargins(0, 0, 0, 0);
 
   // For each group, we have
   for (const auto& group : info.groupInfo)
@@ -563,9 +643,12 @@ QWidget* Pipeline::progressWidget(bool subMenu) const
 
     auto completed = getCompleteTasks(group);
     auto total = group.processes.count();
-    auto* countLabel = new QLabel(QString("%1 / %2 tasks").arg(completed).arg(total), header);
+
+    auto* countLabel = new oclero::qlementine::Label(QString("%1 / %2 tasks").arg(completed).arg(total), header);
+    countLabel->setRole(subMenu ? oclero::qlementine::TextRole::Default : oclero::qlementine::TextRole::H5);
 
     headerLayout->addWidget(nameLabel);
+    headerLayout->addStretch();
     headerLayout->addWidget(countLabel);
 
     // Progress bar

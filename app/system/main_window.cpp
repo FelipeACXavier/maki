@@ -51,6 +51,7 @@
 #include "plugin_manager.h"
 #include "plugin_tab.h"
 #include "plugin_view.h"
+#include "process_log_bridge.h"
 #include "process_tab.h"
 #include "result.h"
 #include "save_handler.h"
@@ -126,6 +127,9 @@ VoidResult MainWindow::start()
   notification::gNotificationStream = [this](logging::LogLevel level, const std::string& header, const std::string& message) {
     if (mNotificationManager)
       mNotificationManager->showNotification(QString::fromStdString(header), QString::fromStdString(message), level);
+
+    // Make sure every notification is also logged
+    logging::Log(level, "Notification", 0, std::format("{}, {}", header, message));
   };
   notification::gLongNotificationStream = [this](const QString& id, logging::LogLevel level, const std::string& header, QWidget* body) {
     if (mNotificationManager)
@@ -135,8 +139,6 @@ VoidResult MainWindow::start()
 
   for (const auto& t : AppPaths::themes())
     mThemeManager->loadDirectory(t);
-
-  // mStorage = std::make_shared<SaveInfo>();
 
   LOG_DEBUG("Starting the main window");
   mDocumentScheduler = std::make_shared<EventDispatcher<DocumentEvent>>();
@@ -148,9 +150,9 @@ VoidResult MainWindow::start()
   mLanguageManager = std::make_shared<LanguageManager>(this);
   mRouter = std::make_shared<EdgeRouter>();
 
-  auto processPipeline = new Pipeline(this);
+  // auto processPipeline = new Pipeline(this);
   mPipeline = new Pipeline(this);
-  mPluginPipeline = new maki::PluginPipeline(processPipeline, this);
+  mPluginPipeline = new maki::PluginPipeline(this);
   mLogger = new Logger(this);
   mNotificationManager = new NotificationManager(mEditorWorkspace, this);
   mPluginManager = std::make_unique<PluginManager>(mPipeline, this);
@@ -163,8 +165,7 @@ VoidResult MainWindow::start()
   mHostServices->setPluginTab(mPluginTab);
   mHostServices->setLogger(mLogger);
 
-  mProcessTab->addPipeline(mPipeline);
-  mProcessTab->addPipeline(processPipeline);
+  new ProcessLogBridge(mPipeline, mLogTable, "Plugins", "plugin.install", "shared");
 
   startUI();
   bind();
@@ -269,6 +270,9 @@ void MainWindow::onSettingsChanged()
   if (mSaveHandler)
     mSaveHandler->setLastDir(mSettingsManager->general().lastOpenFileDir);
 
+  if (mNotificationManager)
+    mNotificationManager->settingsChanged(mSettingsManager->general());
+
 #ifdef TRACE_LOGS
   if (mSettingsManager->general().enableDebugLogs)
     logging::gMinLogLevel = logging::LogLevel::Trace;
@@ -296,12 +300,6 @@ void MainWindow::onSettingsChanged()
 
   if (mRouter)
     mRouter->setRouteOption((EdgeRouter::Option)mSettingsManager->appearance().edgeShape);
-
-  if (mProcessTab)
-  {
-    mProcessTab->setMergedLogs(mSettingsManager->plugins().showCombinedLogs);
-    mProcessTab->onSettingsChanged(mSettingsManager->general());
-  }
 
   // Update node palette
   for (const auto& section : mPalette->findChildren<SectionWidget*>())
@@ -594,6 +592,18 @@ void MainWindow::bind()
   connect(mSettingsManager.get(), &SettingsManager::settingsChanged, this, &MainWindow::onSettingsChanged);
 
   // Pipeline stuff =============================================================
+  connect(mPluginPipeline, &maki::PluginPipeline::runnerPipelineCreated, this, [this](const QString& actionId, const QString& nodeId, Pipeline* runner) {
+    if (!runner || !mLogTable)
+      return;
+
+    QString source = actionId.section('.', 0, 0);
+    if (source.isEmpty())
+      source = "Pipeline";
+    else
+      source[0] = source[0].toUpper();
+
+    new ProcessLogBridge(runner, mLogTable, source, actionId, nodeId);
+  });
   connect(mPluginPipeline, &maki::PluginPipeline::pipelineStarted, [this] { toggleGenerationButton(true); });
   connect(mPluginPipeline, &maki::PluginPipeline::pipelineFinished, [this](const QString& outputFolder) {
     if (!outputFolder.isEmpty())
@@ -1247,14 +1257,9 @@ VoidResult MainWindow::onActionSave()
 
   auto saved = mSaveHandler->saveProject(SaveInfo::instance());
   if (saved)
-  {
     NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Saved project: {}", SaveInfo::instance().name.toStdString());
-  }
   else
-  {
-    LOG_ERROR(saved.ErrorMessage());
     NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "Could not save project: {}\n{}", SaveInfo::instance().name.toStdString(), saved.ErrorMessage());
-  }
 
   return saved;
 }
@@ -1269,14 +1274,9 @@ void MainWindow::onActionSaveAs()
 
   auto saved = mSaveHandler->saveProjectAs(SaveInfo::instance());
   if (saved)
-  {
     NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Saved project: {}", SaveInfo::instance().name.toStdString());
-  }
   else
-  {
-    LOG_ERROR(saved.ErrorMessage());
     NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "Could not save project: {}\n{}", SaveInfo::instance().name.toStdString(), saved.ErrorMessage());
-  }
 }
 
 void MainWindow::onActionLoad(const QString& filename, bool fromTemplate)
@@ -1312,7 +1312,6 @@ void MainWindow::onFileLoaded(const QString& file, const SaveInfo& info, const Q
 {
   if (!error.isEmpty())
   {
-    LOG_ERROR("Failed to load project: {}", error);
     NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "Failed to load project.\n{}", error);
     return;
   }
@@ -1442,10 +1441,6 @@ void MainWindow::closeCanvasTab(QWidget* page)
   {
     LOG_DEBUG("Closing editor tab");
     Q_UNUSED(textView);
-  }
-  else if (ProcessTab* processView = qobject_cast<ProcessTab*>(page))
-  {
-    processView->hide();
   }
 
   mEditorWorkspace->closeEditor(editorId);

@@ -1,352 +1,256 @@
 #include "plugin_pipeline.h"
 
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QProgressBar>
+#include <QSvgWidget>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <mutex>
+#include <QWidget>
 #include <oclero/qlementine.hpp>
 #include <oclero/qlementine/widgets/Label.hpp>
 
+#include "action_scheduler.h"
+#include "app_configs.h"
 #include "logging.h"
-#include "macros.h"
 #include "notifications.h"
-#include "pipeline.h"
-#include "pipeline_action.h"
 #include "plugin_action_registry.h"
-#include "result.h"
 #include "widgets/progress_bar.h"
 
 namespace maki
 {
-PluginPipeline::PluginPipeline(Pipeline* pipeline, QObject* parent)
+static const QString ERROR_ICON = ":/icons/reject.svg";
+static const QString SUCCESS_ICON = ":/icons/accept.svg";
+static const QString RUNNING_ICON = ":/icons/running.svg";
+
+PluginPipeline::PluginPipeline(QObject* parent)
     : QObject(parent)
-    , mPipeline(pipeline)
+    , mScheduler(new ActionScheduler(&PipelineActionRegistry::instance(), this))
 {
-  connect(mPipeline, &Pipeline::finishedLast, this, [this](const Pipeline::Info& info, int exitCode, const QString& message) {
-    if (exitCode == 0)
-      mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget());
-    else
-      mProgressId = NOTIFY_LONG_ERROR(mProgressId, "Pipeline Progress", progressWidget());
+  connect(mScheduler, &ActionScheduler::started, this, &PluginPipeline::pipelineStarted);
 
-    mOldWidgets.push_back(mPipeline->progressWidget(true));
+  // Note: your local code has renamed the original runnerCreated signal to
+  // runnerPipelineCreated. If the scheduler still uses runnerCreated, change
+  // only the sender signal identifier on the next line.
+  connect(mScheduler, &ActionScheduler::runnerPipelineCreated, this, [this](const QString& actionId, const QString& nodeId, Pipeline* runner) {
+    if (!runner)
+      return;
 
-    if (exitCode == 0)
+    mRunners.insert(nodeId, runner);
+
+    // Refresh on process transitions, NOT on every stdout/stderr chunk.
+    // The per-process 'finished' signal fires before Pipeline advances its
+    // internal status, so use a queued refresh rather than rendering inline.
+    connect(runner, &Pipeline::startingProcess, this, [this](const Pipeline::Info&, const QString&, const QStringList&) { queueProgressRefresh(); });
+    connect(runner, &Pipeline::processStarted, this, [this](const Pipeline::Info&, const QString&, const QStringList&) { queueProgressRefresh(); });
+    connect(runner, &Pipeline::finished, this, [this](const Pipeline::Info&, int, QProcess::ExitStatus) { queueProgressRefresh(); });
+    connect(runner, &Pipeline::finishedGroup, this, [this](const Pipeline::Info&, const QString&, int, const QString&) { queueProgressRefresh(); });
+
+    // Pipeline::finishedLast receives an Info snapshot constructed before
+    // its groups are cleared. Keep it because the scheduler deletes runners.
+    connect(runner, &Pipeline::finishedLast, this, [this, nodeId](const Pipeline::Info& info, int, const QString&) {
+      mRunners[nodeId] = nullptr;
+      mCompletedProcessInfo.insert(nodeId, info);
+      queueProgressRefresh();
+    });
+
+    emit runnerPipelineCreated(actionId, nodeId, runner);
+    queueProgressRefresh();
+  });
+  connect(mScheduler, &ActionScheduler::nodeStarted, this, [this](const QString& id, const QString& displayName) {
+    mActiveNodes.insert(id, displayName);
+    mNodeNames.insert(id, displayName);
+    emit nodeStarted(id, displayName);
+    refreshProgress();
+  });
+  connect(mScheduler, &ActionScheduler::nodeFinished, this, [this](const QString& id) {
+    mActiveNodes.remove(id);
+    mSucceededNodes.insert(id);
+    ++mCompleted;
+    emit nodeFinished(id);
+    refreshProgress(false);
+  });
+  connect(mScheduler, &ActionScheduler::nodeFailed, this, [this](const QString& id, const QString& error) {
+    mActiveNodes.remove(id);
+    mFailedNodes.insert(id, error);
+    emit nodeFailed(id, error);
+    refreshProgress(true);
+  });
+  connect(mScheduler, &ActionScheduler::processOutput, this, &PluginPipeline::processOutput);
+  connect(mScheduler, &ActionScheduler::finished, this, [this](bool success, const QString& message) {
+    if (success)
     {
-      mContext.commitPendingArtifact();
-      QTimer::singleShot(0, this, [this]() {
-        auto continued = continueAfterNode();
-        if (!continued)
-        {
-          LOG_WARNING(continued.ErrorMessage());
-          NOTIFY_LONG_ERROR(mProgressId, "Pipeline Progress", progressWidget());
-          NOTIFY_ERROR("Pipeline Progress", continued.ErrorMessage());
-        }
-      });
+      refreshProgress();
+      emit pipelineFinished(message);
     }
     else
     {
-      QTimer::singleShot(0, this, [this]() { done(""); });
+      refreshProgress(true);
+      NOTIFY_ERROR("Pipeline Progress", "{}", message);
+      emit pipelineFinished(QString());
     }
-  });
-  connect(mPipeline, &Pipeline::errorOccurred, this, [this](const Pipeline::Info& info, QProcess::ProcessError /* error */, const QString& message) {
-    LOG_INFO("Error occurred: {}", message);
-    mProgressId = NOTIFY_LONG_ERROR(mProgressId, "Pipeline Progress", progressWidget());
-  });
-  connect(mPipeline, &Pipeline::startingPipeline, this,
-          [this](const Pipeline::Info& info) { mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget()); });
-  connect(mPipeline, &Pipeline::startingGroup, this,
-          [this](const Pipeline::Info& info, const QString& groupName) { mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget()); });
-  connect(mPipeline, &Pipeline::processStarted, this, [this](const Pipeline::Info& info, const QString& process, const QStringList& /* arguments */) {
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget());
-  });
-  connect(mPipeline, &Pipeline::finishedGroup, this, [this](const Pipeline::Info& info, const QString& groupName, int exitCode, const QString& message) {
-    if (exitCode == 0)
-      mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget());
-    else
-      mProgressId = NOTIFY_LONG_ERROR(mProgressId, "Pipeline Progress", progressWidget());
   });
 }
 
-PluginPipeline::~PluginPipeline()
+PluginPipeline::~PluginPipeline() = default;
+
+PipelineActionRegistry* PluginPipeline::registry() const
 {
+  return &PipelineActionRegistry::instance();
 }
 
 bool PluginPipeline::isRunning() const
 {
-  std::unique_lock<std::mutex> lock(mStateMutex);
-  return mRunning == State::Running;
+  return mScheduler->isRunning();
+}
+
+void PluginPipeline::setMaxParallelActions(int count)
+{
+  mScheduler->setMaxParallelActions(count);
+}
+
+int PluginPipeline::maxParallelActions() const
+{
+  return mScheduler->maxParallelActions();
 }
 
 VoidResult PluginPipeline::abort()
 {
-  if (!isRunning())
-    return VoidResult();
-
-  {
-    std::unique_lock<std::mutex> lock(mStateMutex);
-    mRunning = State::Aborting;
-  }
-
-  if (mPipeline->isRunning())
-    RETURN_ON_FAILURE(mPipeline->abort());
-
-  return VoidResult();
-}
-
-VoidResult PluginPipeline::runNextNode()
-{
-  if (mCurrentIndex >= mExecutionOrder.size())
-  {
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget());
-    if (mPipeline)
-      mOldWidgets.push_back(mPipeline->progressWidget(true));
-
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", nullptr);
-
-    done(mContext.projectDir.absolutePath());
-    return VoidResult();
-  }
-
-  if (!isRunning())
-    return VoidResult::Failed("Run cancelled");
-
-  const auto nodeId = mExecutionOrder.at(mCurrentIndex);
-  const auto node = findNode(mGraph, nodeId);
-  if (!node)
-    return VoidResult::Failed("Pipeline node does not exist: {}", nodeId);
-
-  auto action = PipelineActionRegistry::instance().action(node->actionId);
-  if (!action)
-    return VoidResult::Failed("Pipeline action is not registered: {}", node->actionId);
-
-  auto validation = validateInputs(*action, mContext);
-  if (!validation)
-    return validation;
-
-  auto args = node->parameters;
-  if (args.empty())
-    args = action->defaultParameters();
-
-  for (const auto& arg : args)
-    LOG_DEBUG("Running with: {} {}", arg.first, arg.second.toString());
-
-  auto result = action->run(mContext, args, mPipeline);
-  if (!result)
-    return result;
-
-  LOG_INFO("Done running action {}, pipeline size: {}", action->id(), mPipeline->size());
-  if (mPipeline->size() == 0)
-  {
-    for (const auto& a : result.Value())
-      mContext.addArtifact(a);
-
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget());
-
-    return continueAfterNode();
-  }
-
-  for (const auto& a : result.Value())
-    mContext.addPendingArtifact(a);
-
-  mPipeline->start();
-
-  return VoidResult();
-}
-
-VoidResult PluginPipeline::continueAfterNode()
-{
-  ++mCurrentIndex;
-  auto ran = runNextNode();
-  if (!ran.IsSuccess())
-    done("");
-
-  return ran;
+  return mScheduler->abort();
 }
 
 VoidResult PluginPipeline::run(const PipelineGraph& graph, const PipelineContext& context, bool clearCache)
 {
-  mGraph = graph;
-  if (clearCache || mContext.artifacts().isEmpty())
-    mContext = context;
+  if (isRunning())
+    return VoidResult::Failed("A plugin pipeline is already running");
 
-  mCurrentIndex = 0;
-  auto orderResult = executionOrder(graph);
-  if (!orderResult)
-    return VoidResult::Failed(orderResult.ErrorMessage());
-
-  mOldWidgets.clear();
-  mProgressId.clear();
-  mExecutionOrder = orderResult.Value();
-
+  PipelineContext executionContext = context;
+  if (!clearCache)
   {
-    std::unique_lock<std::mutex> lock(mStateMutex);
-    mRunning = State::Running;
+    const auto previous = mScheduler->context().artifacts();
+    for (auto it = previous.cbegin(); it != previous.cend(); ++it)
+      executionContext.addArtifact(it.value());
+    const auto incoming = context.artifacts();
+    for (auto it = incoming.cbegin(); it != incoming.cend(); ++it)
+      executionContext.addArtifact(it.value());
   }
 
-  emit pipelineStarted();
-
-  auto ran = runNextNode();
-  if (!ran.IsSuccess())
-    done("");
-
-  return ran;
-}
-
-void PluginPipeline::done(const QString& message)
-{
-  {
-    std::unique_lock<std::mutex> lock(mStateMutex);
-    mRunning = State::Idle;
-  }
-
-  emit pipelineFinished(message);
-}
-
-std::optional<PipelineNode> PluginPipeline::findNode(const PipelineGraph& graph, const QString& nodeId) const
-{
-  auto node = maki::findBy(graph.nodes, &PipelineNode::id, nodeId);
-  if (node)
-    return *node;
-
-  return std::nullopt;
-}
-
-VoidResult PluginPipeline::validateInputs(const IPipelineAction& action, const PipelineContext& context) const
-{
-  auto type = maki::findIf(action.consumes(), [&context](const auto& opt) { return !context.hasType(opt); });
-
-  // We must check in the execution context if there are any artefacts of the types we need
-  if (type)
-    return VoidResult::Failed("Action '{}' requires artefact type '{}', but none exists.", action.id(), *type);
-
-  return VoidResult();
-}
-
-Result<QList<QString>> PluginPipeline::executionOrder(const PipelineGraph& graph) const
-{
-  // Here, we need to add the start node that gives type diagram
-
-  QMap<QString, QList<QString>> outgoing;
-  QMap<QString, int> indegree;
-
+  mActiveNodes.clear();
+  mRunners.clear();
+  mCompletedProcessInfo.clear();
+  mNodeNames.clear();
+  mFailedNodes.clear();
+  mSucceededNodes.clear();
+  mNodeOrder.clear();
   for (const auto& node : graph.nodes)
-    indegree.insert(node.id, 0);
-
-  for (const auto& edge : graph.edges)
   {
-    if (!indegree.contains(edge.from))
-      return Result<QList<QString>>::Failed("Unknown source node '{}' going to '{}", edge.from, edge.to);
-
-    if (!indegree.contains(edge.to))
-      return Result<QList<QString>>::Failed("Unknown target node '{}' coming from '{}", edge.to, edge.from);
-
-    outgoing[edge.from].append(edge.to);
-    indegree[edge.to]++;
+    mNodeOrder.push_back(node.id);
+    mNodeNames.insert(node.id, node.displayName.isEmpty() ? node.actionId : node.displayName);
   }
 
-  QList<QString> queue;
-  for (auto it = indegree.begin(); it != indegree.end(); ++it)
-    if (it.value() == 0)
-      queue.append(it.key());
+  mCompleted = 0;
+  mTotal = graph.nodes.size();
+  mProgressId.clear();
+  mRefreshQueued = false;
 
-  QList<QString> order;
+  return mScheduler->run(graph, executionContext);
+}
 
-  while (!queue.isEmpty())
-  {
-    const auto current = queue.takeFirst();
-    order.append(current);
+void PluginPipeline::queueProgressRefresh()
+{
+  if (mRefreshQueued)
+    return;
 
-    for (const auto& next : outgoing.value(current))
-    {
-      indegree[next]--;
+  mRefreshQueued = true;
+  QTimer::singleShot(0, this, [this]() {
+    mRefreshQueued = false;
+    if (mScheduler->isRunning())
+      refreshProgress();
+  });
+}
 
-      if (indegree[next] == 0)
-        queue.append(next);
-    }
-  }
-
-  if (order.size() != graph.nodes.size())
-    return Result<QList<QString>>::Failed("Pipeline graph contains a cycle");
-
-  return Result<QList<QString>>(order);
+void PluginPipeline::refreshProgress(bool error)
+{
+  if (error)
+    mProgressId = NOTIFY_LONG_ERROR(mProgressId, "Pipeline Progress", progressWidget());
+  else
+    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Pipeline Progress", progressWidget());
 }
 
 QWidget* PluginPipeline::progressWidget() const
 {
-  QWidget* container = new QWidget();
-  container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  auto* container = new QWidget();
+  container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  auto* layout = new QVBoxLayout(container);
 
-  QVBoxLayout* layout = new QVBoxLayout(container);
-  auto* qlementineStyle = oclero::qlementine::appStyle();
-  if (!qlementineStyle)
-    return container;
-
-  const auto theme = qlementineStyle->theme();
+  auto* style = oclero::qlementine::appStyle();
+  const auto theme = style->theme();
   layout->setContentsMargins(theme.spacing, theme.spacing, theme.spacing, theme.spacing);
   layout->setSpacing(theme.spacing);
 
-  // For each group, we have
-  auto* row = new QWidget(container);
-  row->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  auto* summary = new QLabel(QString("%1 / %2 actions completed").arg(mCompleted).arg(mTotal), container);
+  layout->addWidget(summary);
 
-  auto* rowLayout = new QVBoxLayout(row);
-  rowLayout->setContentsMargins(0, 0, 0, 0);
-  rowLayout->setSpacing(theme.spacing);
-
-  // Header row: group name + count
-  auto* header = new QWidget(row);
-  header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-
-  auto* headerLayout = new QHBoxLayout(header);
-  headerLayout->setContentsMargins(0, 0, 0, 0);
-  headerLayout->setSpacing(theme.spacing);
-
-  auto* nameLabel = new oclero::qlementine::Label("Tasks", header);
-  nameLabel->setRole(oclero::qlementine::TextRole::H4);
-  nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-
-  const auto completed = mCurrentIndex;
-  const auto total = mExecutionOrder.size();
-  auto* countLabel = new QLabel(QString("%1 / %2").arg(completed).arg(total), header);
-
-  headerLayout->addWidget(nameLabel);
-  headerLayout->addWidget(countLabel);
-
-  // Progress bar
-  auto* progress = new maki::ProgressBar(row);
-  progress->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  progress->setRange(0, total);
-  progress->setValue(completed);
+  auto* progress = new maki::ProgressBar(container);
+  progress->setRange(0, mTotal > 0 ? mTotal : 1);
+  progress->setValue(mCompleted);
   progress->setTextVisible(false);
+  layout->addWidget(progress);
 
-  // Current task label
-  QWidget* currentTaskWidget = nullptr;
-  if (mPipeline && mPipeline->size() > 0)
+  QStringList availableNodes;
+  for (const auto& key : mRunners.keys())
+    availableNodes << key;
+
+  // Stable graph order makes the notification easier to read when parallel
+  // actions finish in nondeterministic order.
+  int nodeIndex = 1;
+  for (const auto& id : mNodeOrder)
   {
-    currentTaskWidget = mPipeline->progressWidget(true);
-    currentTaskWidget->setParent(row);
+    const bool running = mActiveNodes.contains(id);
+    const bool succeeded = mSucceededNodes.contains(id);
+    const bool failed = mFailedNodes.contains(id);
+    if (!running && !succeeded && !failed)
+      continue;  // Don't clutter the notification with pending actions.
+
+    auto* panel = new QFrame(container);
+    panel->setFrameShape(QFrame::StyledPanel);
+
+    auto* panelLayout = new QVBoxLayout(panel);
+    panelLayout->setContentsMargins(theme.spacing, 0, theme.spacing, 0);
+    panelLayout->setSpacing(theme.spacing);
+
+    const auto iconPath = QString(failed ? ERROR_ICON : succeeded ? SUCCESS_ICON : RUNNING_ICON);
+    auto* icon = new QSvgWidget(iconPath, container);
+    icon->setFixedSize(Config::SMALL_BUTTON_SIZE);
+
+    auto* heading = new oclero::qlementine::Label(QString("%1 - %2").arg(nodeIndex++).arg(mNodeNames.value(id, id)), panel);
+    heading->setRole(oclero::qlementine::TextRole::H5);
+
+    auto* headerRow = new QWidget(panel);
+    auto* rowLayout = new QHBoxLayout(headerRow);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setSpacing(theme.spacing);
+
+    rowLayout->addWidget(heading);
+    rowLayout->addWidget(icon);
+    panelLayout->addWidget(headerRow);
+
+    const auto completed = mCompletedProcessInfo.constFind(id);
+    if (completed != mCompletedProcessInfo.cend())
+    {
+      // Completed action: reconstruct its detailed progress from the snapshot.
+      panelLayout->addWidget(Pipeline::progressWidgetFromInfo(completed.value(), true));
+    }
+    else if (auto* runner = mRunners.value(id).data())
+    {
+      // Running action: use its current progress information.
+      panelLayout->addWidget(runner->progressWidget(true));
+    }
+
+    layout->addWidget(panel);
   }
-  else if (mCurrentIndex < mExecutionOrder.size())
-  {
-    const auto nodeId = mExecutionOrder.at(mCurrentIndex);
-    const auto node = findNode(mGraph, nodeId);
-    currentTaskWidget = new oclero::qlementine::Label(node->displayName, row);
-    qobject_cast<oclero::qlementine::Label*>(currentTaskWidget)->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    qobject_cast<oclero::qlementine::Label*>(currentTaskWidget)->setWordWrap(false);
-    qobject_cast<oclero::qlementine::Label*>(currentTaskWidget)->setRole(oclero::qlementine::TextRole::H5);
-  }
-
-  rowLayout->addWidget(header);
-  rowLayout->addWidget(progress);
-  for (const QPointer<QWidget>& old : mOldWidgets)
-    if (old)
-      rowLayout->addWidget(old);
-
-  if (currentTaskWidget)
-    rowLayout->addWidget(currentTaskWidget);
-
-  layout->addWidget(row);
-
   return container;
 }
+
 }  // namespace maki

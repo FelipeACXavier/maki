@@ -17,7 +17,6 @@ class QTextBrowser;
 class QComboBox;
 class QPushButton;
 class PropertiesMenu;
-class ProcessTab;
 class QUndoGroup;
 class GeneratedFilesPanel;
 class SectionWidget;
@@ -84,7 +83,6 @@ protected:
   oclero::qlementine::NavigationBar* mBottomNavigation;  /// Pointer to the bottom navigation bar.
   LogTableWidget* mLogTable;                             /// Pointer to the log table widget.
   QTextBrowser* mInfoText;                               /// Pointer to the info text browser.
-  ProcessTab* mProcessTab;                               /// Pointer to the process tab.
   maki::MissionParameterWidget* mMissionParameters;
   maki::TypeEditor* mTypeEditor;
 
@@ -159,7 +157,6 @@ protected:
 
   int INFO_TAB = 0;                 /// Index of the info tab.
   int LOG_TAB_INDEX = 0;            /// Index of the log tab.
-  int PROCESS_TAB_INDEX = 0;        /// Index of the process tab.
   int MISSION_PARAMETER_INDEX = 0;  /// Index of the mission parameter tab.
   int TYPE_EDITOR_INDEX = 0;        /// Index of the type editor tab.
   QString DEFAULT_TEMPLATE = "";

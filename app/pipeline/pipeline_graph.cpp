@@ -6,27 +6,31 @@
 
 #include "document/node_info.h"
 #include "document/transition_info.h"
+#include "keys.h"
 #include "logging.h"
 
 namespace maki
 {
 Result<PipelineNode> PipelineNode::fromJson(const QJsonObject& object)
 {
-  if (!object.contains("id"))
+  if (!object.contains(ConfigKeys::ID))
     return Result<PipelineNode>::Failed("Missing node id");
-  else if (!object.contains("actionId"))
+  else if (!object.contains(ConfigKeys::ACTION_ID))
     return Result<PipelineNode>::Failed("Missing node actionId");
 
   PipelineNode node;
-  node.id = object["id"].toString();
-  node.actionId = object["actionId"].toString();
+  node.id = object[ConfigKeys::ID].toString();
+  node.actionId = object[ConfigKeys::ACTION_ID].toString();
 
-  if (object.contains("parameters") && object["parameters"].isArray())
+  if (object.contains(ConfigKeys::PARAMETERS) && object[ConfigKeys::PARAMETERS].isArray())
   {
-    for (const auto& obj : object["parameters"].toArray())
+    for (const auto& obj : object[ConfigKeys::PARAMETERS].toArray())
     {
+      if (!obj.isObject())
+        continue;
+
       auto param = obj.toObject();
-      node.parameters[param["key"].toString()] = maki::Value::fromJson(param["value"].toObject());
+      node.parameters[param[ConfigKeys::KEY].toString()] = maki::Value::fromJson(param[ConfigKeys::VALUE].toObject());
     }
   }
 
@@ -41,14 +45,14 @@ void PipelineNode::print() const
 
 Result<PipelineEdge> PipelineEdge::fromJson(const QJsonObject& object)
 {
-  if (!object.contains("from"))
+  if (!object.contains(ConfigKeys::FROM))
     return Result<PipelineEdge>::Failed("Missing edge from");
-  else if (!object.contains("to"))
+  else if (!object.contains(ConfigKeys::TO))
     return Result<PipelineEdge>::Failed("Missing edge to");
 
   PipelineEdge edge;
-  edge.from = object["from"].toString();
-  edge.to = object["to"].toString();
+  edge.from = object[ConfigKeys::FROM].toString();
+  edge.to = object[ConfigKeys::TO].toString();
 
   return edge;
 }
@@ -61,21 +65,21 @@ void PipelineEdge::print() const
 
 Result<PipelineGraph> PipelineGraph::fromJson(const QJsonObject& object)
 {
-  if (!object.contains("id"))
+  if (!object.contains(ConfigKeys::ID))
     return Result<PipelineGraph>::Failed("Missing graph id");
-  else if (!object.contains("version"))
+  else if (!object.contains(ConfigKeys::VERSION))
     return Result<PipelineGraph>::Failed("Missing graph version");
-  else if (!object.contains("name"))
+  else if (!object.contains(ConfigKeys::NAME))
     return Result<PipelineGraph>::Failed("Missing graph name");
 
   PipelineGraph graph;
-  graph.id = object["id"].toString();
-  graph.name = object["name"].toString();
-  graph.version = PluginVersion::fromString(object["version"].toString());
+  graph.id = object[ConfigKeys::ID].toString();
+  graph.name = object[ConfigKeys::NAME].toString();
+  graph.version = PluginVersion::fromString(object[ConfigKeys::VERSION].toString());
 
-  if (object.contains("nodes"))
+  if (object.contains(ConfigKeys::NODES))
   {
-    for (const auto& node : object["nodes"].toArray())
+    for (const auto& node : object[ConfigKeys::NODES].toArray())
     {
       auto result = PipelineNode::fromJson(node.toObject());
       if (!result)
@@ -85,9 +89,9 @@ Result<PipelineGraph> PipelineGraph::fromJson(const QJsonObject& object)
     }
   }
 
-  if (object.contains("edges"))
+  if (object.contains(ConfigKeys::EDGES))
   {
-    for (const auto& edge : object["edges"].toArray())
+    for (const auto& edge : object[ConfigKeys::EDGES].toArray())
     {
       auto result = PipelineEdge::fromJson(edge.toObject());
       RETURN_ON_FAILURE_AS(result, PipelineGraph);
@@ -114,41 +118,41 @@ QJsonObject PipelineGraph::toJson() const
 {
   QJsonObject object;
 
-  object["version"] = version.toString();
-  object["id"] = id;
-  object["name"] = name;
+  object[ConfigKeys::VERSION] = version.toString();
+  object[ConfigKeys::ID] = id;
+  object[ConfigKeys::NAME] = name;
 
   QJsonArray nodeArray;
   for (const auto& node : nodes)
   {
     QJsonObject nodeObject;
-    nodeObject["id"] = node.id;
-    nodeObject["action"] = node.actionId;
+    nodeObject[ConfigKeys::ID] = node.id;
+    nodeObject[ConfigKeys::ACTION_ID] = node.actionId;
     QJsonArray params;
     for (const auto& [key, value] : node.parameters)
     {
       QJsonObject param;
-      param["key"] = key;
-      param["value"] = value.toJson();
+      param[ConfigKeys::KEY] = key;
+      param[ConfigKeys::VALUE] = value.toJson();
       params.append(param);
     }
-    nodeObject["parameters"] = params;
+    nodeObject[ConfigKeys::PARAMETERS] = params;
     nodeArray.append(nodeObject);
   }
 
-  object["nodes"] = nodeArray;
+  object[ConfigKeys::NODES] = nodeArray;
 
   QJsonArray edgeArray;
   for (const auto& edge : edges)
   {
     QJsonObject edgeObject;
-    edgeObject["from"] = edge.from;
-    edgeObject["to"] = edge.to;
+    edgeObject[ConfigKeys::FROM] = edge.from;
+    edgeObject[ConfigKeys::TO] = edge.to;
 
     edgeArray.append(edgeObject);
   }
 
-  object["edges"] = edgeArray;
+  object[ConfigKeys::EDGES] = edgeArray;
 
   return object;
 }
@@ -165,16 +169,11 @@ Result<PipelineGraph> PipelineGraph::fromFlow(const FlowSaveInfo& info)
     pnode.actionId = node->getnodeId().section("::", 1, 1);
 
     LOG_INFO("Getting action: {}", pnode.actionId);
-    if (const auto* name = node->getProperty("name"))
-      pnode.displayName = name->getvalue()->toStringValue();
-
     for (const auto& property : node->getproperties())
-    {
-      if (property->getid() == "name")
-        continue;
-
-      pnode.parameters[property->getid()] = *dynamic_cast<const maki::Value*>(property->getvalue());
-    }
+      if (property->getid() == ConfigKeys::NAME)
+        pnode.displayName = property->getvalue()->toStringValue();
+      else
+        pnode.parameters[property->getid()] = *maki::asValue(property->getvalue());
 
     graph.nodes.append(pnode);
   }
