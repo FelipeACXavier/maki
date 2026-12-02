@@ -88,6 +88,9 @@ LogTableWidget::LogTableWidget(QWidget* parent)
   mTable->setColumnWidth(LogTableModel::LineColumn, 60);
   mTable->setTextElideMode(Qt::ElideRight);
   mTable->setWordWrap(true);
+  mTable->setMouseTracking(true);
+  mTable->viewport()->setMouseTracking(true);
+  mTable->viewport()->installEventFilter(this);
 
   // Save the height
   mDefaultRowHeight = mTable->verticalHeader()->defaultSectionSize();
@@ -156,6 +159,7 @@ LogTableWidget::LogTableWidget(QWidget* parent)
 
   connect(mTable, &QTableView::customContextMenuRequested, this, &LogTableWidget::showContextMenu);
   connect(mTable, &QTableView::clicked, this, &LogTableWidget::onClicked);
+  connect(mHighlightDelegate, &LogHighlightDelegate::nodeIdClicked, this, &LogTableWidget::nodeIdClicked);
 
   connect(mProxy, &QAbstractItemModel::layoutChanged, mHighlightDelegate, &LogHighlightDelegate::clearExpandedRows);
 
@@ -271,6 +275,10 @@ void LogTableWidget::showAll()
 void LogTableWidget::onClicked(const QModelIndex& index)
 {
   if (!index.isValid())
+    return;
+
+  // The delegate already handled this click as a node-navigation link.
+  if (mHighlightDelegate->takeNodeLinkClick())
     return;
 
   const int clickedRow = index.row();
@@ -517,6 +525,9 @@ bool LogTableWidget::isMessageElided(int proxyRow) const
 
 bool LogTableWidget::eventFilter(QObject* watched, QEvent* event)
 {
+  if (mTable && watched == mTable->viewport() && (event->type() == QEvent::Leave || event->type() == QEvent::MouseMove))
+    mTable->viewport()->unsetCursor();
+
   if (watched == mSearchField && event->type() == QEvent::KeyPress)
   {
     auto* keyEvent = static_cast<QKeyEvent*>(event);

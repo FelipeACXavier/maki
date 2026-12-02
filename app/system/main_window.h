@@ -252,6 +252,7 @@ private:
   void addEditorTab(QPlainTextEdit* view);
 
   void focusOn(const QString& nodeId, const QString& flowId, const maki::FocusProperties& properties);
+  Canvas* getCanvasWithId(const QString& canvasId) const;
 
   // ================================================
   // Actions

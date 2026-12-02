@@ -1,10 +1,48 @@
 #include "log_table_highlight.h"
 
+#include <QAbstractItemView>
+#include <QAbstractTextDocumentLayout>
+#include <QApplication>
+#include <QEvent>
+#include <QFontMetrics>
+#include <QMouseEvent>
 #include <QPainter>
-#include <QTextLine>
+#include <QPalette>
+#include <QRegularExpression>
+#include <QStyle>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <QTextOption>
+#include <QTimer>
+#include <algorithm>
+#include <cmath>
 #include <oclero/qlementine.hpp>
+#include <utility>
 
 #include "log_table_model.h"
+
+namespace
+{
+constexpr QLatin1StringView LINK_PREFIX("maki-node:");
+
+const QRegularExpression& nodeIdPattern()
+{
+  // Braced or unbraced UUIDs, e.g. {6284504f-5fe7-47fd-bfb2-873948ef0001}.
+  // We do not make a partly elided UUID clickable.
+  static const QRegularExpression regex(QStringLiteral(
+    R"((?<![0-9A-Fa-f])(?:\{[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}|[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12})(?![0-9A-Fa-f]))"));
+  return regex;
+}
+
+void formatRange(QTextDocument& document, int start, int length, const QTextCharFormat& format)
+{
+  QTextCursor cursor(&document);
+  cursor.setPosition(start);
+  cursor.setPosition(start + length, QTextCursor::KeepAnchor);
+  cursor.mergeCharFormat(format);
+}
+}  // namespace
 
 LogHighlightDelegate::LogHighlightDelegate(QObject* parent)
     : QStyledItemDelegate(parent)
@@ -18,12 +56,13 @@ void LogHighlightDelegate::setSearchText(const QString& text)
 
 void LogHighlightDelegate::addExpandedRow(int row)
 {
-  mExpandedRows.push_back(row);
+  if (!mExpandedRows.contains(row))
+    mExpandedRows.append(row);
 }
 
 void LogHighlightDelegate::removeExpandedRow(int row)
 {
-  mExpandedRows.removeIf([row](int i) { return i == row; });
+  mExpandedRows.removeAll(row);
 }
 
 bool LogHighlightDelegate::containExpandedRow(int row) const
@@ -42,120 +81,118 @@ void LogHighlightDelegate::updatePadding(int hPadding, int vPadding)
   mExpandedVPadding = vPadding;
 }
 
+bool LogHighlightDelegate::takeNodeLinkClick()
+{
+  return std::exchange(mNodeLinkClicked, false);
+}
+
+bool LogHighlightDelegate::isExpanded(const QModelIndex& index) const
+{
+  return index.column() == LogTableModel::MessageColumn && containExpandedRow(index.row());
+}
+
+QRect LogHighlightDelegate::textRect(const QStyleOptionViewItem& option) const
+{
+  const QStyle* style = option.widget ? option.widget->style() : QApplication::style();
+  QRect rect = style->subElementRect(QStyle::SE_ItemViewItemText, &option, option.widget);
+  rect.adjust(mExpandedHPadding, mExpandedVPadding, -mExpandedHPadding, -mExpandedVPadding);
+  return rect;
+}
+
+void LogHighlightDelegate::prepareDocument(QTextDocument& document, const QStyleOptionViewItem& option, const QModelIndex& index, int width) const
+{
+  const bool expanded = isExpanded(index);
+  const QString original = index.data(Qt::DisplayRole).toString();
+  const QString text = expanded ? original : option.fontMetrics.elidedText(original, option.textElideMode, std::max(0, width));
+
+  // QTextDocument is temporary: no persistent editor/view is created per row.
+  document.setUndoRedoEnabled(false);
+  document.setDocumentMargin(0);
+  document.setDefaultFont(option.font);
+
+  QTextOption textOption;
+  textOption.setWrapMode(expanded ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::NoWrap);
+  textOption.setAlignment(Qt::AlignLeft);
+  document.setDefaultTextOption(textOption);
+  document.setPlainText(text);
+  document.setTextWidth(std::max(1, width));
+
+  // Preserve the usual item foreground (including selected rows).
+  QTextCharFormat normalFormat;
+  normalFormat.setForeground(option.palette.color(option.state.testFlag(QStyle::State_Selected) ? QPalette::HighlightedText : QPalette::Text));
+  formatRange(document, 0, text.size(), normalFormat);
+
+  // Search highlights work on both normal and expanded rows, with or without UUIDs.
+  if (!mSearchText.isEmpty())
+  {
+    QTextCharFormat searchFormat;
+    searchFormat.setBackground(option.palette.color(QPalette::Highlight).lighter(150));
+
+    int from = 0;
+    while (true)
+    {
+      const int start = text.indexOf(mSearchText, from, Qt::CaseInsensitive);
+      if (start < 0)
+        break;
+      formatRange(document, start, mSearchText.size(), searchFormat);
+      from = start + mSearchText.size();
+    }
+  }
+
+  // UUID links only in the Message column. Keep all other table cells unchanged.
+  if (index.column() != LogTableModel::MessageColumn)
+    return;
+
+  auto it = nodeIdPattern().globalMatch(text);
+  while (it.hasNext())
+  {
+    const auto match = it.next();
+    QString nodeId = match.captured(0);
+    // MAKI's NodeItem identifiers are QUuid::toString() (braced).
+    if (!nodeId.startsWith(QLatin1Char('{')))
+      nodeId = QString("{%1}").arg(nodeId);
+
+    const auto* style = oclero::qlementine::appStyle();
+    const bool selected = option.state & QStyle::State_Selected;
+    const QColor linkColor = style ? (selected ? style->theme().primaryColorForeground : style->theme().primaryColor)
+                                   : (option.palette.color(selected ? QPalette::HighlightedText : QPalette::Link));
+
+    QTextCharFormat linkFormat;
+    linkFormat.setAnchor(true);
+    linkFormat.setAnchorHref(LINK_PREFIX + nodeId);
+    linkFormat.setForeground(linkColor);
+    linkFormat.setFontUnderline(true);
+    formatRange(document, match.capturedStart(), match.capturedLength(), linkFormat);
+  }
+}
+
+QPointF LogHighlightDelegate::documentOrigin(const QRect& rect, const QTextDocument& document, bool expanded) const
+{
+  const qreal height = document.size().height();
+  const qreal offsetY = expanded ? 0.0 : std::max(0.0, (rect.height() - height) / 2.0);
+  return QPointF(rect.left(), rect.top() + offsetY);
+}
+
 QSize LogHighlightDelegate::sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const
 {
   QSize size = QStyledItemDelegate::sizeHint(option, index);
-  const bool expandedMessage = containExpandedRow(index.row()) && index.column() == LogTableModel::MessageColumn;
-
-  if (!expandedMessage)
+  if (!isExpanded(index))
     return size;
 
   QStyleOptionViewItem opt(option);
   initStyleOption(&opt, index);
-
-  QStyle* style = opt.widget ? opt.widget->style() : oclero::qlementine::appStyle();
-  QRect textRect = style->subElementRect(QStyle::SE_ItemViewItemText, &opt, opt.widget);
-
-  int availableWidth = textRect.width();
-
-  // sizeHint() may occasionally receive an option without a useful rect.
+  QRect rect = textRect(opt);
+  int availableWidth = rect.width();
   if (availableWidth <= 0)
-    availableWidth = option.rect.width();
-
+    availableWidth = option.rect.width() - 2 * mExpandedHPadding;
   if (availableWidth <= 0)
     availableWidth = 600;
 
-  availableWidth -= 2 * mExpandedHPadding;
-  availableWidth = std::max(1, availableWidth);
-
-  const QFontMetrics fontMetrics(opt.font);
-
-  const QRect wrappedRect =
-      fontMetrics.boundingRect(QRect(0, 0, availableWidth, std::numeric_limits<int>::max()), Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, opt.text);
-
-  const int requiredHeight = wrappedRect.height() + 2 * mExpandedVPadding + 2;  // Safety margin for font/device-pixel rounding.
-  size.setHeight(std::max(size.height(), requiredHeight));
+  QTextDocument document;
+  prepareDocument(document, opt, index, availableWidth);
+  const int height = static_cast<int>(std::ceil(document.size().height())) + 2 * mExpandedVPadding + 2;
+  size.setHeight(std::max(size.height(), height));
   return size;
-}
-
-void LogHighlightDelegate::paintSearchHighlights(QPainter* painter, const QStyleOptionViewItem& option, const QRect& textRect, const QString& text,
-                                                 bool wordWrap) const
-{
-  if (mSearchText.isEmpty() || text.isEmpty() || !text.contains(mSearchText, Qt::CaseInsensitive) || textRect.width() <= 0)
-    return;
-
-  const auto* qlementinestyle = oclero::qlementine::appStyle();
-  if (!qlementinestyle)
-    return;
-
-  QTextLayout layout(text, option.font);
-  QTextOption textOption;
-  textOption.setWrapMode(wordWrap ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::NoWrap);
-  layout.setTextOption(textOption);
-
-  layout.beginLayout();
-  qreal y = 0.0;
-  while (true)
-  {
-    QTextLine line = layout.createLine();
-    if (!line.isValid())
-      break;
-
-    line.setLineWidth(textRect.width());
-    line.setPosition(QPointF(0.0, y));
-    y += line.height();
-
-    // No need to create more lines if we are not wrapping
-    if (!wordWrap)
-      break;
-  }
-  layout.endLayout();
-
-  const qreal layoutHeight = y;
-  qreal verticalOffset = 0.0;
-  if (option.displayAlignment.testFlag(Qt::AlignVCenter))
-    verticalOffset = std::max<qreal>(0.0, (textRect.height() - layoutHeight) / 2.0);
-  else if (option.displayAlignment.testFlag(Qt::AlignBottom))
-    verticalOffset = std::max<qreal>(0.0, textRect.height() - layoutHeight);
-
-  painter->save();
-
-  // Find all the matches in the text
-  int searchPosition = 0;
-  while (searchPosition < text.length())
-  {
-    const int matchStart = text.indexOf(mSearchText, searchPosition, Qt::CaseInsensitive);
-    if (matchStart < 0)
-      break;
-
-    const int matchEnd = matchStart + mSearchText.length();
-    for (int lineIndex = 0; lineIndex < layout.lineCount(); ++lineIndex)
-    {
-      const QTextLine line = layout.lineAt(lineIndex);
-      const int lineStart = line.textStart();
-      const int lineEnd = lineStart + line.textLength();
-      const int segmentStart = std::max(matchStart, lineStart);
-      const int segmentEnd = std::min(matchEnd, lineEnd);
-
-      if (segmentStart >= segmentEnd)
-        continue;
-
-      qreal startX = line.cursorToX(segmentStart);
-      qreal endX = line.cursorToX(segmentEnd);
-
-      if (endX < startX)
-        std::swap(startX, endX);
-
-      QRectF highlightRect(textRect.left() + line.position().x() + startX, textRect.top() + verticalOffset + line.position().y(), endX - startX, line.height());
-
-      painter->fillRect(highlightRect, qlementinestyle->theme().statusColorWarning);
-    }
-
-    // Move beyond this match, so we dont get stuck on the same match forever
-    searchPosition = matchEnd;
-  }
-
-  painter->restore();
 }
 
 void LogHighlightDelegate::paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const
@@ -163,38 +200,82 @@ void LogHighlightDelegate::paint(QPainter* painter, const QStyleOptionViewItem& 
   QStyleOptionViewItem opt(option);
   initStyleOption(&opt, index);
 
-  const auto* style = opt.widget ? opt.widget->style() : oclero::qlementine::appStyle();
+  const QStyle* style = opt.widget ? opt.widget->style() : QApplication::style();
+  QStyleOptionViewItem background(opt);
+  background.text.clear();
+  style->drawControl(QStyle::CE_ItemViewItem, &background, painter, opt.widget);
 
-  QRect textRect = style->subElementRect(QStyle::SE_ItemViewItemText, &opt, opt.widget);
-  textRect.adjust(mExpandedHPadding, mExpandedVPadding, -mExpandedHPadding, -mExpandedVPadding);
+  const QRect rect = textRect(opt);
+  if (rect.width() <= 0 || rect.height() <= 0)
+    return;
 
-  const bool isExpanded = containExpandedRow(index.row()) && index.column() == LogTableModel::MessageColumn;
-  const auto flags = isExpanded ? (Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap) : (Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine);
-  const QString displayedText = isExpanded ? opt.text : opt.fontMetrics.elidedText(opt.text, opt.textElideMode, textRect.width());
+  QTextDocument document;
+  prepareDocument(document, opt, index, rect.width());
 
-  // Draw the standard Qlementine background, selection, icon, etc., but suppress the default text so that
-  // we can draw the search highlights
-  QStyleOptionViewItem backgroundOption(opt);
-  backgroundOption.text.clear();
-
-  style->drawControl(QStyle::CE_ItemViewItem, &backgroundOption, painter, opt.widget);
-
-  // Paint the search highlights behind the text.
-  if (isExpanded)
-  {
-    QStyleOptionViewItem textOption(opt);
-    textOption.text = displayedText;
-    textOption.displayAlignment = Qt::AlignLeft | Qt::AlignVCenter;
-    paintSearchHighlights(painter, textOption, textRect, opt.text, isExpanded);
-  }
-  else
-  {
-    paintSearchHighlights(painter, opt, textRect, opt.text, isExpanded);
-  }
-
-  // Move on to draw the text
+  const QPointF origin = documentOrigin(rect, document, isExpanded(index));
   painter->save();
-  painter->setPen(opt.state.testFlag(QStyle::State_Selected) ? opt.palette.color(QPalette::HighlightedText) : opt.palette.color(QPalette::Text));
-  painter->drawText(textRect, flags, displayedText);
+  painter->setClipRect(rect);
+  painter->translate(origin);
+
+  QAbstractTextDocumentLayout::PaintContext context;
+  context.palette = opt.palette;
+  document.documentLayout()->draw(painter, context);
+
   painter->restore();
+}
+
+QString LogHighlightDelegate::nodeIdAt(const QStyleOptionViewItem& option, const QModelIndex& index, const QPointF& point) const
+{
+  if (!index.isValid() || index.column() != LogTableModel::MessageColumn)
+    return {};
+
+  QStyleOptionViewItem opt(option);
+  initStyleOption(&opt, index);
+
+  const QRect rect = textRect(opt);
+  if (!rect.contains(point.toPoint()) || rect.width() <= 0)
+    return {};
+
+  QTextDocument document;
+  prepareDocument(document, opt, index, rect.width());
+  const QPointF origin = documentOrigin(rect, document, isExpanded(index));
+  const QString href = document.documentLayout()->anchorAt(point - origin);
+  if (!href.startsWith(LINK_PREFIX))
+    return {};
+
+  return href.mid(LINK_PREFIX.size());
+}
+
+bool LogHighlightDelegate::editorEvent(QEvent* event, QAbstractItemModel* model, const QStyleOptionViewItem& option, const QModelIndex& index)
+{
+  if (index.column() != LogTableModel::MessageColumn)
+    return QStyledItemDelegate::editorEvent(event, model, option, index);
+
+  if (event->type() == QEvent::MouseMove || event->type() == QEvent::MouseButtonRelease)
+  {
+    const auto* mouse = static_cast<QMouseEvent*>(event);
+    const QString nodeId = nodeIdAt(option, index, mouse->position());
+
+    if (event->type() == QEvent::MouseMove)
+    {
+      // Optional link cursor; the view has to enable mouse tracking.
+      if (auto* view = qobject_cast<const QAbstractItemView*>(option.widget))
+      {
+        if (nodeId.isEmpty())
+          view->viewport()->unsetCursor();
+        else
+          view->viewport()->setCursor(Qt::PointingHandCursor);
+      }
+    }
+    else if (mouse->button() == Qt::LeftButton && !nodeId.isEmpty())
+    {
+      // A link activation should not also toggle row expansion in LogTableWidget.
+      mNodeLinkClicked = true;
+      QTimer::singleShot(0, this, [this]() { mNodeLinkClicked = false; });
+      emit nodeIdClicked(nodeId);
+      return true;
+    }
+  }
+
+  return QStyledItemDelegate::editorEvent(event, model, option, index);
 }

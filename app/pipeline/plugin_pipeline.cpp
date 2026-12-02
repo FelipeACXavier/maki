@@ -230,7 +230,7 @@ QWidget* PluginPipeline::progressWidget() const
     heading->setText(QString("%1 - %2").arg(nodeIndex++).arg(mNodeNames.value(id, id)));
     heading->setToolTip(tr("Navigate to pipeline action"));
     heading->setRole(oclero::qlementine::TextRole::H5);
-    connect(heading, &maki::ClickableLabel::clicked, this, [this, id, pipelineId = mPipelineId]() { emit focusNodeRequested(pipelineId, id); });
+    connect(heading, &maki::ClickableLabel::clicked, this, [this, id]() { emit focusNodeRequested(id); });
 
     auto* headerRow = new QWidget(panel);
     auto* rowLayout = new QHBoxLayout(headerRow);

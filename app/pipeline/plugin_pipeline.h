@@ -37,7 +37,7 @@ public:
   PipelineActionRegistry* registry() const;
 
 signals:
-  void focusNodeRequested(const QString& pipelineId, const QString& nodeId) const;
+  void focusNodeRequested(const QString& nodeId) const;
   void nodeStarted(const QString& nodeId, const QString& displayName);
   void runnerPipelineCreated(const QString& actionId, const QString& nodeId, Pipeline* runner);
   void nodeFinished(const QString& nodeId);

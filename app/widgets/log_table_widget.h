@@ -68,6 +68,9 @@ public:
 
   void onSettingsChanged(const GeneralSettings& settings);
 
+signals:
+  void nodeIdClicked(const QString& nodeId);
+
 private slots:
   /**
    * @brief Handles area expansion events.

@@ -448,7 +448,6 @@ void MainWindow::bind()
 
   // Setting actions =============================================================
   connect(mOpenAllSettings, &QAction::triggered, this, [this] {
-    LOG_INFO("Opening all settings");
     SettingsDialog* settingsDialog = new SettingsDialog(tr("Settings"), mSettingsManager, mLanguageManager, this);
     settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
     settingsDialog->show();
@@ -591,20 +590,8 @@ void MainWindow::bind()
   connect(mSettingsManager.get(), &SettingsManager::settingsChanged, this, &MainWindow::onSettingsChanged);
 
   // Pipeline stuff =============================================================
-  connect(mPluginPipeline, &maki::PluginPipeline::focusNodeRequested, this, [this](const QString& pipelineId, const QString& nodeId) {
-    LOG_INFO("Trying to focus on: {} and {}", pipelineId, nodeId);
-    if (pipelineId.isEmpty() || nodeId.isEmpty())
-      return;
-
-    if (!SaveInfo::instance().getPipelineWithId(pipelineId))
-      return;
-
-    onActionEditPipeline(pipelineId);
-
-    if (auto* view = qobject_cast<CanvasView*>(mEditorWorkspace->findEditor(pipelineId)))
-      if (auto* scene = qobject_cast<Canvas*>(view->scene()))
-        scene->focusOnNode(nodeId, maki::FocusProperties::internal());
-  });
+  connect(mPluginPipeline, &maki::PluginPipeline::focusNodeRequested, this,
+          [this](const QString& nodeId) { focusOn(nodeId, {}, maki::FocusProperties::internal()); });
   connect(mPluginPipeline, &maki::PluginPipeline::runnerPipelineCreated, this, [this](const QString& actionId, const QString& nodeId, Pipeline* runner) {
     if (!runner || !mLogTable)
       return;
@@ -617,8 +604,8 @@ void MainWindow::bind()
 
     new ProcessLogBridge(runner, mLogTable, source, actionId, nodeId);
   });
-  connect(mPluginPipeline, &maki::PluginPipeline::pipelineStarted, [this] { toggleGenerationButton(true); });
-  connect(mPluginPipeline, &maki::PluginPipeline::pipelineFinished, [this](const QString& outputFolder) {
+  connect(mPluginPipeline, &maki::PluginPipeline::pipelineStarted, this, [this] { toggleGenerationButton(true); });
+  connect(mPluginPipeline, &maki::PluginPipeline::pipelineFinished, this, [this](const QString& outputFolder) {
     if (!outputFolder.isEmpty())
       mFileMenu->setGenerationRoot(outputFolder);
 
@@ -626,7 +613,7 @@ void MainWindow::bind()
   });
 
   // Search stuff =============================================================
-  connect(mPaletteSearch, &maki::SearchWidget::valueChanged, [this](const QString& query) {
+  connect(mPaletteSearch, &maki::SearchWidget::valueChanged, this, [this](const QString& query) {
     // This is inefficient and might cause some issues in the future since the search is done on every input change.
     // Still, it is enough for now
     QList<SectionWidget*> sections = mStructureTab->findChildren<SectionWidget*>();
@@ -634,6 +621,7 @@ void MainWindow::bind()
       if (auto* library = qobject_cast<LibraryContainer*>(section->content()))
         section->setExpanded(library->filterNodes(query) || query.isEmpty());
   });
+  connect(mLogTable, &LogTableWidget::nodeIdClicked, this, [this](const QString& nodeId) { focusOn(nodeId, {}, maki::FocusProperties::internal()); });
 }
 
 void MainWindow::changeEvent(QEvent* event)
@@ -1498,7 +1486,7 @@ void MainWindow::onOpenFlow(std::shared_ptr<FlowSaveInfo> flow, const QString& n
 
 void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const maki::FocusProperties& properties)
 {
-  LOG_DEBUG("focusOn with node: {} and flow: {}, reason: {}", nodeId, flowId, (int)properties.reason);
+  LOG_DEBUG("focusOn with node: '{}' and flow: {}, reason: {}", nodeId, flowId, (int)properties.reason);
   // If we are focusing on a behaviour node
   if (!nodeId.isEmpty() && !flowId.isEmpty())
   {
@@ -1514,12 +1502,33 @@ void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const mak
     onOpenFlow(flow, flow->getowner(), properties);
 
     const QString tabId = QString::fromStdString(std::format("{}_{}", flowId, flow->getowner()));
-    if (const auto* view = qobject_cast<CanvasView*>(mEditorWorkspace->findEditor(tabId)))
-      qobject_cast<Canvas*>(view->scene())->focusOnNode(nodeId, properties);
+    if (auto* canvas = getCanvasWithId(tabId))
+      canvas->focusOnNode(nodeId, properties);
   }
   // If we are focusing on a structural node
   else if (flowId.isEmpty() && !nodeId.isEmpty())
   {
+    // Try to find a flow with this node, if it exists
+    const auto pipeline = SaveInfo::instance().getPipelineWithNode(nodeId);
+    if (pipeline)
+    {
+      // Synchronously open the pipeline
+      onActionEditPipeline(pipeline->getid());
+
+      // Then focus on the node
+      if (auto* canvas = getCanvasWithId(pipeline->getid()))
+        canvas->focusOnNode(nodeId, properties);
+
+      return;
+    }
+
+    const auto flow = SaveInfo::instance().getFlowWithNode(nodeId);
+    if (flow)
+    {
+      focusOn(nodeId, flow->getid(), properties);
+      return;
+    }
+
     mEditorWorkspace->activateEditor(Config::MAIN_CANVAS);
     rootCanvas()->focusOnNode(nodeId, properties);
   }
@@ -1533,9 +1542,20 @@ void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const mak
     onOpenFlow(flow, flow->getowner(), properties);
 
     const QString tabId = QString::fromStdString(std::format("{}_{}", flowId, flow->getowner()));
-    if (const auto* view = qobject_cast<CanvasView*>(mEditorWorkspace->findEditor(tabId)))
-      qobject_cast<Canvas*>(view->scene())->focusOnNode(nodeId, properties);
+    if (auto* canvas = getCanvasWithId(tabId))
+      canvas->focusOnNode(nodeId, properties);
   }
+}
+
+Canvas* MainWindow::getCanvasWithId(const QString& canvasId) const
+{
+  if (!mEditorWorkspace)
+    return nullptr;
+
+  if (auto* view = qobject_cast<CanvasView*>(mEditorWorkspace->findEditor(canvasId)))
+    return qobject_cast<Canvas*>(view->scene());
+
+  return nullptr;
 }
 
 void MainWindow::addPluginTab(const QString& name, PluginView* view)

@@ -164,6 +164,7 @@ public:
   std::shared_ptr<FlowSaveInfo> getEventFromNode(const QString& nodeId, const QString& flowName) const;
 
   std::shared_ptr<FlowSaveInfo> getFlowFromNode(const QString& nodeId, const QString& flowName) const;
+  std::shared_ptr<FlowSaveInfo> getFlowWithNode(const QString& nodeId);
 
   /**
    * @brief Get a node by ID.
@@ -214,6 +215,7 @@ public:
 
   std::shared_ptr<FlowSaveInfo> getPipelineWithId(const QString& pipelineId) const;
   std::shared_ptr<NodeSaveInfo> getPipelineNodeWithId(const QString& nodeId) const;
+  std::shared_ptr<FlowSaveInfo> getPipelineWithNode(const QString& nodeId) const;
   std::shared_ptr<TransitionSaveInfo> getPipelineTransitionWithId(const QString& transitionId) const;
 
   QString name;

@@ -167,6 +167,15 @@ std::shared_ptr<NodeSaveInfo> SaveInfo::getPipelineNodeWithId(const QString& nod
   return nullptr;
 }
 
+std::shared_ptr<FlowSaveInfo> SaveInfo::getPipelineWithNode(const QString& nodeId) const
+{
+  for (const auto& pipeline : mPipelines)
+    if (maki::anyOf(pipeline->getnodes(), [nodeId](const auto& info) { return info->getid() == nodeId; }))
+      return pipeline;
+
+  return nullptr;
+}
+
 std::shared_ptr<FlowSaveInfo> SaveInfo::getPipelineWithId(const QString& pipelineId) const
 {
   auto pipeline = maki::findIf(mPipelines, [pipelineId](const auto& info) { return info->getid() == pipelineId; });
@@ -500,6 +509,16 @@ std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowFromNode(const QString& nodeId, c
   for (const auto& flow : flows)
     if (flow->getname() == flowName)
       return flow;
+
+  return nullptr;
+}
+
+std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithNode(const QString& nodeId)
+{
+  for (const auto& node : getnodes())
+    for (const auto& flow : node->getflows())
+      if (getNodeWithId(nodeId, flow->getnodes()) != nullptr)
+        return std::static_pointer_cast<FlowSaveInfo>(flow);
 
   return nullptr;
 }
