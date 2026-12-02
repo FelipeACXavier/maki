@@ -20,6 +20,8 @@ NotificationWidget::NotificationWidget(const QString& title, const QString& text
     , mMinimizeButton(nullptr)
     , mCloseButton(nullptr)
     , mMinimized(false)
+    , mPersistent(false)
+    , mFadeTime(3000)
     , mOpacity(0.0)
 {
   const auto* qlementineStyle = oclero::qlementine::appStyle();
@@ -144,9 +146,15 @@ int NotificationWidget::duration() const
   return 350;
 }
 
+void NotificationWidget::setProperties(bool persistent, int fadeTime)
+{
+  mPersistent = persistent;
+  mFadeTime = fadeTime;
+}
+
 void NotificationWidget::setupAlarm(int msec)
 {
-  if (mAlarmSetup)
+  if (mPersistent || mAlarmSetup)
     return;
 
   mAlarmSetup = true;
@@ -208,7 +216,7 @@ void NotificationWidget::showAnimated()
   if (opacity() == 1.0)
     return;
 
-  setupAlarm(3000);
+  setupAlarm(mFadeTime);
 
   show();
   raise();

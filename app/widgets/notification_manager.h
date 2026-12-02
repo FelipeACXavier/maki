@@ -5,6 +5,7 @@
 #include <QPointer>
 
 #include "logging.h"
+#include "settings.h"
 #include "widgets/notification_widget.h"
 
 /**
@@ -35,6 +36,11 @@ public:
    * @brief Minimizes or expands all notifications.
    */
   void toggleMinimize(bool minimize);
+
+  /**
+   * @brief Update the notification settings
+   */
+  void settingsChanged(const GeneralSettings& settings);
 
 signals:
   void showingNotification(NotificationWidget* toast);
@@ -108,4 +114,6 @@ private:
   QList<NotificationWidget*> mToasts;  ///< List of active notification toasts.
 
   bool mMinimize;  ///< Whether toasts should be minimized
+  bool mPersistentNotifications;
+  int mNotificationFadeTime;
 };

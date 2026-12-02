@@ -168,6 +168,10 @@ VoidResult SettingsDialog::createGeneralPage()
     mAutosaveEnabled->setValue(defaultSettings.autosaveEnabled);
     mRecentHistorySize->setValue(defaultSettings.recentHistorySize);
     mLogHistorySize->setValue(defaultSettings.maximumLogHistory);
+    mShowLogFile->setValue(defaultSettings.showLogFile);
+    mShowLogLine->setValue(defaultSettings.showLogLine);
+    mPersistentNotifications->setValue(defaultSettings.persistentNotifications);
+    mNotificationFadeTime->setValue(defaultSettings.notificationFadeTime);
     mRestoreLastSession->setValue(defaultSettings.restoreLastSession);
     mConfirmOnClose->setValue(defaultSettings.confirmOnCloseWithExecution);
     mEnableDebugLogs->setValue(defaultSettings.enableDebugLogs);
@@ -219,15 +223,36 @@ VoidResult SettingsDialog::createGeneralPage()
   mLogHistorySize = new maki::IntegerWidget(tr("Log History Size"), QString::number(generalSettings.maximumLogHistory), alignment, page, 250, INT32_MAX);
   mLogHistorySize->addDescription(tr("A large value may require a higher memory usage"));
 
-  auto logLayout = new maki::WidgetGroup(tr("Logging and Notifications"), page);
+  mShowLogFile = new maki::BooleanWidget(tr("Show file in log table"), generalSettings.showLogFile, alignment, page);
+  mShowLogLine = new maki::BooleanWidget(tr("Show line in log table"), generalSettings.showLogLine, alignment, page);
+
+  mPersistentNotifications = new maki::BooleanWidget(tr("Persistent notifications"), generalSettings.persistentNotifications, alignment, page);
+  connect(mPersistentNotifications, &maki::BooleanWidget::valueChanged, this, [this](const bool persistent) {
+    if (mNotificationFadeTime)
+      mNotificationFadeTime->setEnabled(!persistent);
+  });
+
+  mNotificationFadeTime = new maki::SpinWidget(tr("Notification time"), generalSettings.notificationFadeTime, page, alignment, 1000, 20000);
+  mNotificationFadeTime->addDescription(tr("This is only enabled if the notifications are not persistent"));
+  mNotificationFadeTime->setSuffix(" " + tr("ms"));
+  mNotificationFadeTime->setEnabled(!mPersistentNotifications->getValue());
+
+  auto logLayout = new maki::WidgetGroup(tr("Logging"), page);
   logLayout->addWidget(mEnableDebugLogs);
   logLayout->addWidget(mLogHistorySize);
+  logLayout->addWidget(mShowLogFile);
+  logLayout->addWidget(mShowLogLine);
+
+  auto notificationsLayout = new maki::WidgetGroup(tr("Notifications"), page);
+  notificationsLayout->addWidget(mPersistentNotifications);
+  notificationsLayout->addWidget(mNotificationFadeTime);
 
   QVBoxLayout* layout = page->findChild<QVBoxLayout*>("ContentArea");
   layout->addWidget(languageLayout);
   layout->addWidget(autoSaveLayout);
   layout->addWidget(closingLayout);
   layout->addWidget(logLayout);
+  layout->addWidget(notificationsLayout);
   layout->addStretch();
 
   return VoidResult();
@@ -579,6 +604,10 @@ void SettingsDialog::saveToSettings()
   general.enableDebugLogs = mEnableDebugLogs->getValue();
   general.recentHistorySize = mRecentHistorySize->getValue();
   general.maximumLogHistory = mLogHistorySize->getValue();
+  general.showLogFile = mShowLogFile->getValue();
+  general.showLogLine = mShowLogLine->getValue();
+  general.persistentNotifications = mPersistentNotifications->getValue();
+  general.notificationFadeTime = mNotificationFadeTime->getValue();
   general.showWelcomeMessage = mShowWelcomeMessage->getValue();
   general.showTourOnStart = mShowTourOnStart->getValue();
   general.restoreLastSession = mRestoreLastSession->getValue();

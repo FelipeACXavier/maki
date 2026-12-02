@@ -75,12 +75,18 @@ private:
   maki::BooleanWidget* mAutosaveEnabled = nullptr;     /// Widget for enabling/disabling autosave.
   maki::SpinWidget* mAutosaveMinutes = nullptr;        /// Widget for setting autosave interval in minutes.
   maki::BooleanWidget* mConfirmOnClose = nullptr;      /// Widget for enabling/disabling confirmation on close.
-  maki::BooleanWidget* mEnableDebugLogs = nullptr;     /// Widget for enabling debug logs.
   maki::IntegerWidget* mRecentHistorySize = nullptr;   /// Widget for setting recent history size.
-  maki::IntegerWidget* mLogHistorySize = nullptr;      /// Widget for setting the log history size.
   maki::BooleanWidget* mShowWelcomeMessage = nullptr;  /// Widget for enabling/disabling welcome message.
   maki::BooleanWidget* mShowTourOnStart = nullptr;     /// Widget for enabling/disabling start tour.
   maki::SelectorWidget* mLanguageCombo = nullptr;      /// Widget for selecting language.
+  // Log settings
+  maki::IntegerWidget* mLogHistorySize = nullptr;   /// Widget for setting the log history size.
+  maki::BooleanWidget* mEnableDebugLogs = nullptr;  /// Widget for enabling debug logs.
+  maki::BooleanWidget* mShowLogFile = nullptr;      /// Widget for enabling/disabling the file column in the log table.
+  maki::BooleanWidget* mShowLogLine = nullptr;      /// Widget for enabling/disabling the line column in the log table.
+  // Log notifications
+  maki::SpinWidget* mNotificationFadeTime = nullptr;        /// Widget for setting the time a notification takes to fade
+  maki::BooleanWidget* mPersistentNotifications = nullptr;  /// Widget for enabling/disabling persistent notifications
 
   // Appearance
   maki::SelectorWidget* mThemeCombo = nullptr;           /// Widget for selecting theme.

@@ -49,6 +49,8 @@ public:
    */
   NotificationWidget(const QString& title, const QString& text, logging::LogLevel level, QWidget* parent = nullptr);
 
+  void setProperties(bool persistent, int fadeTime);
+
   /**
    * @brief Returns the current opacity of the widget.
    * @return The opacity value in the range [0.0, 1.0].
@@ -99,8 +101,10 @@ private:
   ClickableIcon* mMinimizeButton;  ///< Button used to manually minimize the notification.
   ClickableIcon* mCloseButton;     ///< Button used to manually dismiss the notification.
 
-  bool mMinimized;  ///< Whether the widget is expanded or minimized
-  qreal mOpacity;   ///< Current opacity value of the widget.
+  bool mMinimized;   ///< Whether the widget is expanded or minimized
+  bool mPersistent;  ///< Whether this notification is persistent
+  int mFadeTime;     ///< The fade time of the notification if it is not persistent
+  qreal mOpacity;    ///< Current opacity value of the widget.
 
   oclero::qlementine::StatusBadgeWidget* mStatusBadge;
 

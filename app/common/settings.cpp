@@ -8,7 +8,8 @@ bool GeneralSettings::operator!=(const GeneralSettings& s) const
   return restoreLastSession != s.restoreLastSession || autosaveEnabled != s.autosaveEnabled || autosaveIntervalMinutes != s.autosaveIntervalMinutes ||
          confirmOnCloseWithExecution != s.confirmOnCloseWithExecution || enableDebugLogs != s.enableDebugLogs || recentHistorySize != s.recentHistorySize ||
          recentFiles != s.recentFiles || showWelcomeMessage != s.showWelcomeMessage || lastOpenFileDir != s.lastOpenFileDir || language != s.language ||
-         maximumLogHistory != s.maximumLogHistory || showTourOnStart != s.showTourOnStart;
+         maximumLogHistory != s.maximumLogHistory || showTourOnStart != s.showTourOnStart || showLogFile != s.showLogFile || showLogLine != s.showLogLine ||
+         notificationFadeTime != s.notificationFadeTime || persistentNotifications != s.persistentNotifications;
 }
 
 bool AppearanceSettings::operator!=(const AppearanceSettings& s) const

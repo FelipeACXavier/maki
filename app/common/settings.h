@@ -20,6 +20,10 @@ struct GeneralSettings
   bool confirmOnCloseWithExecution = true;  /// Whether to confirm close with execution.
   bool enableDebugLogs = true;              /// Whether debug logs are enabled.
   int maximumLogHistory = 2000;             /// How many rows to keep in the log table
+  int showLogLine = false;                  /// Whether to show the line column in the log table
+  int showLogFile = false;                  /// Whether to show the file column in the log table
+  int notificationFadeTime = 3000;          /// How long the notifications should be shown before fading
+  int persistentNotifications = false;      /// Whether notifications should be persistent
   int recentHistorySize = 10;               /// Size of the recent history list.
   bool showWelcomeMessage = true;           /// Whether to show the welcome message.
   bool showTourOnStart = true;              /// Whether to show the welcome message.

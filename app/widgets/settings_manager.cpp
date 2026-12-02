@@ -92,6 +92,10 @@ void SettingsManager::load()
   LOAD_SETTING(mGeneral, autosaveIntervalMinutes, Int);
   LOAD_SETTING(mGeneral, confirmOnCloseWithExecution, Bool);
   LOAD_SETTING(mGeneral, enableDebugLogs, Bool);
+  LOAD_SETTING(mGeneral, showLogFile, Bool);
+  LOAD_SETTING(mGeneral, showLogLine, Bool);
+  LOAD_SETTING(mGeneral, persistentNotifications, Bool);
+  LOAD_SETTING(mGeneral, notificationFadeTime, Int);
   LOAD_SETTING(mGeneral, recentHistorySize, Int);
   LOAD_SETTING(mGeneral, maximumLogHistory, Int);
   LOAD_SETTING(mGeneral, showWelcomeMessage, Bool);
@@ -203,6 +207,10 @@ void SettingsManager::save()
   SAVE_SETTING(mGeneral, autosaveIntervalMinutes);
   SAVE_SETTING(mGeneral, confirmOnCloseWithExecution);
   SAVE_SETTING(mGeneral, enableDebugLogs);
+  SAVE_SETTING(mGeneral, showLogFile);
+  SAVE_SETTING(mGeneral, showLogLine);
+  SAVE_SETTING(mGeneral, persistentNotifications);
+  SAVE_SETTING(mGeneral, notificationFadeTime);
   SAVE_SETTING(mGeneral, recentHistorySize);
   SAVE_SETTING(mGeneral, maximumLogHistory);
   SAVE_SETTING(mGeneral, showWelcomeMessage);

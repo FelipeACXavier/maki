@@ -61,8 +61,6 @@ LogTableWidget::LogTableWidget(QWidget* parent)
   mSourceFilter->setFixedWidth(110 + Config::CONTENT_PADDING);
   addEnableAllOption(tr("Sources"), mSourceFilter);
 
-  onSettingsChanged(GeneralSettings{});
-
   mTable = new QTableView(this);
   mTable->setModel(mProxy);
   mTable->setItemDelegate(mHighlightDelegate);
@@ -161,6 +159,7 @@ LogTableWidget::LogTableWidget(QWidget* parent)
 
   connect(mProxy, &QAbstractItemModel::layoutChanged, mHighlightDelegate, &LogHighlightDelegate::clearExpandedRows);
 
+  onSettingsChanged(GeneralSettings{});
   updateFilterText(mLevelFilter, tr("Levels"));
   updateFilterText(mSourceFilter, tr("Sources"));
 }
@@ -168,6 +167,12 @@ LogTableWidget::LogTableWidget(QWidget* parent)
 void LogTableWidget::onSettingsChanged(const GeneralSettings& settings)
 {
   mMaximumRows = settings.maximumLogHistory;
+
+  if (mTable)
+  {
+    mTable->setColumnHidden(LogTableModel::FileColumn, !settings.showLogFile);
+    mTable->setColumnHidden(LogTableModel::LineColumn, !settings.showLogLine);
+  }
 
   if (!mLevelFilter)
     return;

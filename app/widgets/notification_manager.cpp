@@ -11,9 +11,17 @@ NotificationManager::NotificationManager(QWidget* parentWindow, QObject* parent)
     : QObject(parent)
     , mParentWindow(parentWindow)
     , mMinimize(false)
+    , mPersistentNotifications(false)
+    , mNotificationFadeTime(3000)
 {
   // This lets us listen to resize events of the parent so the notification toasts can react to layout changes.
   mParentWindow->installEventFilter(this);
+}
+
+void NotificationManager::settingsChanged(const GeneralSettings& settings)
+{
+  mPersistentNotifications = settings.persistentNotifications;
+  mNotificationFadeTime = settings.notificationFadeTime;
 }
 
 void NotificationManager::toggleMinimize(bool minimize)
@@ -32,6 +40,7 @@ void NotificationManager::showNotification(const QString& header, const QString&
 
   auto* toast = new NotificationWidget(header, text, level, mParentWindow);
   toast->hide();
+  toast->setProperties(mPersistentNotifications, mNotificationFadeTime);
 
   connect(toast, &NotificationWidget::dismissed, this, &NotificationManager::onToastDismissed);
 
@@ -42,12 +51,12 @@ void NotificationManager::showNotification(const QString& header, const QString&
   // yet completed the layout pass that determines the toast’s final width or the wrapped/content-dependent height,
   // We must, thus, defer the initial minimize/expand call until after Qt has processed the initial layout.
   QMetaObject::invokeMethod(
-      toast,
-      [toast, minimize = mMinimize]() {
-        if (toast)
-          toast->minimize(minimize);
-      },
-      Qt::QueuedConnection);
+    toast,
+    [toast, minimize = mMinimize]() {
+      if (toast)
+        toast->minimize(minimize);
+    },
+    Qt::QueuedConnection);
 
   toast->showAnimated();
   emit showingNotification(toast);
@@ -74,12 +83,12 @@ QString NotificationManager::showLongNotification(const QString& id, const QStri
 
   // See showNotification above
   QMetaObject::invokeMethod(
-      toast,
-      [toast, minimize = mMinimize]() {
-        if (toast)
-          toast->minimize(minimize);
-      },
-      Qt::QueuedConnection);
+    toast,
+    [toast, minimize = mMinimize]() {
+      if (toast)
+        toast->minimize(minimize);
+    },
+    Qt::QueuedConnection);
 
   toast->showAnimated();
   emit showingNotification(toast);
