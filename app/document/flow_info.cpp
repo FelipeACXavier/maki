@@ -98,6 +98,17 @@ QVector<std::shared_ptr<IParameter>> FlowSaveInfo::getarguments() const
 
 QVector<std::shared_ptr<INode>> FlowSaveInfo::getnodes() const
 {
+  QVector<std::shared_ptr<INode>> toReturn;
+  for (const auto& node : getunflattenednodes())
+  {
+    toReturn.append(node);
+    toReturn.append(node->getchildren());
+  }
+  return toReturn;
+}
+
+QVector<std::shared_ptr<INode>> FlowSaveInfo::getunflattenednodes() const
+{
   return mNodes;
 }
 
@@ -211,11 +222,18 @@ void FlowSaveInfo::addNode(std::shared_ptr<INode> inode)
     return;
 
   // Connect the node to the parent on creation
+  bool created = false;
   if (!inode->getparentId().isEmpty())
     if (auto parent = getNode(inode->getparentId()); parent)
+    {
       parent->addChild(inode);
+      created = true;
+    }
 
-  mNodes.push_back(inode);
+  // If a node is a child of another node, it must not be added outside the parent itself
+  if (!created)
+    mNodes.push_back(inode);
+
   SaveInfo::instance().publish(DocumentEvent{.type = DocumentEvent::Type::NodeAdded,
                                              .data = NodeEvent{
                                                .id = inode->getid(),
@@ -227,11 +245,11 @@ void FlowSaveInfo::addNode(std::shared_ptr<INode> inode)
 
 void FlowSaveInfo::removeNode(const QString& nodeId)
 {
-  // The node is removed from the list if it exists, and this copy is destroyed at the end of the scope
-  auto node = maki::takeIf(mNodes, [nodeId](const auto& info) { return info->getid() == nodeId; });
+  auto node = getNode(nodeId);
   if (!node)
     return;
 
+  // If the node is inside a parent, we need to remove the child
   if (!node->getparentId().isEmpty())
   {
     auto parent = getNode(node->getparentId());
@@ -247,11 +265,15 @@ void FlowSaveInfo::removeNode(const QString& nodeId)
     // Removes the root of the requested subtree.
     parent->removeChild(nodeId);
   }
+  else
+  {
+    maki::removeIf(mNodes, [nodeId](const auto& info) { return info->getid() == nodeId; });
+  }
 
   SaveInfo::instance().publish(DocumentEvent{.type = DocumentEvent::Type::NodeRemoved,
                                              .data = NodeEvent{
                                                .id = nodeId,
-                                               .parentId = node ? node->getparentId() : "",
+                                               .parentId = node->getparentId(),
                                                .ownerFlowId = getid(),
                                              }});
 }
@@ -285,7 +307,7 @@ QJsonObject FlowSaveInfo::toJson() const
   data[ConfigKeys::ARGUMENTS] = optionArray;
 
   QJsonArray nodesArray;
-  for (const auto& node : getnodes())
+  for (const auto& node : getunflattenednodes())
     nodesArray.append(std::dynamic_pointer_cast<NodeSaveInfo>(node)->toJson());
 
   QJsonArray transitionArray;
@@ -386,7 +408,7 @@ QDataStream& operator<<(QDataStream& out, const FlowSaveInfo& info)
 {
   out << info.getid();
   out << info.getname();
-  out << info.getnodes();
+  out << info.getunflattenednodes();
   out << info.getmodifiable();
   out << info.gettype();
   out << info.getreturnType();

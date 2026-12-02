@@ -90,6 +90,7 @@ public:
    * @return QVector<std::shared_ptr<INode>> A vector of shared pointers to INode objects representing the nodes.
    */
   QVector<std::shared_ptr<INode>> getnodes() const override;
+  QVector<std::shared_ptr<INode>> getunflattenednodes() const;
 
   /**
    * @brief Gets the transitions of the flow.

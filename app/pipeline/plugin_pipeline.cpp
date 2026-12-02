@@ -235,10 +235,10 @@ Result<QList<QString>> PluginPipeline::executionOrder(const PipelineGraph& graph
   for (const auto& edge : graph.edges)
   {
     if (!indegree.contains(edge.from))
-      return Result<QList<QString>>::Failed("Unknown source node '{}'", edge.from);
+      return Result<QList<QString>>::Failed("Unknown source node '{}' going to '{}", edge.from, edge.to);
 
     if (!indegree.contains(edge.to))
-      return Result<QList<QString>>::Failed("Unknown target node '{}'", edge.to);
+      return Result<QList<QString>>::Failed("Unknown target node '{}' coming from '{}", edge.to, edge.from);
 
     outgoing[edge.from].append(edge.to);
     indegree[edge.to]++;
