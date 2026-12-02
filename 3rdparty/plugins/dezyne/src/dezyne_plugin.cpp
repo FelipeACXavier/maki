@@ -294,7 +294,7 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
   if (parameters.contains("Start wait"))
     options.startWait = parameters.at("Start wait").toDouble();
   if (parameters.contains("Verbose"))
-    options.verbose = 1;
+    options.verbose = 3;
 
   options.outputDir = modelsOutputFolder.absolutePath().toStdString();
 

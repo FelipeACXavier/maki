@@ -60,7 +60,7 @@ void KodaGenerator::publishErrors(const std::vector<koda::Error>& errors) const
   }
 }
 
-Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineArtifact& artifact, const QDir& outputFolder)
+Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineArtifact& artifact, const maki::ValueMap& parameters, const QDir& outputFolder)
 {
   if (!outputFolder.exists())
     outputFolder.mkdir(".");
@@ -75,7 +75,7 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
   const auto* typeRegistry = mServices->document()->getTypesRegistry();
   koda::MakiToKoda makiToKoda(typeRegistry, mTraceMap);
   const auto missionParameters = mServices->document()->getparameters();
-  auto generated = makiToKoda.generate(mServices->document()->getnodes(), missionParameters);
+  auto generated = makiToKoda.generate(mServices->document(), missionParameters);
   publishErrors(makiToKoda.getErrors());
   if (!generated)
     return Result<maki::PipelineArtifact>::Failed(generated.ErrorMessage());
@@ -91,14 +91,14 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
 
   // Generate the IR
   koda::Compiler compiler;
-  // if (parameters.contains("Verbose"))
-  //   options.verbose = 1;
 
   koda::CompilerOptions options;
   options.ast = std::make_shared<koda::System>(makiToKoda.getAST());
   options.typeRegistry = std::make_shared<koda::types::TypeRegistry>(*mServices->document()->getTypesRegistry());
   options.traceability = mTraceMap;
   options.inputFile = fileName.toStdString();
+  if (parameters.contains("Verbose"))
+    options.verbose = 3;
 
   RETURN_ON_FAILURE_AS(compiler.parse(options), maki::PipelineArtifact);
   RETURN_ON_FAILURE_AS(compiler.generate(), maki::PipelineArtifact);

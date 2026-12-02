@@ -33,6 +33,13 @@ QStringList GenerateKodaAction::produces() const
   return {"koda.ir"};
 }
 
+QVector<maki::ActionParameter> GenerateKodaAction::parameters() const
+{
+  return {
+    maki::ActionParameter("Verbose", koda::types::TypeReference::createBool(), maki::Value::createBool(false)),
+  };
+}
+
 maki::ResultArtifacts GenerateKodaAction::run(const maki::PipelineContext& context, const maki::ValueMap& parameters, maki::IPipeline* pipeline)
 {
   LOG_INFO("Running {}", id());
@@ -48,7 +55,7 @@ maki::ResultArtifacts GenerateKodaAction::run(const maki::PipelineContext& conte
   //   LOG_DEBUG("Will explore node: {}", n->id());
 
   // Generate files
-  auto output = mGenerator->generateKoda(maki::PipelineArtifact{}, context.buildDir);
+  auto output = mGenerator->generateKoda(maki::PipelineArtifact{}, parameters, context.buildDir);
   if (!output.IsSuccess())
     return maki::ResultArtifacts::Failed(output.ErrorMessage());
 

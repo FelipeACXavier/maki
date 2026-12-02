@@ -36,6 +36,11 @@ static const QString CALL = "call";
 static const QString CALL_ID = "callId";
 static const QString LINKS_TO = "linksTo";
 
+static const QString KEY = "key";
+static const QString FROM = "from";
+static const QString TO = "to";
+static const QString VERSION = "version";
+
 static const QString FIELDS = "fields";
 static const QString EVENTS = "events";
 static const QString OPTIONS = "options";
@@ -47,6 +52,7 @@ static const QString BEHAVIOUR = "behaviour";
 
 static const QString ARGUMENTS = "arguments";
 static const QString RETURN_TYPE = "returnType";
+static const QString PARAMETERS = "parameters";
 
 static const QString X = "x";
 static const QString Y = "y";
@@ -65,6 +71,7 @@ static const QString PORT = "port";
 // Ids
 static const QString CONFIG_ID = "configId";
 static const QString CONNECTOR_ID = "connectorId";
+static const QString ACTION_ID = "actionId";
 
 static const QString CANVAS = "canvas";
 static const QString STRUCTURAL = "structural";
@@ -72,6 +79,7 @@ static const QString BEHAVIOURAL = "behavioural";
 static const QString PIPELINE = "pipeline";
 static const QString TRANSITIONS = "transitions";
 static const QString NODES = "nodes";
+static const QString EDGES = "edges";
 static const QString CAPABILITY = "capability";
 
 // =======================================

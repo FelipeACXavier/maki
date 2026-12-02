@@ -33,7 +33,7 @@ public:
   void setHostServices(maki::IHostServices* services) override;
   QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
 
-  Result<maki::PipelineArtifact> generateKoda(const maki::PipelineArtifact& artifact, const QDir& outputFolder);
+  Result<maki::PipelineArtifact> generateKoda(const maki::PipelineArtifact& artifact, const maki::ValueMap& parameters, const QDir& outputFolder);
 
 private:
   std::shared_ptr<maki::TraceabilityMap> mTraceMap;

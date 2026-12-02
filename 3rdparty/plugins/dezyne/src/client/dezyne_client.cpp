@@ -21,9 +21,7 @@ void DezyneClient::wireSignals()
   connect(&mSocket, &QWebSocket::disconnected, this, &DezyneClient::onDisconnected);
   connect(&mSocket, &QWebSocket::textMessageReceived, this, &DezyneClient::onTextMessageReceived);
 
-  connect(&mSocket, &QWebSocket::stateChanged, this, [this](QAbstractSocket::SocketState s) {
-    emit stateChanged(s);
-  });
+  connect(&mSocket, &QWebSocket::stateChanged, this, [this](QAbstractSocket::SocketState s) { emit stateChanged(s); });
 
   connect(&mSocket, QOverload<QAbstractSocket::SocketError>::of(&QWebSocket::errorOccurred), this, &DezyneClient::onError);
 
@@ -57,6 +55,7 @@ void DezyneClient::setReconnectIntervalMs(int ms)
 {
   mReconnectIntervalMs = qMax(250, ms);
 }
+
 int DezyneClient::reconnectIntervalMs() const
 {
   return mReconnectIntervalMs;
@@ -70,6 +69,7 @@ void DezyneClient::setPingIntervalMs(int ms)
   else if (state() == QAbstractSocket::ConnectedState)
     startPingTimer();
 }
+
 int DezyneClient::pingIntervalMs() const
 {
   return mPingIntervalMs;
@@ -84,8 +84,7 @@ void DezyneClient::connectToServer()
   }
 
   // Avoid double-open
-  if (state() == QAbstractSocket::ConnectingState ||
-      state() == QAbstractSocket::ConnectedState)
+  if (state() == QAbstractSocket::ConnectingState || state() == QAbstractSocket::ConnectedState)
   {
     emit connected();
     return;
@@ -171,9 +170,7 @@ void DezyneClient::onError(QAbstractSocket::SocketError error)
   // Some servers close immediately if auth fails, etc.
   // Reconnect only if enabled and we are not connected.
   if (mAutoReconnect && state() != QAbstractSocket::ConnectedState)
-  {
     startReconnectTimer();
-  }
 }
 
 void DezyneClient::startReconnectTimer()
@@ -194,11 +191,8 @@ void DezyneClient::stopReconnectTimer()
 void DezyneClient::tryReconnect()
 {
   // Don’t reconnect if user already connected manually
-  if (state() == QAbstractSocket::ConnectedState ||
-      state() == QAbstractSocket::ConnectingState)
-  {
+  if (state() == QAbstractSocket::ConnectedState || state() == QAbstractSocket::ConnectingState)
     return;
-  }
   connectToServer();
 }
 

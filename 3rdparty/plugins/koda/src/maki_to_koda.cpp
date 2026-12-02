@@ -54,11 +54,14 @@ koda::System MakiToKoda::getAST() const
   return mAST;
 }
 
-Result<QString> MakiToKoda::generate(const QVector<std::shared_ptr<INode>> nodes, QVector<const IParameter*> missionParameters)
+Result<QString> MakiToKoda::generate(const IDocument* document, QVector<const IParameter*> missionParameters)
 {
   mAST = koda::System{};
 
-  for (const auto& node : nodes)
+  if (!document)
+    return Result<QString>::Failed("Invalid document provided");
+
+  for (const auto& node : document->getnodes())
   {
     for (const auto& child : node->getchildren())
     {

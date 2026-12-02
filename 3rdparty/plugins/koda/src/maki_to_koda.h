@@ -46,7 +46,7 @@ public:
 
   koda::System getAST() const;
   std::vector<koda::Error> getErrors() const;
-  Result<QString> generate(const QVector<std::shared_ptr<INode>> nodes, QVector<const IParameter*> parameters);
+  Result<QString> generate(const IDocument* document, QVector<const IParameter*> parameters);
 
 private:
   const koda::types::TypeRegistry* mTypeRegistry;
