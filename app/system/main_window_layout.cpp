@@ -26,7 +26,6 @@
 // Custom widgets
 #include "app_configs.h"
 #include "logging.h"
-#include "process_tab.h"
 #include "style_helpers.h"
 #include "widgets/editor/editor_workspace.h"
 #include "widgets/frame.h"

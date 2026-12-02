@@ -37,6 +37,7 @@ public:
   PipelineActionRegistry* registry() const;
 
 signals:
+  void focusNodeRequested(const QString& pipelineId, const QString& nodeId) const;
   void nodeStarted(const QString& nodeId, const QString& displayName);
   void runnerPipelineCreated(const QString& actionId, const QString& nodeId, Pipeline* runner);
   void nodeFinished(const QString& nodeId);
@@ -48,6 +49,7 @@ signals:
 private:
   ActionScheduler* mScheduler = nullptr;
   QString mProgressId;
+  QString mPipelineId;
   QMap<QString, QString> mActiveNodes;
   QHash<QString, QPointer<Pipeline>> mRunners;
   QHash<QString, Pipeline::Info> mCompletedProcessInfo;

@@ -16,6 +16,7 @@
 #include "logging.h"
 #include "notifications.h"
 #include "plugin_action_registry.h"
+#include "widgets/clickable_label.h"
 #include "widgets/progress_bar.h"
 
 namespace maki
@@ -152,6 +153,7 @@ VoidResult PluginPipeline::run(const PipelineGraph& graph, const PipelineContext
   mCompleted = 0;
   mTotal = graph.nodes.size();
   mProgressId.clear();
+  mPipelineId = graph.id;
   mRefreshQueued = false;
 
   return mScheduler->run(graph, executionContext);
@@ -224,8 +226,11 @@ QWidget* PluginPipeline::progressWidget() const
     auto* icon = new QSvgWidget(iconPath, container);
     icon->setFixedSize(Config::SMALL_BUTTON_SIZE);
 
-    auto* heading = new oclero::qlementine::Label(QString("%1 - %2").arg(nodeIndex++).arg(mNodeNames.value(id, id)), panel);
+    auto* heading = new maki::ClickableLabel(panel);
+    heading->setText(QString("%1 - %2").arg(nodeIndex++).arg(mNodeNames.value(id, id)));
+    heading->setToolTip(tr("Navigate to pipeline action"));
     heading->setRole(oclero::qlementine::TextRole::H5);
+    connect(heading, &maki::ClickableLabel::clicked, this, [this, id, pipelineId = mPipelineId]() { emit focusNodeRequested(pipelineId, id); });
 
     auto* headerRow = new QWidget(panel);
     auto* rowLayout = new QHBoxLayout(headerRow);

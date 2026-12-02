@@ -52,7 +52,6 @@
 #include "plugin_tab.h"
 #include "plugin_view.h"
 #include "process_log_bridge.h"
-#include "process_tab.h"
 #include "result.h"
 #include "save_handler.h"
 #include "style_helpers.h"
@@ -592,6 +591,20 @@ void MainWindow::bind()
   connect(mSettingsManager.get(), &SettingsManager::settingsChanged, this, &MainWindow::onSettingsChanged);
 
   // Pipeline stuff =============================================================
+  connect(mPluginPipeline, &maki::PluginPipeline::focusNodeRequested, this, [this](const QString& pipelineId, const QString& nodeId) {
+    LOG_INFO("Trying to focus on: {} and {}", pipelineId, nodeId);
+    if (pipelineId.isEmpty() || nodeId.isEmpty())
+      return;
+
+    if (!SaveInfo::instance().getPipelineWithId(pipelineId))
+      return;
+
+    onActionEditPipeline(pipelineId);
+
+    if (auto* view = qobject_cast<CanvasView*>(mEditorWorkspace->findEditor(pipelineId)))
+      if (auto* scene = qobject_cast<Canvas*>(view->scene()))
+        scene->focusOnNode(nodeId, maki::FocusProperties::internal());
+  });
   connect(mPluginPipeline, &maki::PluginPipeline::runnerPipelineCreated, this, [this](const QString& actionId, const QString& nodeId, Pipeline* runner) {
     if (!runner || !mLogTable)
       return;

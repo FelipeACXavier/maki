@@ -160,6 +160,9 @@ QJsonObject PipelineGraph::toJson() const
 Result<PipelineGraph> PipelineGraph::fromFlow(const FlowSaveInfo& info)
 {
   PipelineGraph graph;
+  graph.id = info.getid();
+  graph.name = info.getname();
+
   for (const auto& inode : info.getnodes())
   {
     auto node = std::dynamic_pointer_cast<NodeSaveInfo>(inode);
