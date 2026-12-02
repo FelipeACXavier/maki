@@ -98,17 +98,26 @@ NotificationWidget::NotificationWidget(const QString& title, const QString& text
 
   if (!text.isEmpty())
   {
-    auto* notificationText = new oclero::qlementine::Label(text, this);
-    notificationText->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    notificationText->setWordWrap(true);
+    auto* notificationText = new oclero::qlementine::Label(text, mBody);
     notificationText->setRole(oclero::qlementine::TextRole::Default);
-    notificationText->setMinimumWidth(300 - 2 * Config::CONTENT_PADDING);
-    notificationText->setMinimumHeight(2 * notificationText->fontMetrics().height());
+    notificationText->setWordWrap(true);
+
+    // Allow the label to shrink to the notification's fixed width.
+    notificationText->setMinimumWidth(0);
+    notificationText->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     mBody->addCollapsableWidget(notificationText);
 
-    // Adjust to content size
-    mBody->setExpandedSize(notificationText->sizeHint().height() + 2 * Config::CONTENT_PADDING);
+    // The notification width is fixed, so we can calculate
+    // the available text width directly.
+    const int padding = Config::CONTENT_PADDING;
+    const int textWidth = qMax(1, width() - 2 * padding);
+
+    // Calculate the actual height required for wrapped text.
+    const int textHeight = notificationText->heightForWidth(textWidth);
+
+    // ExpandingWidget requires an explicit expanded height.
+    mBody->setExpandedSize(qMax(textHeight, notificationText->fontMetrics().height()) + 2 * padding);
   }
 
   auto layout = new QVBoxLayout(this);
