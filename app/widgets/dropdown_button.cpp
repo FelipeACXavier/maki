@@ -1,15 +1,70 @@
 #include "dropdown_button.h"
 
 #include <QActionGroup>
+#include <QKeyEvent>
 #include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QStyleOptionToolButton>
+
+namespace maki
+{
+class MultiSelectMenu final : public QMenu
+{
+public:
+  using QMenu::QMenu;
+
+protected:
+  void mouseReleaseEvent(QMouseEvent* event) override
+  {
+    if (event->button() == Qt::LeftButton)
+    {
+      auto* action = actionAt(event->pos());
+      if (isMultiSelectAction(action))
+      {
+        // Trigger the action without invoking QMenu's default
+        // mouse-release handling, which would close the menu.
+        action->trigger();
+        event->accept();
+        return;
+      }
+    }
+
+    QMenu::mouseReleaseEvent(event);
+  }
+
+  void keyPressEvent(QKeyEvent* event) override
+  {
+    if (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+    {
+      auto* action = activeAction();
+      if (isMultiSelectAction(action))
+      {
+        if (!event->isAutoRepeat())
+          action->trigger();
+
+        event->accept();
+        return;
+      }
+    }
+
+    QMenu::keyPressEvent(event);
+  }
+
+private:
+  static bool isMultiSelectAction(const QAction* action)
+  {
+    return action && action->isEnabled() && action->isCheckable() && !action->menu();
+  }
+};
+
+}  // namespace maki
 
 DropDownButton::DropDownButton(QWidget* parent)
     : QToolButton(parent)
     , mHovered(false)
 {
-  auto menu = new QMenu(this);
+  auto menu = new maki::MultiSelectMenu(this);
   menu->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
   menu->setMinimumWidth(mWidth);
 
@@ -20,6 +75,11 @@ DropDownButton::DropDownButton(QWidget* parent)
   setContextMenuPolicy(Qt::ContextMenuPolicy::CustomContextMenu);
 
   setCursor(Qt::PointingHandCursor);
+}
+
+void DropDownButton::addSeparator()
+{
+  menu()->addSeparator();
 }
 
 QAction* DropDownButton::addAction(const QString& text)
@@ -40,6 +100,25 @@ void DropDownButton::reset()
 QList<QAction*> DropDownButton::actions() const
 {
   return menu()->actions();
+}
+
+QList<QAction*> DropDownButton::checkableActions() const
+{
+  QList<QAction*> toReturn = {};
+  for (const auto& action : actions())
+    if (action->isCheckable())
+      toReturn.append(action);
+
+  return toReturn;
+}
+
+QAction* DropDownButton::getAction(const QString& actionText) const
+{
+  for (const auto& action : actions())
+    if (action->text() == actionText)
+      return action;
+
+  return nullptr;
 }
 
 void DropDownButton::setSize(int width, int height)

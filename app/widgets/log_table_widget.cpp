@@ -54,12 +54,14 @@ LogTableWidget::LogTableWidget(QWidget* parent)
   mLevelFilter = new DropDownButton(this);
   mLevelFilter->setObjectName("LogLevelFilter");
   mLevelFilter->setFixedWidth(100 + Config::CONTENT_PADDING);
-
-  onSettingsChanged(GeneralSettings{});
+  addEnableAllOption(tr("Filter"), mLevelFilter);
 
   mSourceFilter = new DropDownButton(this);
   mSourceFilter->setObjectName("SourceFilter");
   mSourceFilter->setFixedWidth(110 + Config::CONTENT_PADDING);
+  addEnableAllOption(tr("Sources"), mSourceFilter);
+
+  onSettingsChanged(GeneralSettings{});
 
   mTable = new QTableView(this);
   mTable->setModel(mProxy);
@@ -177,10 +179,11 @@ void LogTableWidget::onSettingsChanged(const GeneralSettings& settings)
   mCurrentLevel = logging::gMinLogLevel;
 
   QMap<QString, bool> currentStates;
-  for (const auto& action : mLevelFilter->actions())
+  for (const auto& action : mLevelFilter->checkableActions())
     currentStates[action->text()] = action->isChecked();
 
   mLevelFilter->reset();
+  addEnableAllOption(tr("Levels"), mLevelFilter);
   for (int value = static_cast<int>(logging::LogLevel::Error); value <= static_cast<int>(logging::gMinLogLevel); ++value)
   {
     const auto level = static_cast<logging::LogLevel>(value);
@@ -201,17 +204,30 @@ void LogTableWidget::onSettingsChanged(const GeneralSettings& settings)
   }
 }
 
-void LogTableWidget::updateFilterText(QToolButton* button, const QString& base)
+void LogTableWidget::updateFilterText(DropDownButton* button, const QString& base)
 {
-  const auto actions = button->menu()->actions();
+  const auto actions = button->checkableActions();
+  auto* enableAll = button->getAction(tr("Enable all"));
 
-  int checkedCount = maki::countIf<int>(actions, [](const auto& action) { return action->isCheckable() && action->isChecked(); });
+  int checkedCount = maki::countIf<int>(actions, [](const auto& action) { return action->isChecked(); });
   if (checkedCount == actions.size())
+  {
     button->setText(tr("All") + " " + base);
+    if (enableAll)
+      enableAll->setEnabled(false);
+  }
   else if (checkedCount == 0)
+  {
     button->setText(tr("No") + " " + base);
+    if (enableAll)
+      enableAll->setEnabled(true);
+  }
   else
+  {
     button->setText(tr("%2 ").arg(checkedCount) + base);
+    if (enableAll)
+      enableAll->setEnabled(true);
+  }
 }
 
 void LogTableWidget::onAreaExpanded(ClickableIcon* button, QLineEdit* lineEdit)
@@ -283,11 +299,16 @@ void LogTableWidget::onClicked(const QModelIndex& index)
 
 void LogTableWidget::append(logging::LogLevel level, const QString& source, const QString& file, const uint32_t line, const QString& message)
 {
-  // Remove new lines so the text fits nicely in the table
-  auto cleaned = message;
-  cleaned.replace("\r\n", " ");
-  cleaned.replace("\n", " ");
-  cleaned.replace("\r", " ");
+  static const QRegularExpression ansiRegex(R"(\x1B\[[0-?]*[ -/]*[@-~])");
+
+  QString cleaned = message;
+
+  // Remove ANSI escape sequences (colors, formatting, etc.).
+  cleaned.remove(ansiRegex);
+
+  // Normalize whitespace for displaying logs in a table.
+  cleaned = cleaned.simplified();
+
   mModel->append(level, source, file, line, cleaned);
 
   if (mModel->rowCount() > mMaximumRows)
@@ -305,7 +326,6 @@ void LogTableWidget::append(logging::LogLevel level, const QString& source, cons
       updateFilterText(mSourceFilter, tr("Sources"));
     });
 
-    // Enabled at the start
     mProxy->setSourceEnabled(source, true);
     mSources.insert(source);
   }
@@ -524,4 +544,24 @@ bool LogTableWidget::eventFilter(QObject* watched, QEvent* event)
   }
 
   return QWidget::eventFilter(watched, event);
+}
+
+void LogTableWidget::addEnableAllOption(const QString& buttonName, DropDownButton* button)
+{
+  if (!button)
+    return;
+
+  auto* enableAllLevels = button->addAction(tr("Enable all"));
+  enableAllLevels->setCheckable(false);
+  connect(enableAllLevels, &QAction::triggered, this, [this, buttonName, button]() {
+    if (!button)
+      return;
+
+    for (auto* action : button->checkableActions())
+      action->setChecked(true);
+
+    updateFilterText(button, buttonName);
+  });
+
+  button->addSeparator();
 }

@@ -198,5 +198,7 @@ private:
    * @param button The toolbutton to be updated.
    * @param base The default text.
    */
-  void updateFilterText(QToolButton* button, const QString& base);
+  void updateFilterText(DropDownButton* button, const QString& base);
+
+  void addEnableAllOption(const QString& buttonName, DropDownButton* button);
 };

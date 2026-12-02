@@ -13,9 +13,12 @@ public:
   virtual void setSize(int width, int height);
   virtual void reset();
 
+  void addSeparator();
   QAction* addAction(const QString& text);
   QAction* addAction(const QIcon& icon, const QString& text);
   QList<QAction*> actions() const;
+  QList<QAction*> checkableActions() const;
+  QAction* getAction(const QString& actionText) const;
 
 protected:
   int mWidth = 150;
