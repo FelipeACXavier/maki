@@ -52,6 +52,13 @@ enum class ControlPosition
   Right,
   Fixed
 };
+
+enum class VisibilityMode
+{
+  Toggle = 0,
+  ForceVisible,
+  ForceInvisible
+};
 }  // namespace Config
 
 namespace Constants

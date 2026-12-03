@@ -409,11 +409,6 @@ QFont NodeBase::labelFont() const
   return mLabelFont;
 }
 
-bool NodeBase::isLabelVisible() const
-{
-  return mPaintLabel;
-}
-
 void NodeBase::setLabel(const QString& name, qreal fontSize)
 {
   prepareGeometryChange();
@@ -445,10 +440,21 @@ void NodeBase::setLabelSize(qreal fontSize)
   update();
 }
 
-void NodeBase::toggleLabelVisibility(bool forceVisible)
+void NodeBase::toggleLabelVisibility(Config::VisibilityMode visibility)
 {
-  mPaintLabel = !mPaintLabel || forceVisible;
+  if (visibility == Config::VisibilityMode::ForceVisible)
+    mPaintLabel = true;
+  else if (visibility == Config::VisibilityMode::ForceVisible)
+    mPaintLabel = false;
+  else
+    mPaintLabel = !mPaintLabel;
+
   update();
+}
+
+bool NodeBase::isLabelVisible() const
+{
+  return mPaintLabel;
 }
 
 void NodeBase::settingsChanged(const AppearanceSettings& appearance)

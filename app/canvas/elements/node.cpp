@@ -292,7 +292,7 @@ void NodeItem::dismissControl()
   if (mControlWidget)
   {
     if (auto control = qobject_cast<LabelEditor*>(mControlWidget->controlWidget()); control)
-      toggleLabelVisibility(true);
+      toggleLabelVisibility(Config::VisibilityMode::ForceVisible);
 
     mControlWidget->hide();
     mControlWidget->deleteLater();

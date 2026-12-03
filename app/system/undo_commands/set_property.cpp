@@ -3,7 +3,8 @@
 #include "document/save_info.h"
 
 SetNodePropertyCommand::SetNodePropertyCommand(const QString& nodeId, const QString& key, const maki::Value& value, QUndoCommand* parent)
-    : mNodeId(nodeId)
+    : QUndoCommand(parent)
+    , mNodeId(nodeId)
     , mKey(key)
     , mNewValue(value)
     , mOldValue(getOldValue())

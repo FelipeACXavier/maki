@@ -41,6 +41,7 @@
 #include "undo_commands/align.h"
 #include "undo_commands/batch_remove.h"
 #include "undo_commands/distribute.h"
+#include "undo_commands/toggle_label.h"
 #include "widgets/controls/capability_call_selector.h"
 #include "widgets/controls/capability_selector.h"
 #include "widgets/controls/suggestion_menu.h"
@@ -48,6 +49,15 @@
 #include "widgets/editor/editor_workspace.h"
 
 static constexpr auto MAKI_CLIPBOARD_MIME = "application/x-maki-copied-nodes";
+#define APPLY_ON_ALL(NODE_ITEMS, METHOD, ...)                                            \
+  do                                                                                     \
+  {                                                                                      \
+    for (auto&& makiItem : (NODE_ITEMS))                                                 \
+    {                                                                                    \
+      LOG_DEBUG("Applying method on node: {} {}", makiItem->id(), makiItem->nodeType()); \
+      makiItem->METHOD(__VA_ARGS__);                                                     \
+    }                                                                                    \
+  } while (false)
 
 Canvas::Canvas(const QString& canvasId, std::shared_ptr<EdgeRouter> router, QObject* parent)
     : QGraphicsScene(parent)
@@ -414,8 +424,7 @@ void Canvas::dropEvent(QGraphicsSceneDragDropEvent* event)
   QString subFlowId = Constants::MAIN_SUB_FLOW;
   if (TransitionItem* transition = transitionAt(dragRect))
   {
-    auto dropConfig = getNodeConfig(info->getnodeId());
-    if (dropConfig && dropConfig->libraryType == type())
+    if (config && config->libraryType == type())
     {
       if (insertDroppedNodeOnTransition(transition, *info))
       {
@@ -442,11 +451,20 @@ void Canvas::dropEvent(QGraphicsSceneDragDropEvent* event)
       parentNode = nodeItem;
   }
 
-  if (parentNode && !parentNode->acceptDrops())
+  if (parentNode)
   {
-    NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "Tried to drop node on parent that does not accept drops");
-    event->ignore();
-    return;
+    if (!parentNode->acceptDrops())
+    {
+      NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "Tried to drop node on parent that does not accept drops");
+      event->ignore();
+      return;
+    }
+    else if (config->type == ConfigKeys::TASK_NODE)
+    {
+      NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "Task node cannot be dropped on another task");
+      event->ignore();
+      return;
+    }
   }
 
   if (parentNode)
@@ -1386,30 +1404,35 @@ void Canvas::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
   menu->setAttribute(Qt::WA_DeleteOnClose);
   menu->setFixedWidth(Config::MENU_WIDTH);
 
+  QSignalBlocker blocker(this);
   QList<NodeItem*> items = selectedNodes();
+  auto* selectedNode = nodeAt(event->scenePos());
+  if (selectedNode && !items.contains(selectedNode))
+  {
+    selectedNode->setSelected(true);
+    items << selectedNode;
+  }
+
   QList<Types::AlignmentNode> itemIds = {};
-  for (const auto node : items)
+  for (const auto* node : items)
     if (node != nullptr)
       itemIds.append(Types::AlignmentNode{node->id(), node->pos()});
 
   // =============================================
   // First populate the item specific menu
-  if (item && (item->type() == NodeItem::Type || item->type() == QGraphicsSvgItem::Type))
-  {
-    NodeItem* node = static_cast<NodeItem*>(item->type() == NodeItem::Type ? item : item->parentItem());
-    createNodeContextMenu(menu, node, items);
-  }
-  else if (item && item->type() == TransitionItem::Type)
-  {
+  auto* transition = transitionAt(event->scenePos());
+  if (selectedNode)
+    createNodeContextMenu(menu, selectedNode, items);
+  else if (transition)
     createTransitionContextMenu(menu, items);
-  }
 
   // =============================================
   // Then we populate the common actions
   addSectionLabel(menu, "Edit");
 
+  const auto enabled = (items.size() > 0 || transition);
   QAction* copyAction = menu->addAction(iconFromTheme("edit-copy"), "Copy");
-  copyAction->setEnabled(items.size() > 0);
+  copyAction->setEnabled(enabled);
   connect(copyAction, &QAction::triggered, this, [this]() { copySelectedItems(nullptr); });
 
   QAction* pasteAction = menu->addAction(iconFromTheme("edit-paste", true), "Paste");
@@ -1418,41 +1441,43 @@ void Canvas::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
   connect(pasteAction, &QAction::triggered, [this]() { pasteCopiedItems(); });
 
   QAction* deleteAction = menu->addAction(iconFromTheme("edit-delete"), "Delete");
-  deleteAction->setEnabled(items.size() > 0);
+  deleteAction->setEnabled(enabled);
   connect(deleteAction, &QAction::triggered, this, [this]() { deleteSelectedItems(); });
 
   // =============================================
   addSectionLabel(menu, "Visual");
 
   QAction* forwardAction = menu->addAction(iconFromTheme("object-order-front"), "To front");
-  forwardAction->setEnabled(items.size() > 0);
+  forwardAction->setEnabled(enabled);
   connect(forwardAction, &QAction::triggered, this, [this, items]() {
-    const auto sceneItems = this->items();
-    const qreal topZLevel = std::accumulate(sceneItems.cbegin(), sceneItems.cend(), 0,
-                                            [](qreal maxZ, const QGraphicsItem* item) { return qMax(maxZ, item->zValue()); });
-
-    for (NodeItem* node : items)
-      node->setZValue(topZLevel);
+    const qreal topZLevel = maki::accumulate<qreal>(this->items(), [](qreal maxZ, const QGraphicsItem* item) { return qMax(maxZ, item->zValue()); });
+    APPLY_ON_ALL(items, setZValue, topZLevel + 1);
   });
 
   QAction* backwardAction = menu->addAction(iconFromTheme("object-order-back"), "To back");
-  backwardAction->setEnabled(items.size() > 0);
+  backwardAction->setEnabled(enabled);
   connect(backwardAction, &QAction::triggered, this, [this, items]() {
-    const auto sceneItems = this->items();
-    const qreal bottomZLevel = std::accumulate(sceneItems.cbegin(), sceneItems.cend(), 0,
-                                               [](qreal minZ, const QGraphicsItem* item) { return qMin(minZ, item->zValue()); });
-
-    for (NodeItem* node : items)
-      node->setZValue(bottomZLevel);
+    const qreal bottomZLevel = maki::accumulate<qreal>(this->items(), [](qreal minZ, const QGraphicsItem* item) { return qMin(minZ, item->zValue()); });
+    APPLY_ON_ALL(items, setZValue, bottomZLevel - 1);
   });
 
-  QAction* toggleLabelAction = menu->addAction(iconFromTheme("view-visible"), "Toggle label");
-  toggleLabelAction->setEnabled(items.size() > 0);
-  connect(toggleLabelAction, &QAction::triggered, this, [items]() {
-    for (QGraphicsItem* item : items)
-      if (auto* node = qgraphicsitem_cast<NodeItem*>(item))
-        node->toggleLabelVisibility();
-  });
+  // TODO: Make this a function
+  QMenu* labelToggleMenu = menu->addMenu(iconFromTheme("label"), tr("Label visibility"));
+  labelToggleMenu->setEnabled(enabled);
+  const auto visibleCount = maki::accumulate<int>(items, [](int count, const auto* node) { return count + static_cast<int>(node->isLabelVisible()); });
+  const auto iconLabel = visibleCount > (items.size() / 2) ? "view-visible-off" : "view-visible";
+
+  QAction* toggleLabelAction = labelToggleMenu->addAction(iconFromTheme(iconLabel), tr("Toggle label"));
+  connect(toggleLabelAction, &QAction::triggered, this,
+          [this, itemIds]() { mUndoStack->push(new ToggleLabelCommand(this, itemIds, Config::VisibilityMode::Toggle)); });
+
+  QAction* showLabelAction = labelToggleMenu->addAction(iconFromTheme("view-visible"), tr("Show label"));
+  connect(showLabelAction, &QAction::triggered, this,
+          [this, itemIds]() { mUndoStack->push(new ToggleLabelCommand(this, itemIds, Config::VisibilityMode::ForceVisible)); });
+
+  QAction* hideLabelAction = labelToggleMenu->addAction(iconFromTheme("view-visible-off"), tr("Hide label"));
+  connect(hideLabelAction, &QAction::triggered, this,
+          [this, itemIds]() { mUndoStack->push(new ToggleLabelCommand(this, itemIds, Config::VisibilityMode::ForceInvisible)); });
 
   QMenu* alignMenu = menu->addMenu(iconFromTheme("align-on-canvas"), tr("Align"));
   createAlignMenu(alignMenu, itemIds);
@@ -1463,16 +1488,6 @@ void Canvas::contextMenuEvent(QGraphicsSceneContextMenuEvent* event)
 
 void Canvas::createNodeContextMenu(QMenu* menu, NodeItem* node, const QList<NodeItem*>& items)
 {
-  // =============================================
-  if (type() == Types::LibraryTypes::STRUCTURAL)
-  {
-    addSectionLabel(menu, "Creation");
-
-    QAction* newEventAction = menu->addAction(QIcon(":/icons/flow.svg"), tr("New flow"));
-    newEventAction->setEnabled(node != nullptr || items.size() > 0);
-    connect(newEventAction, &QAction::triggered, this, [this, node]() { emit createEvent(node->id()); });
-    menu->addAction(newEventAction);
-  }
 }
 
 void Canvas::createTransitionContextMenu(QMenu* menu, const QList<NodeItem*>& items)

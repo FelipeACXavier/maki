@@ -6,6 +6,7 @@
 #include <QGraphicsSvgItem>
 #include <QString>
 
+#include "app_configs.h"
 #include "config.h"
 #include "ids.h"
 #include "settings.h"
@@ -134,7 +135,8 @@ public:
   /**
    * @brief Toggles the visibility of the label.
    */
-  virtual void toggleLabelVisibility(bool forceVisible = false);
+  virtual void toggleLabelVisibility(Config::VisibilityMode visibility = Config::VisibilityMode::Toggle);
+  bool isLabelVisible() const;
 
   /**
    * @brief Update the node on setting change
@@ -162,7 +164,6 @@ protected:
   void paintSelectionOutline(QPainter* painter, const QPen& text, const QRectF& bounds) const;
 
   QFont labelFont() const;
-  bool isLabelVisible() const;
   void setRenderer(const QString& iconPath);
 
   /**
