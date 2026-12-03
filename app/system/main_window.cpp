@@ -1490,19 +1490,24 @@ void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const mak
   // If we are focusing on a behaviour node
   if (!nodeId.isEmpty() && !flowId.isEmpty())
   {
-    auto flow = SaveInfo::instance().getFlowWithId(flowId);
-    if (!flow)
+    // Try to find a flow with this node, if it exists
+    QString tabId = "";
+    const auto pipeline = SaveInfo::instance().getPipelineWithId(flowId);
+    if (pipeline)
     {
-      LOG_WARNING("Could not find flow with id: {}", flowId);
-      return;
+      // Synchronously open the pipeline
+      onActionEditPipeline(pipeline->getid());
+      tabId = pipeline->getid();
+    }
+    else if (auto flow = SaveInfo::instance().getFlowWithId(flowId); flow)
+    {
+      // Open flow expects the node id of the flow owner but we want to focus on a flow child.
+      // These events (open and focus) must thus be separated
+      onOpenFlow(flow, flow->getowner(), properties);
+      tabId = QString::fromStdString(std::format("{}_{}", flowId, flow->getowner()));
     }
 
-    // Open flow expects the node id of the flow owner but we want to focus on a flow child.
-    // These events (open and focus) must thus be separated
-    onOpenFlow(flow, flow->getowner(), properties);
-
-    const QString tabId = QString::fromStdString(std::format("{}_{}", flowId, flow->getowner()));
-    if (auto* canvas = getCanvasWithId(tabId))
+    if (auto* canvas = tabId.isEmpty() ? nullptr : getCanvasWithId(tabId); canvas)
       canvas->focusOnNode(nodeId, properties);
   }
   // If we are focusing on a structural node

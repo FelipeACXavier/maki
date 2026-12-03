@@ -80,8 +80,6 @@ void LibraryScene::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
   }
 
   event->accept();
-
-  QGraphicsScene::mouseMoveEvent(event);
 }
 
 void LibraryScene::mouseReleaseEvent(QGraphicsSceneMouseEvent* event)

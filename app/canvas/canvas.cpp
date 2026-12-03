@@ -326,24 +326,48 @@ void Canvas::dragEnterEvent(QGraphicsSceneDragDropEvent* event)
 
 void Canvas::dragMoveEvent(QGraphicsSceneDragDropEvent* event)
 {
-  if (event->mimeData()->hasFormat(Constants::TYPE_NODE) && mDraggedNodeType)
+  if (!event->mimeData()->hasFormat(Constants::TYPE_NODE))
   {
-    const auto config = getNodeConfig(mDraggedNodeType.value());
-    const QSize size = config ? QSize{config->body.width, config->body.height} : QSize{100, 100};
-    const QPointF center = event->scenePos();
-    const QRectF dragRect(center.x() - size.width() / 2.0, center.y() - size.height() / 2.0, size.width(), size.height());
-    updateCapabilityDropPreview(dragRect);
-    if (config->libraryType != type())
-      parentView()->setCursor(Qt::ForbiddenCursor);
-    else
-      parentView()->setCursor(Qt::DragMoveCursor);
-
-    event->acceptProposedAction();
-
+    QGraphicsScene::dragMoveEvent(event);
     return;
   }
 
-  QGraphicsScene::dragMoveEvent(event);
+  if (!mDraggedNodeType)
+  {
+    event->ignore();
+    return;
+  }
+
+  const auto config = getNodeConfig(mDraggedNodeType.value());
+  if (!config || config->libraryType != type() || !event->possibleActions().testFlag(Qt::MoveAction))
+  {
+    event->setDropAction(Qt::IgnoreAction);
+    event->ignore();
+    return;
+  }
+
+  const QSize size = {50, 50};
+  const QPointF center = event->scenePos();
+  const QRectF dragRect(center.x() - size.width() / 2.0, center.y() - size.height() / 2.0, size.width(), size.height());
+
+  updateCapabilityDropPreview(dragRect);
+  if (config->libraryType == Types::LibraryTypes::STRUCTURAL && config->type != ConfigKeys::TASK_NODE)
+  {
+    auto* parent = nodeAt(dragRect);
+    if (!parent || parent->nodeType() != ConfigKeys::TASK_NODE)
+    {
+      event->setDropAction(Qt::IgnoreAction);
+      event->ignore();
+      return;
+    }
+    else
+    {
+      parent->setSelected(true);
+    }
+  }
+
+  event->setDropAction(Qt::MoveAction);
+  event->accept();
 }
 
 void Canvas::dropEvent(QGraphicsSceneDragDropEvent* event)
@@ -451,17 +475,23 @@ bool Canvas::insertNodeOnTransition(TransitionItem* transition, NodeItem* node)
 void Canvas::updateCapabilityDropPreview(const QPointF& scenePos, const QGraphicsItem* toIgnore)
 {
   if (TransitionItem* transition = transitionAt(scenePos, toIgnore))
+  {
     transition->setSelected(true);
-  else
-    clearSelection();
+    return;
+  }
+
+  clearSelection();
 }
 
 void Canvas::updateCapabilityDropPreview(const QRectF& sceneRect, const QGraphicsItem* toIgnore)
 {
-  if (TransitionItem* transition = transitionAt(sceneRect, toIgnore))
+  if (TransitionItem* transition = transitionAt(sceneRect, toIgnore); transition)
+  {
     transition->setSelected(true);
-  else
-    clearSelection();
+    return;
+  }
+
+  clearSelection();
 }
 
 bool belongsTo(const QGraphicsItem* item, const QGraphicsItem* child)
@@ -544,7 +574,6 @@ TransitionItem* Canvas::transitionAt(const QRectF& sceneRect, const QGraphicsIte
       continue;
 
     TransitionItem* transition = nullptr;
-
     if (item->type() == TransitionItem::Type)
     {
       transition = qgraphicsitem_cast<TransitionItem*>(item);
@@ -569,6 +598,24 @@ TransitionItem* Canvas::transitionAt(const QRectF& sceneRect, const QGraphicsIte
 
     return transition;
   }
+
+  return nullptr;
+}
+
+NodeItem* Canvas::nodeAt(const QPointF& scenePos, const QGraphicsItem* toIgnore) const
+{
+  QGraphicsItem* item = firstValidItemAt(scenePos, [](QGraphicsItem* candidate) { return candidate->type() == NodeItem::Type; });
+  if (item)
+    return qgraphicsitem_cast<NodeItem*>(item);
+
+  return nullptr;
+}
+
+NodeItem* Canvas::nodeAt(const QRectF& sceneRect, const QGraphicsItem* toIgnore) const
+{
+  QGraphicsItem* item = firstValidItemAt(sceneRect, [](QGraphicsItem* candidate) { return candidate->type() == NodeItem::Type; });
+  if (item)
+    return qgraphicsitem_cast<NodeItem*>(item);
 
   return nullptr;
 }
@@ -667,6 +714,21 @@ bool Canvas::transitionClickHandler(QGraphicsSceneMouseEvent* event, QGraphicsIt
 QGraphicsItem* Canvas::firstValidItemAt(const QPointF& scenePos, const std::function<bool(QGraphicsItem*)>& predicate) const
 {
   const auto hitItems = items(scenePos, Qt::IntersectsItemShape, Qt::DescendingOrder);
+  for (auto* item : hitItems)
+  {
+    if (!item)
+      continue;
+
+    if (!predicate || predicate(item))
+      return item;
+  }
+
+  return nullptr;
+}
+
+QGraphicsItem* Canvas::firstValidItemAt(const QRectF& sceneRect, const std::function<bool(QGraphicsItem*)>& predicate) const
+{
+  const auto hitItems = items(sceneRect, Qt::IntersectsItemShape, Qt::DescendingOrder);
   for (auto* item : hitItems)
   {
     if (!item)

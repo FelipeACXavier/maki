@@ -89,17 +89,19 @@ void DraggableItem::adjustWidth(int width)
 
 Qt::DropAction DraggableItem::startDrag(QGraphicsSceneMouseEvent* event)
 {
-  // Draggable pixmap from the scale
   QPixmap pixmap(scaledRect().size().toSize());
   pixmap.fill(Qt::transparent);
 
-  QPainter painter(&pixmap);
-  painter.setRenderHint(QPainter::Antialiasing, false);
-  painter.setRenderHint(QPainter::TextAntialiasing, false);
+  {
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setRenderHint(QPainter::TextAntialiasing, false);
 
-  QStyleOptionGraphicsItem opt;
-  opt.state = QStyle::State_Active;
-  paint(&painter, &opt, nullptr);
+    QStyleOptionGraphicsItem opt;
+    opt.state = QStyle::State_Active;
+
+    paint(&painter, &opt, nullptr);
+  }
 
   NodeSaveInfo info(*config());
   info.setNodeId(nodeId());
@@ -109,21 +111,15 @@ Qt::DropAction DraggableItem::startDrag(QGraphicsSceneMouseEvent* event)
   QDataStream stream(&data, QIODevice::WriteOnly);
   stream << info;
 
-  QMimeData* mimeData = new QMimeData();
+  auto* mimeData = new QMimeData();
   mimeData->setData(Constants::TYPE_NODE, data);
 
-  // Create drag itself
-  QDrag* drag = new QDrag(event->widget());
+  auto* drag = new QDrag(event->widget());
   drag->setMimeData(mimeData);
   drag->setPixmap(pixmap);
-  drag->setHotSpot(QPoint(scaledRect().width() / 2, scaledRect().height() / 2));
+  drag->setHotSpot(pixmap.rect().center());
 
-  // Nicety, let's make the cursor show a drag action
-  setCursor(Qt::DragMoveCursor);
-  const Qt::DropAction result = drag->exec(Qt::MoveAction);
-  setCursor(Qt::ArrowCursor);
-
-  return drag->target() ? Qt::MoveAction : Qt::IgnoreAction;
+  return drag->exec(Qt::MoveAction, Qt::MoveAction);
 }
 
 void DraggableItem::handleClick(QGraphicsSceneMouseEvent* event)

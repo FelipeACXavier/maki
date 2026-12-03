@@ -581,16 +581,14 @@ void SystemMenu::showContextMenu(const QPoint& pos)
   if (selectedItem)
   {
     const auto role = selectedItem->data(TYPE_DATA, Qt::UserRole);
-    if (role == Roles::NodeRole)
+    const auto dataId = selectedItem->data(ID_DATA, Qt::UserRole).toString();
+    if (role == Roles::NodeRole || role == Roles::PipelineRole)
     {
       contextMenu.addAction(iconFromTheme("search"), tr("Focus"), this, [this, selectedItem]() {
         emit nodeFocused(selectedItem->data(CANVAS_DATA, Qt::UserRole).toString(), selectedItem->data(ID_DATA, Qt::UserRole).toString());
       });
 
-      contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [selectedItem]() {
-        const auto nodeId = selectedItem->data(ID_DATA, Qt::UserRole).toString();
-        SaveInfo::instance().removeNode(selectedItem->data(ID_DATA, Qt::UserRole).toString());
-      });
+      contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [dataId]() { SaveInfo::instance().removeNode(dataId); });
     }
     else if (role == Roles::FlowRole)
     {
@@ -599,11 +597,8 @@ void SystemMenu::showContextMenu(const QPoint& pos)
     }
     else if (role == Roles::Pipeline)
     {
-      contextMenu.addAction(iconFromTheme("document-edit"), tr("Edit"), this,
-                            [this, selectedItem]() { emit editPipeline(selectedItem->data(ID_DATA, Qt::UserRole).toString()); });
-
-      contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this,
-                            [this, selectedItem]() { emit removePipeline(selectedItem->data(ID_DATA, Qt::UserRole).toString()); });
+      contextMenu.addAction(iconFromTheme("document-edit"), tr("Edit"), this, [this, dataId]() { emit editPipeline(dataId); });
+      contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [this, dataId]() { emit removePipeline(dataId); });
     }
 
     // Subtree operations are available on any item with children.
@@ -631,9 +626,10 @@ void SystemMenu::onItemClicked(QTreeWidgetItem* item, int /* column */)
   if (!item)
     return;
 
-  if (item->data(TYPE_DATA, Qt::UserRole) == Roles::FlowRole)
+  const auto role = item->data(TYPE_DATA, Qt::UserRole);
+  if (role == Roles::FlowRole)
     editFlow(item);
-  else if (item->data(TYPE_DATA, Qt::UserRole) == Roles::NodeRole)
+  else if (role == Roles::NodeRole || role == Roles::PipelineRole)
     emit nodeFocused(item->data(CANVAS_DATA, Qt::UserRole).toString(), item->data(ID_DATA, Qt::UserRole).toString());
   else if (item->data(TYPE_DATA, Qt::UserRole) == Roles::Pipeline)
     emit editPipeline(cleanId(item, ID_DATA));

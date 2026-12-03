@@ -410,6 +410,7 @@ protected:
   std::optional<QString> mDraggedNodeType;
 
   QGraphicsItem* firstValidItemAt(const QPointF& scenePos, const std::function<bool(QGraphicsItem*)>& predicate) const;
+  QGraphicsItem* firstValidItemAt(const QRectF& sceneRect, const std::function<bool(QGraphicsItem*)>& predicate) const;
 
   // Creates graphics for a node already in the model.
   // Never inserts into the document.
@@ -566,6 +567,9 @@ private:
 
   TransitionItem* transitionAt(const QPointF& scenePos, const QGraphicsItem* toIgnore = nullptr) const;
   TransitionItem* transitionAt(const QRectF& sceneRect, const QGraphicsItem* toIgnore = nullptr) const;
+
+  NodeItem* nodeAt(const QPointF& scenePos, const QGraphicsItem* toIgnore = nullptr) const;
+  NodeItem* nodeAt(const QRectF& sceneRect, const QGraphicsItem* toIgnore = nullptr) const;
 
   void updateCapabilityDropPreview(const QPointF& scenePos, const QGraphicsItem* toIgnore = nullptr);
   void updateCapabilityDropPreview(const QRectF& sceneRect, const QGraphicsItem* toIgnore = nullptr);
