@@ -2291,14 +2291,8 @@ void Canvas::onNodeControlRequested(NodeItem* node, const QPointF& scenePos, mak
 NodeItem* Canvas::findNodeWithId(const QString& id) const
 {
   for (const auto& item : items())
-  {
-    if (item->type() != NodeItem::Type)
-      continue;
-
-    auto node = static_cast<NodeItem*>(item);
-    if (node->id() == id)
+    if (auto* node = qgraphicsitem_cast<NodeItem*>(item); node && node->id() == id)
       return node;
-  }
 
   return nullptr;
 }
@@ -2338,29 +2332,36 @@ void Canvas::focusOnNode(const QString& nodeId, const maki::FocusProperties& pro
   if (!node)
     return;
 
-  parentView()->zoom(2 * node->baseScale() / parentView()->getScale());
+  const auto focusCallback = [canvas = QPointer<Canvas>(this), nodeId]() {
+    if (!canvas || !canvas->parentView())
+      return;
 
-  // Center the node in the view
-  parentView()->centerOn(node);
+    // Retrieve the node again, since this callback might
+    // be executed asynchronously.
+    if (auto* node = canvas->findNodeWithId(nodeId); node)
+      canvas->parentView()->zoomToRect(node->focusRect(), 100);
+  };
+
   if (properties.reason == maki::FocusReason::SIMULATION)
-    showSimulationControls(node, properties.widget, properties.color);
-  else if (properties.reason != maki::FocusReason::UNKNOWN)
-    node->highlight(properties.color, properties.message);
-}
-
-void Canvas::showSimulationControls(NodeItem* node, maki::ControlWidget* controls, const QColor& highlightColor)
-{
-  for (auto& item : items())
   {
-    if (item->type() != NodeItem::Type)
-      continue;
+    // Make sure the other controls are hidden
+    for (auto& item : items())
+      if (auto* nodeItem = qgraphicsitem_cast<NodeItem*>(item); nodeItem && nodeItem->id() != node->id())
+        nodeItem->hideControl();
 
-    auto nodeItem = qgraphicsitem_cast<NodeItem*>(item);
-    if (nodeItem->id() != node->id())
-      nodeItem->hideControl();
+    node->showControls(properties.widget,
+                       ControlProperties{
+                         .fadingMode = ControlProperties::FadingMode::NoFade,
+                         .highlightColor = properties.color,
+                         .position = Config::ControlPosition::Top,
+                       },
+                       focusCallback);
   }
-
-  node->showSimulationControls(controls, highlightColor);
+  else if (properties.reason != maki::FocusReason::UNKNOWN)
+  {
+    node->highlight(properties.color, properties.message);
+    focusCallback();
+  }
 }
 
 void Canvas::onRemoveNode(const QString& flowId, const QString& nodeId)
@@ -2647,9 +2648,5 @@ void Canvas::centerOnNodes()
   }
 
   if (parentView())
-  {
-    constexpr qreal padding = 40.0;
-    bounds.adjust(-padding, -padding, padding, padding);
-    parentView()->fitInView(bounds, Qt::KeepAspectRatio);
-  }
+    parentView()->zoomToRect(bounds, 40);
 }

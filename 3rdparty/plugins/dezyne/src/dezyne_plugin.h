@@ -5,12 +5,12 @@
 #include "client/dezyne_simulator.h"
 #include "client/simulation_scene.h"
 #include "iplugin.h"
-#include "isettings.h"
 #include "pipeline_action.h"
-#include "traceability_map.h"
+#include "trace/maki_element_ref.h"
 
 namespace maki
 {
+
 class DezynePlugin : public QObject, public maki::IPlugin
 {
   Q_OBJECT
@@ -44,7 +44,7 @@ private:
     QString instance;
     QString instanceState;
     QVector<QString> labels;
-    maki::MakiSource source;
+    maki::MakiElementRef source;
     QString event;
   };
 

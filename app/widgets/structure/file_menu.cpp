@@ -173,6 +173,9 @@ bool GeneratedFilesPanel::saveCurrent()
 
 void GeneratedFilesPanel::openPathInEditor(const QString& filePath)
 {
+  if (!mEditor)
+    return;
+
   if (!isLikelyTextFile(filePath))
   {
     setCurrentFile(filePath);

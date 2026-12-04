@@ -282,23 +282,18 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
       if (!receiverComponent)
         return VoidResult::Failed("Unknown capability type for {} ({}) in {}", receiver->name, receiver->id, task.name);
 
-      if (mOptions.traceability)
+      if (mOptions.mappingWriter)
       {
-        // We need the whole tree, so
-        auto emitterBase = std::format("sut.{}.{}", sourceName(call.receiver), targetPort);
+        const auto emitterBase = std::format("sut.{}.{}", sourceName(call.receiver), targetPort);
+
         LOG_DEBUG("Mapping {} to {}", call.traceId, emitterBase);
-        mOptions.traceability->mapEmitter(emitterBase, call.traceId);
-        mOptions.traceability->mapEmitter(std::format("{}.trigger", emitterBase), call.traceId);
-        mOptions.traceability->mapEmitter(std::format("{}.abort", emitterBase), call.traceId);
 
-        auto eventName = targetPort;
-        int ordinalIndex = targetPort.find_last_of("_");
-        if (ordinalIndex >= 0)
-          eventName = eventName.substr(0, ordinalIndex);
+        // Map the component instance.
+        mOptions.mappingWriter->link("strategy", call.traceId, "instance", emitterBase);
 
-        mOptions.traceability->mapEvent(std::format("{}.trigger", emitterBase), std::format("{} {}", sourceName(call.receiver), eventName));
-        mOptions.traceability->mapEvent(std::format("{}.reset", emitterBase), std::format("{} recover", sourceName(call.receiver)));
-        mOptions.traceability->mapEvent(std::format("{}.abort", emitterBase), std::format("{} abort", sourceName(call.receiver)));
+        // Map the individual events.
+        for (const auto* event : {"trigger", "abort", "reset"})
+          mOptions.mappingWriter->link("strategy", call.traceId, "event", std::format("{}.{}", emitterBase, event));
       }
 
       mModel.declareCallSite({

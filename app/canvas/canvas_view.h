@@ -58,6 +58,8 @@ public:
   void centerOn(const QPointF& pos);
   void fitInView(const QRectF& rect, Qt::AspectRatioMode aspectRadioMode);
 
+  void zoomToRect(const QRectF& rect, qreal padding);
+
   /**
    * @brief Centers the view on a specific QGraphicsItem.
    *

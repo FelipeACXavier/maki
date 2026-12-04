@@ -139,9 +139,6 @@ int main(int argc, const char* argv[])
     return 0;
   }
 
-  auto traceMap = std::make_shared<maki::TraceabilityMap>();
-  options.traceability = traceMap;
-
   std::error_code ec;
   std::filesystem::create_directories(options.outputDir, ec);
   if (ec)
@@ -167,9 +164,6 @@ int main(int argc, const char* argv[])
   LOG_ERROR_ON_FAILURE(generated);
   if (!generated.IsSuccess())
     return -1;
-
-  if (options.verbose > 2)
-    traceMap->print();
 
   return 0;
 }

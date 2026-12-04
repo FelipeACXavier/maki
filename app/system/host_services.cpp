@@ -26,6 +26,11 @@ void HostServices::setLogger(maki::ILogging* logger)
   mLogger = logger;
 }
 
+void HostServices::setTraceability(maki::ITraceabilityService* traceability)
+{
+  mTraceability = traceability;
+}
+
 IDocument* HostServices::document() const
 {
   return &SaveInfo::instance();
@@ -54,6 +59,11 @@ QString HostServices::projectRoot() const
 maki::ILogging* HostServices::logger() const
 {
   return mLogger;
+}
+
+maki::ITraceabilityService* HostServices::traceability() const
+{
+  return mTraceability;
 }
 
 void HostServices::errorOnNode(const QString& nodeId, const QString& flowId, const QString& message)

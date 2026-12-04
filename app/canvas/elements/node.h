@@ -88,10 +88,11 @@ public:
   void highlight(const QColor& color, const QString& message, int durationMs = 1000);
   void dismissHighlight();
 
-  void showSimulationControls(maki::ControlWidget* controls, const QColor& highlightColor);
-  void showControls(maki::ControlWidget* controls, const ControlProperties& properties);
+  void showControls(maki::ControlWidget* controls, const ControlProperties& properties, std::function<void()> onReady = {});
   void dismissControl();
   void hideControl();
+
+  QRectF focusRect() const;
 
   /**
    * @brief Returns the shape of this item.
@@ -266,9 +267,7 @@ public:
    * @return The QVector of IFlow pointers.
    */
   QVector<std::shared_ptr<IFlow>> flowConfigs() const;
-
   QVector<std::shared_ptr<IFlow>> eventConfigs() const;
-
   QVector<std::shared_ptr<IFlow>> allEventFlowConfigs() const;
 
   /**
@@ -495,6 +494,24 @@ private:
   QPointF mResizeStartMousePos{0, 0};  /// Mouse position when resizing started.
   QSizeF mResizeStartSize{0, 0};       /// Size of the node when resizing started.
   QPointF mControlLocalPos{0, 0};
+
+  void updateHighlightEffect();
+  void updateHighlightMessagePosition();
+
+  QPointF attachmentPosition(const QGraphicsItem* attachment, const QRectF& anchor, Config::ControlPosition position, const QPointF& fixedPosition = {},
+                             qreal spacing = 10.0) const;
+
+  QColor mHighlightColor;
+  QColor mControlHighlightColor;
+
+  // NodeItem is not a QObject. Use a dedicated QObject
+  // to manage the lifetime of asynchronous callbacks.
+  QObject mVisualContext;
+
+  // Invalidate callbacks belonging to previous requests.
+  quint64 mHighlightRevision = 0;
+  quint64 mControlRevision = 0;
+  quint64 mControlInstance = 0;
 
   /**
    * @brief Clamps a size within valid limits.

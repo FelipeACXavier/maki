@@ -2,7 +2,7 @@
 
 #include <format>
 
-#include "logging.h"
+#include "trace/mapping_writer.h"
 #include "types.h"
 
 namespace koda
@@ -24,10 +24,10 @@ ir::CallKind callKindFromResolvedKind(ResolvedCallKind kind)
   return ir::CallKind::Unknown;
 }
 
-IRBuilder::IRBuilder(const SymbolRegistry& symbols, const SemanticModel& semantics, std::shared_ptr<maki::TraceabilityMap> traceability)
+IRBuilder::IRBuilder(const SymbolRegistry& symbols, const SemanticModel& semantics, std::shared_ptr<maki::trace::MappingWriter> writer)
     : mSymbols(symbols)
     , mSemantics(semantics)
-    , mTraceMap(traceability)
+    , mMappingWriter(writer)
 {
 }
 
@@ -420,8 +420,16 @@ Result<ir::PStrategy> IRBuilder::buildStrategy(const PStrategy& strategy, Symbol
 
   out->id = std::format("{}_{}", strategy->id, owner);
   out->owner = owner;
-  if (mTraceMap)
-    mTraceMap->mapIr(out->id, strategy->id);
+
+  if (mMappingWriter)
+  {
+    if (!strategy->id.empty())
+      mMappingWriter->link("strategy", strategy->id, "strategy", out->id, "lowered_to");
+    else
+      // Register synthetic IR strategies even when their
+      // AST counterpart does not yet have an identity.
+      mMappingWriter->addTarget("strategy", out->id);
+  }
 
   return out;
 }

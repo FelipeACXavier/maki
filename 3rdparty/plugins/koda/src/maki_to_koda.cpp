@@ -37,9 +37,9 @@
 namespace koda
 {
 
-MakiToKoda::MakiToKoda(const koda::types::TypeRegistry* registry, std::shared_ptr<maki::TraceabilityMap> traceMap)
+MakiToKoda::MakiToKoda(const koda::types::TypeRegistry* registry, std::shared_ptr<maki::trace::MappingWriter> mapper)
     : mTypeRegistry(registry)
-    , mTraceMap(traceMap)
+    , mTraceMapper(mapper)
 {
   mErrorListener = std::make_shared<CollectingErrorListener>();
 }
@@ -330,17 +330,17 @@ Result<koda::PFlow> MakiToKoda::buildFlowAst(const IFlow& flow)
   if (start == nullptr)
     return Result<koda::PFlow>::Failed("Flow has no Koda::Start node");
 
-  if (flow.getname() == "main")
-  {
-    const std::string mainStartId = "main_start_id";
-    if (mTraceMap)
-    {
-      mTraceMap->mapAst(mainStartId,
-                        maki::MakiSource{.id = start->getid().toStdString(), .flowId = flow.getid().toStdString(), .kind = maki::MakiElementKind::Node});
-      mTraceMap->mapIr(mainStartId, mainStartId);
-      mTraceMap->mapEmitter("api", mainStartId);
-    }
-  }
+  // if (flow.getname() == "main")
+  // {
+  //   const std::string mainStartId = "main_start_id";
+  //   // mTraceMapper.link(const std::string& sourceKind, const std::string& sourceId, const std::string& targetKind, const std::string& targetId)
+  //   //   mTraceMap->mapAst(mainStartId,
+  //   //                     maki::MakiSource{.id = start->getid().toStdString(), .flowId = flow.getid().toStdString(), .kind = maki::MakiElementKind::Node});
+  //   // mTraceMap->mapIr(mainStartId, mainStartId);
+  //   // mTraceMap->mapEmitter("api", mainStartId);
+
+  //   mTraceMapper.link("node", start->getid().toStdString(), "strategy", mainStartId, "generated_as", flow.getid().toStdString());
+  // }
 
   auto seq = buildSequenceFrom(flow, start, nullptr);
   if (!seq.has_value())
@@ -361,12 +361,9 @@ Result<koda::PFlow> MakiToKoda::buildFlowAst(const IFlow& flow)
   pflow->id = flow.getid().toStdString();
   pflow->name = flowName;
   pflow->strategy = std::any_cast<koda::PStrategy>(seq);
-  if (mTraceMap)
-    mTraceMap->mapAst(pflow->id, maki::MakiSource{
-                                   .id = pflow->id,
-                                   .flowId = pflow->id,
-                                   .kind = maki::MakiElementKind::Flow,
-                                 });
+
+  if (mTraceMapper)
+    mTraceMapper->link("flow", flow.getid().toStdString(), "flow", pflow->id, "generated_as", flow.getid().toStdString());
 
   return pflow;
 }
@@ -489,17 +486,13 @@ std::any MakiToKoda::buildNodeExpr(const IFlow& flow, const INode& node)
 
 void MakiToKoda::traceNode(const IFlow& flow, const INode& node, const koda::PStrategy& strategy)
 {
-  if (!mTraceMap)
+  if (!strategy || !mTraceMapper)
     return;
 
-  // TODO: Fix this, it should be based on the capability being called
-  maki::MakiElementKind kind = maki::MakiElementKind::Node;
-  if (node.getnodeId() == "Koda::Async task")
-    kind = maki::MakiElementKind::Async;
-  else if (node.getnodeId() == "Koda::Sync task")
-    kind = maki::MakiElementKind::Sync;
+  const auto nodeId = node.getid().toStdString();
+  const auto flowId = flow.getid().toStdString();
 
-  mTraceMap->mapAst(strategy->id, maki::MakiSource{.id = node.getid().toStdString(), .flowId = flow.getid().toStdString(), .kind = kind});
+  mTraceMapper->link("node", nodeId, "strategy", strategy->id, "generated_as", flowId);
 }
 
 std::any MakiToKoda::buildAsyncExpr(const IFlow& flow, const INode& node)
@@ -1149,7 +1142,7 @@ int MakiToKoda::sequentialDistanceBetween(const IFlow& flow, const INode& start,
 
 bool MakiToKoda::isEndNode(const INode& node) const
 {
-  return node.getnodeId() == ConfigKeys::TERMINATE_NODE;
+  return node.getnodeId() == ConfigKeys::TERMINATE_NODE || node.getnodeId() == ConfigKeys::FAILURE_NODE;
 }
 
 bool MakiToKoda::isStructuralNode(const INode& node) const

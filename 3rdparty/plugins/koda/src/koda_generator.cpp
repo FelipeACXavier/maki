@@ -14,6 +14,7 @@
 #include "maki_to_koda.h"
 #include "pipeline_artifact.h"
 #include "result.h"
+#include "trace/itraceability_service.h"
 #include "typing/type_registry.h"
 
 bool KodaGenerator::setup()
@@ -69,16 +70,23 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
   QString code = "";
 
   // Clean before generation
-  if (mTraceMap)
-    mTraceMap->clear();
-
   const auto* typeRegistry = mServices->document()->getTypesRegistry();
-  koda::MakiToKoda makiToKoda(typeRegistry, mTraceMap);
+
+  auto makiAstWriter = std::make_shared<maki::trace::MappingWriter>("KODA", "maki", "maki.nodes", "KODA", "koda.ast");
+
+  koda::MakiToKoda makiToKoda(typeRegistry, makiAstWriter);
   const auto missionParameters = mServices->document()->getparameters();
   auto generated = makiToKoda.generate(mServices->document(), missionParameters);
   publishErrors(makiToKoda.getErrors());
   if (!generated)
     return Result<maki::PipelineArtifact>::Failed(generated.ErrorMessage());
+
+  if (const auto* mapping = makiAstWriter->mapping())
+  {
+    mapping->print();
+    if (const auto* traceability = mServices->traceability())
+      RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
+  }
 
   QString fileName = outputFolder.filePath("task.kd");
   QFile file(fileName);
@@ -95,13 +103,21 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
   koda::CompilerOptions options;
   options.ast = std::make_shared<koda::System>(makiToKoda.getAST());
   options.typeRegistry = std::make_shared<koda::types::TypeRegistry>(*mServices->document()->getTypesRegistry());
-  options.traceability = mTraceMap;
   options.inputFile = fileName.toStdString();
-  if (parameters.contains("Verbose"))
+  if (parameters.contains("Verbose") && parameters.at("Verbose").toBool())
     options.verbose = 3;
+
+  options.mappingWriter = std::make_shared<maki::trace::MappingWriter>("KODA", "KODA", "koda.ast", "KODA", "koda.ir");
 
   RETURN_ON_FAILURE_AS(compiler.parse(options), maki::PipelineArtifact);
   RETURN_ON_FAILURE_AS(compiler.generate(), maki::PipelineArtifact);
+
+  if (const auto* mapping = options.mappingWriter->mapping())
+  {
+    mapping->print();
+    if (const auto* traceability = mServices->traceability())
+      RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
+  }
 
   const auto jsonIr = koda::IrJson::toJson(compiler.getIR(), compiler.getSymbols(), {});
 

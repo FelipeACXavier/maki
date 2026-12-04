@@ -40,7 +40,8 @@ class EventDispatcher;
 namespace maki
 {
 class PluginPipeline;
-}
+class TraceabilityService;
+}  // namespace maki
 
 /**
  * @brief The MainWindow class is the main window of the application.
@@ -103,6 +104,7 @@ private:
   std::shared_ptr<SettingsManager> mSettingsManager;                   /// Settings manager shared pointer.
   std::shared_ptr<LanguageManager> mLanguageManager;                   /// Language manager shared pointer.
   std::shared_ptr<EventDispatcher<DocumentEvent>> mDocumentScheduler;  /// Language manager shared pointer.
+  std::shared_ptr<maki::TraceabilityService> mTraceabilityService;
 
   Pipeline* mPipeline = nullptr;                        /// Pointer to the pipeline.
   HostServices* mHostServices = nullptr;                /// Pointer to the host services.

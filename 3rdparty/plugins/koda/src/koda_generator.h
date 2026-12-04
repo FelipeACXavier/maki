@@ -10,7 +10,6 @@
 #include "iplugin.h"
 #include "isettings.h"
 #include "pipeline_action.h"
-#include "traceability_map.h"
 
 class INode;
 class IFlow;
@@ -36,8 +35,6 @@ public:
   Result<maki::PipelineArtifact> generateKoda(const maki::PipelineArtifact& artifact, const maki::ValueMap& parameters, const QDir& outputFolder);
 
 private:
-  std::shared_ptr<maki::TraceabilityMap> mTraceMap;
-
   void buildSettings() override;
   void publishErrors(const std::vector<koda::Error>& errors) const;
 };

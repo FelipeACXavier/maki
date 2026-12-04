@@ -13,7 +13,7 @@
 #include "result.h"
 #include "semantic_analyzer.h"
 #include "symbol_registry.h"
-#include "traceability_map.h"
+#include "trace/mapping_writer.h"
 #include "typing/blackboard_model.h"
 #include "typing/type_registry.h"
 
@@ -30,9 +30,9 @@ struct CompilerOptions
   bool showVersion = false;
   bool simulation = false;
   double startWait = 0.0;
-  std::shared_ptr<maki::TraceabilityMap> traceability;
   std::shared_ptr<koda::System> ast;
   std::shared_ptr<types::TypeRegistry> typeRegistry;
+  std::shared_ptr<maki::trace::MappingWriter> mappingWriter;
   bool checkAll = false;
   std::vector<std::string> emitters = {};
 

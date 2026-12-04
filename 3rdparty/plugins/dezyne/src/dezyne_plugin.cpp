@@ -20,6 +20,7 @@
 #include "ipipeline.h"
 #include "isettings.h"
 #include "logging.h"
+#include "trace/itraceability_service.h"
 
 static const QString ACCEPT_TEXT = "Accept";
 static const QString REJECT_TEXT = "Reject";
@@ -293,12 +294,20 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
     options.simulation = parameters.at("Simulate").toBool();
   if (parameters.contains("Start wait"))
     options.startWait = parameters.at("Start wait").toDouble();
-  if (parameters.contains("Verbose"))
+  if (parameters.contains("Verbose") && parameters.at("Verbose").toBool())
     options.verbose = 3;
 
+  options.mappingWriter = std::make_shared<maki::trace::MappingWriter>("Dezyne", "KODA", "koda.ir", "Dezyne", "dezyne");
   options.outputDir = modelsOutputFolder.absolutePath().toStdString();
 
   RETURN_ON_FAILURE_AS(emitter.generate(archive.program, archive.symbols, *mServices->document()->getTypesRegistry(), options), maki::PipelineArtifact);
+
+  if (const auto* mapping = options.mappingWriter->mapping())
+  {
+    mapping->print();
+    if (const auto* traceability = mServices->traceability())
+      RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
+  }
 
   QStringList includeFolders = {};
   includeFolders << modelsOutputFolder.absolutePath();
@@ -452,7 +461,7 @@ void DezynePlugin::simulationStarted()
   if (!mServices)
     return;
 
-  // mSimulator->triggerEvent("api.trigger");
+  mSimulator->triggerEvent("api.trigger");
 
   if (auto pluginTab = mServices->ui())
   {
@@ -504,13 +513,25 @@ void DezynePlugin::highlightActiveNode(const QJsonObject& json, QGraphicsScene* 
     return;
 
   QString lastEvent;
-  // if (json.contains("trail") && json["trail"].isArray() && !json["trail"].toArray().isEmpty())
-  // {
-  //   auto emitterEvent = json["trail"].toArray().last().toString();
-  //   auto makiEvent = mTraceMap->eventForEmitterEvent(emitterEvent.toStdString());
-  //   if (makiEvent)
-  //     lastEvent = QString::fromStdString(makiEvent.value());
-  // }
+  const auto trail = json.value("trail").toArray();
+  if (!trail.isEmpty())
+  {
+    const auto emitterEvent = trail.last().toString();
+    if (const auto* traceability = mServices->traceability())
+    {
+      const auto sources = traceability->resolveToMaki({
+        .domain = "Dezyne",
+        .artifactId = "dezyne",
+        .kind = "event",
+        .id = emitterEvent.toStdString(),
+      });
+
+      for (const auto& source : sources)
+        LOG_DEBUG("Event originated from node {}", source.id);
+    }
+
+    lastEvent = emitterEvent;
+  }
 
   auto candidates = collectCandidates(json);
   for (auto& candidate : candidates)
@@ -615,19 +636,14 @@ void DezynePlugin::highlightActiveNode(const QJsonObject& json, QGraphicsScene* 
 
     LOG_DEBUG("Sending simulateOnNode: {} {}", candidate.source.id, candidate.source.flowId);
     mServices->simulateOnNode(QString::fromStdString(candidate.source.id), QString::fromStdString(candidate.source.flowId),
-                              maki::SimulationProperties{
-                                .widget = container,
-                                .highlight = highlight,
-                              });
+                              maki::SimulationProperties{.widget = container, .highlight = highlight});
   }
 
   // Clean the controls
   if (candidates.isEmpty())
     for (const auto& candidate : mPreviousCandidates)
       mServices->simulateOnNode(QString::fromStdString(candidate.source.id), QString::fromStdString(candidate.source.flowId),
-                                maki::SimulationProperties{
-                                  .widget = nullptr,
-                                });
+                                maki::SimulationProperties{.widget = nullptr});
 
   mPreviousCandidates = candidates;
 }
@@ -675,8 +691,8 @@ std::optional<DezynePlugin::SimulationControlConfig> DezynePlugin::getConfigFrom
   }
   else if (label.contains("Result:Success"))
   {
-    if (candidate.source.kind == maki::MakiElementKind::Sync)
-      return std::nullopt;
+    // if (candidate.source.kind == maki::MakiElementKind::Sync)
+    //   return std::nullopt;
 
     return SimulationControlConfig{
       .text = ACCEPT_TEXT,
@@ -688,8 +704,8 @@ std::optional<DezynePlugin::SimulationControlConfig> DezynePlugin::getConfigFrom
   }
   else if (label.contains("Result:Done"))
   {
-    if (candidate.source.kind != maki::MakiElementKind::Sync)
-      return std::nullopt;
+    // if (candidate.source.kind != maki::MakiElementKind::Sync)
+    //   return std::nullopt;
 
     return SimulationControlConfig{
       .text = ACCEPT_TEXT,
@@ -799,12 +815,31 @@ QVector<DezynePlugin::Candidate> DezynePlugin::collectCandidates(const QJsonObje
       continue;
 
     LOG_INFO("Looking for source: {}", instanceName.toStdString());
-    // auto source = mTraceMap->sourceForEmitter(instanceName.toStdString());
-    // if (!source)
-    //   continue;
-    //
-    // QString instanceStateValue = getCandidatesState(instanceName, json.value("states").toArray());
-    // candidates.append(Candidate{.instance = instanceName, .instanceState = instanceStateValue, .labels = labels, .source = source.value()});
+
+    const auto* traceability = mServices->traceability();
+    if (!traceability)
+      continue;
+
+    const auto sources = traceability->resolveToMaki({
+      .domain = "Dezyne",
+      .artifactId = "dezyne",
+      .kind = "instance",
+      .id = instanceName.toStdString(),
+    });
+
+    const auto instanceStateValue = getCandidatesState(instanceName, json.value("states").toArray());
+    for (const auto& source : sources)
+    {
+      if (source.kind != maki::MakiElementKind::Node)
+        continue;
+
+      candidates.append(Candidate{
+        .instance = instanceName,
+        .instanceState = instanceStateValue,
+        .labels = labels,
+        .source = source,
+      });
+    }
   }
 
   return candidates;

@@ -7,10 +7,11 @@
 
 namespace maki
 {
-class IPipeline;  /// Interface for the pipeline.
-class ISettings;  /// Interface for settings.
-class ILogging;   /// Interface for logging.
-class IUI;        /// Interface for a tab.
+class IPipeline;             /// Interface for the pipeline.
+class ISettings;             /// Interface for settings.
+class ILogging;              /// Interface for logging.
+class IUI;                   /// Interface for a tab.
+class ITraceabilityService;  // Interface for the traceability services
 }  // namespace maki
 
 class IDocument;  /// Interface for a document.
@@ -48,6 +49,13 @@ public:
   void setLogger(maki::ILogging* logger);
 
   /**
+   * @brief Sets the traceability service provided.
+   *
+   * @param traceability Pointer to the ITraceabilityService instance.
+   */
+  void setTraceability(maki::ITraceabilityService* traceability);
+
+  /**
    * @brief Returns the document.
    *
    * @return IDocument* Pointer to the document.
@@ -75,6 +83,8 @@ public:
    */
   QString projectRoot() const override;
 
+  maki::ITraceabilityService* traceability() const override;
+
   void errorOnNode(const QString& nodeId, const QString& flowId, const QString& message) override;
   void simulateOnNode(const QString& nodeId, const QString& flowId, maki::SimulationProperties properties) override;
 
@@ -96,11 +106,12 @@ signals:
   void onFocusOnNode(const QString& nodeId, const QString& flowId, const maki::FocusProperties& properties);
 
 private:
-  std::shared_ptr<IDocument> mDocument;  /// Shared pointer to the document.
-  maki::IPipeline* mPipeline;            /// Pointer to the pipeline.
-  maki::ISettings* mSettings;            /// Pointer to the settings.
-  maki::IUI* mPluginTab;                 /// Pointer to the plugin tab.
-  maki::ILogging* mLogger;               /// Pointer to the logger.
+  std::shared_ptr<IDocument> mDocument;       /// Shared pointer to the document.
+  maki::IPipeline* mPipeline;                 /// Pointer to the pipeline.
+  maki::ISettings* mSettings;                 /// Pointer to the settings.
+  maki::IUI* mPluginTab;                      /// Pointer to the plugin tab.
+  maki::ILogging* mLogger;                    /// Pointer to the logger.
+  maki::ITraceabilityService* mTraceability;  /// POinter to the traceability provider
 
   QString mRoot;  /// Project root directory.
 };

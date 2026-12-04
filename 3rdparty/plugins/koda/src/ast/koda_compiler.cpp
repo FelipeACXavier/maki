@@ -178,7 +178,7 @@ VoidResult Compiler::runFrontend()
   }
 
   // Finally, we build the intermediate representation that emitters can use
-  IRBuilder builder(mSymbols, mSemantics, mOptions.traceability);
+  IRBuilder builder(mSymbols, mSemantics, mOptions.mappingWriter);
   auto ir = builder.build(mAST);
   if (!ir.IsSuccess())
     return VoidResult::Failed(ir.ErrorMessage());

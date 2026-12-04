@@ -131,60 +131,45 @@ PortItem* NodeItem::getPort(Types::Port type, const QString& subFlowId) const
 
 void NodeItem::highlight(const QColor& color, const QString& message, int durationMs)
 {
-  auto* glow = new QGraphicsDropShadowEffect();
-  glow->setOffset(0, 0);
-  glow->setBlurRadius(16);
-  glow->setColor(color);
+  const auto revision = ++mHighlightRevision;
 
-  setGraphicsEffect(glow);
+  mHighlightColor = color;
+  updateHighlightEffect();
 
-  // Persistent message
   if (!message.isEmpty())
   {
     if (!mHighlightMessage)
-    {
       mHighlightMessage = new CanvasMessage(message, [this]() { dismissHighlight(); }, this);
-      if (!mHighlightMessage)
-        return;
-
-      // Centered on top
-      constexpr qreal spacing = 10.0;
-      const QRectF messageRect = mHighlightMessage->boundingRect();
-      const qreal x = nodeRect().center().x() - messageRect.width() / 2.0;
-      const qreal y = nodeRect().top() - messageRect.height() - spacing;
-      mHighlightMessage->setPos(x, y);
-    }
     else
-    {
       mHighlightMessage->setMessage(message);
-      mHighlightMessage->show();
-    }
+
+    mHighlightMessage->show();
+    updateHighlightMessagePosition();
+
+    return;
   }
-  else
-  {
-    QTimer::singleShot(durationMs, [this]() {
-      setGraphicsEffect(nullptr);
-      update();
-    });
-  }
+
+  // A new highlight without a message replaces
+  // any previous explicit highlight message.
+  if (mHighlightMessage)
+    mHighlightMessage->hide();
+
+  QTimer::singleShot(qMax(0, durationMs), &mVisualContext, [this, revision]() {
+    if (revision == mHighlightRevision)
+      dismissHighlight();
+  });
 }
 
 void NodeItem::dismissHighlight()
 {
+  // Invalidate any previous highlight timer.
+  ++mHighlightRevision;
+
   if (mHighlightMessage)
     mHighlightMessage->hide();
 
-  setGraphicsEffect(nullptr);
-  update();
-}
-
-void NodeItem::showSimulationControls(maki::ControlWidget* controls, const QColor& highlightColor)
-{
-  showControls(controls, ControlProperties{
-                           .fadingMode = ControlProperties::FadingMode::NoFade,
-                           .highlightColor = highlightColor,
-                           .position = Config::ControlPosition::Top,
-                         });
+  mHighlightColor = QColor{};
+  updateHighlightEffect();
 }
 
 void NodeItem::placeControl(const QPointF& localPos)
@@ -202,42 +187,43 @@ void NodeItem::updateControlPosition()
   mControlWidget->setPos(mapToScene(mControlLocalPos));
 }
 
-void NodeItem::showControls(maki::ControlWidget* controls, const ControlProperties& properties)
+void NodeItem::showControls(maki::ControlWidget* controls, const ControlProperties& properties, std::function<void()> onReady)
 {
   if (!controls)
   {
     dismissControl();
+    if (onReady)
+      onReady();
+
     return;
   }
 
   if (!scene())
     return;
 
-  if (properties.highlightColor.isValid())
-  {
-    auto* glow = new QGraphicsDropShadowEffect();
-    glow->setOffset(0, 0);
-    glow->setBlurRadius(16);
-    glow->setColor(properties.highlightColor);
-
-    setGraphicsEffect(glow);
-  }
-  else
-  {
-    setGraphicsEffect(nullptr);
-  }
+  const auto revision = ++mControlRevision;
+  mControlHighlightColor = properties.highlightColor;
+  updateHighlightEffect();
 
   if (!mControlWidget)
   {
-    mControlWidget = new CanvasControlWidget([this]() {
-      if (mControlWidget)
-        QMetaObject::invokeMethod(mControlWidget.data(), [this]() { dismissControl(); }, Qt::QueuedConnection);
+    const auto instance = ++mControlInstance;
+
+    mControlWidget = new CanvasControlWidget([this, instance, context = QPointer<QObject>(&mVisualContext)]() {
+      if (!context || instance != mControlInstance)
+        return;
+
+      const auto revision = mControlRevision;
+
+      QTimer::singleShot(0, context.data(), [this, revision]() {
+        if (revision == mControlRevision)
+          dismissControl();
+      });
     });
 
-    // Add directly to the same scene as the NodeItem.
+    // Controls remain independent scene items.
     scene()->addItem(mControlWidget);
 
-    // Above normal canvas items.
     mControlWidget->setZValue(10000);
     mControlWidget->hide();
   }
@@ -245,64 +231,55 @@ void NodeItem::showControls(maki::ControlWidget* controls, const ControlProperti
   mControlActive = true;
   mControlWidget->setControlWidget(controls, properties);
 
-  // Use the proxy as the timer context so the callback is cancelled
-  // automatically if the proxy is destroyed.
-  QTimer::singleShot(0, mControlWidget.data(), [this, position = properties.position, fixedPosition = properties.fixedPosition]() {
-    if (!mControlWidget)
-      return;
+  QTimer::singleShot(0, &mVisualContext,
+                     [this, revision, position = properties.position, fixedPosition = properties.fixedPosition, onReady = std::move(onReady)]() {
+                       if (!mControlWidget || revision != mControlRevision)
+                         return;
 
-    constexpr qreal spacing = 10.0;
-    const QRectF node = nodeRect();
-    const QRectF control = mControlWidget->boundingRect();
+                       if (!scene() || mControlWidget->scene() != scene())
+                         return;
 
-    QPointF pos;
-    switch (position)
-    {
-      case Config::ControlPosition::Top:
-        pos = {node.center().x() - control.width() / 2.0, node.top() - control.height() - spacing};
-        break;
+                       placeControl(attachmentPosition(mControlWidget.data(), nodeRect(), position, fixedPosition));
 
-      case Config::ControlPosition::Bottom:
-        pos = {node.center().x() - control.width() / 2.0, node.bottom() + spacing};
-        break;
+                       mControlWidget->show();
+                       mControlWidget->activate();
 
-      case Config::ControlPosition::Left:
-        pos = {node.left() - control.width() - spacing, node.center().y() - control.height() / 2.0};
-        break;
+                       if (revision != mControlRevision)
+                         return;
 
-      case Config::ControlPosition::Right:
-        pos = {node.right() + spacing, node.center().y() - control.height() / 2.0};
-        break;
+                       // Reposition a potential message above the new control.
+                       updateHighlightMessagePosition();
 
-      case Config::ControlPosition::Fixed:
-        pos = fixedPosition - control.center();
-        break;
-    }
-
-    // Store the local anchor and convert to scene coordinates.
-    placeControl(pos);
-
-    mControlWidget->show();
-    mControlWidget->activate();
-  });
+                       if (onReady)
+                         onReady();
+                     });
 }
 
 void NodeItem::dismissControl()
 {
+  // Invalidate pending control callbacks.
+  ++mControlRevision;
+  ++mControlInstance;
+
   if (mControlWidget)
   {
-    if (auto control = qobject_cast<LabelEditor*>(mControlWidget->controlWidget()); control)
+    auto proxy = mControlWidget;
+    mControlWidget = nullptr;
+
+    if (qobject_cast<LabelEditor*>(proxy->controlWidget()))
       toggleLabelVisibility(Config::VisibilityMode::ForceVisible);
 
-    mControlWidget->hide();
-    mControlWidget->deleteLater();
-    mControlWidget = nullptr;
+    proxy->hide();
+
+    if (proxy)
+      proxy->deleteLater();
   }
 
   mControlActive = false;
+  mControlHighlightColor = QColor{};
 
-  setGraphicsEffect(nullptr);
-  update();
+  updateHighlightEffect();
+  updateHighlightMessagePosition();
 }
 
 void NodeItem::hideControl()
@@ -319,9 +296,111 @@ void NodeItem::hideControl()
   dismissControl();
 }
 
+QRectF NodeItem::focusRect() const
+{
+  QRectF rect = sceneBoundingRect();
+
+  // Include the node label, if visible.
+  if (isLabelVisible())
+    rect = rect.united(mapRectToScene(labelBoundingRect()));
+
+  // Controls are independent scene items.
+  if (mControlWidget && mControlWidget->isVisible())
+    rect = rect.united(mControlWidget->sceneBoundingRect());
+
+  // Include persistent highlight messages.
+  if (mHighlightMessage && mHighlightMessage->isVisible())
+    rect = rect.united(mHighlightMessage->sceneBoundingRect());
+
+  return rect;
+}
+
 bool NodeItem::hasControl()
 {
   return mControlActive;
+}
+
+void NodeItem::updateHighlightMessagePosition()
+{
+  if (!mHighlightMessage || !mHighlightMessage->isVisible())
+    return;
+
+  QRectF anchor = nodeRect();
+
+  // If a control is displayed, place the message above both
+  // the node and the control to avoid overlapping them.
+  if (mControlWidget && mControlWidget->isVisible())
+  {
+    const QRectF controlBounds = mapRectFromItem(mControlWidget.data(), mControlWidget->boundingRect());
+    anchor.setTop(qMin(anchor.top(), controlBounds.top()));
+  }
+
+  mHighlightMessage->setPos(attachmentPosition(mHighlightMessage, anchor, Config::ControlPosition::Top));
+}
+
+QPointF NodeItem::attachmentPosition(const QGraphicsItem* attachment, const QRectF& anchor, Config::ControlPosition position, const QPointF& fixedPosition,
+                                     qreal spacing) const
+{
+  if (!attachment)
+    return {};
+
+  // Convert the attachment geometry into node-local coordinates,
+  // regardless of whether it is a child or an independent scene item.
+  const QPointF origin = mapFromItem(attachment, QPointF{});
+  const QRectF bounds = mapRectFromItem(attachment, attachment->boundingRect()).translated(-origin);
+
+  QPointF pos;
+
+  switch (position)
+  {
+    case Config::ControlPosition::Top:
+      pos = {anchor.center().x() - bounds.width() / 2.0, anchor.top() - bounds.height() - spacing};
+      break;
+
+    case Config::ControlPosition::Bottom:
+      pos = {anchor.center().x() - bounds.width() / 2.0, anchor.bottom() + spacing};
+      break;
+
+    case Config::ControlPosition::Left:
+      pos = {anchor.left() - bounds.width() - spacing, anchor.center().y() - bounds.height() / 2.0};
+      break;
+
+    case Config::ControlPosition::Right:
+      pos = {anchor.right() + spacing, anchor.center().y() - bounds.height() / 2.0};
+      break;
+
+    case Config::ControlPosition::Fixed:
+      return fixedPosition - bounds.center();
+  }
+
+  // Account for bounding rectangles whose origin is not (0, 0).
+  return pos - bounds.topLeft();
+}
+
+void NodeItem::updateHighlightEffect()
+{
+  // Explicit highlights take priority over control highlights.
+  const QColor color = mHighlightColor.isValid() ? mHighlightColor : mControlHighlightColor;
+  if (!color.isValid())
+  {
+    setGraphicsEffect(nullptr);
+    update();
+    return;
+  }
+
+  // Reuse the existing effect whenever possible.
+  auto* glow = qobject_cast<QGraphicsDropShadowEffect*>(graphicsEffect());
+  if (!glow)
+  {
+    glow = new QGraphicsDropShadowEffect();
+    glow->setOffset(0, 0);
+    glow->setBlurRadius(16);
+
+    setGraphicsEffect(glow);
+  }
+
+  glow->setColor(color);
+  update();
 }
 
 void NodeItem::paintDefaultNode(QPainter* painter, const QStyleOptionGraphicsItem* style, QWidget* widget)

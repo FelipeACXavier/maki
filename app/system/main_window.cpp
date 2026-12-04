@@ -56,6 +56,7 @@
 #include "save_handler.h"
 #include "style_helpers.h"
 #include "system/main_window_layout.h"
+#include "traceability_service.h"
 #include "tutorials/tours/first_tour.h"
 #include "type_registry.h"
 #include "types.h"
@@ -147,6 +148,7 @@ VoidResult MainWindow::start()
   mSaveHandler = std::make_unique<SaveHandler>(this);
   mSettingsManager = std::make_shared<SettingsManager>(mThemeManager, this);
   mLanguageManager = std::make_shared<LanguageManager>(this);
+  mTraceabilityService = std::make_shared<maki::TraceabilityService>();
   mRouter = std::make_shared<EdgeRouter>();
 
   // auto processPipeline = new Pipeline(this);
@@ -163,6 +165,7 @@ VoidResult MainWindow::start()
   mHostServices = new HostServices(mPipeline, mSettingsManager.get(), QCoreApplication::applicationDirPath(), this);
   mHostServices->setPluginTab(mPluginTab);
   mHostServices->setLogger(mLogger);
+  mHostServices->setTraceability(mTraceabilityService.get());
 
   new ProcessLogBridge(mPipeline, mLogTable, "Plugins", "plugin.install", "shared");
 
@@ -1050,6 +1053,8 @@ void MainWindow::onActionGenerate(const QString& pipelineId, bool fromScratch)
         {"nodes", byteArray.toBase64()},
       },
   });
+
+  mTraceabilityService->reset("maki");
 
   // Make sure the project exists
   if (!context.buildDir.exists())

@@ -486,7 +486,6 @@ protected:
   virtual void onNodeMoved(NodeItem* node, bool done);
   virtual void onNodeGeometryChanged(NodeItem* node, const QRectF& oldRect);
   virtual void onSubFlowCollapsed(NodeItem* node, const QString& subflowId, bool collapsed);
-  virtual void showSimulationControls(NodeItem* node, maki::ControlWidget* controls, const QColor& highlightColor);
 
   virtual bool insertDroppedNodeOnTransition(TransitionItem* transition, NodeSaveInfo info);
   virtual bool insertNodeOnTransition(TransitionItem* transition, NodeItem* node);

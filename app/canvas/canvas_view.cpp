@@ -56,6 +56,36 @@ void CanvasView::centerOn(const QPointF& pos)
   emit canvasChanged(getCenter(), getScale());
 }
 
+void CanvasView::zoomToRect(const QRectF& rect, qreal padding)
+{
+  if (!rect.isValid() || rect.isEmpty())
+    return;
+
+  padding = qMax(0.0, padding);
+
+  const qreal availableWidth = viewport()->width() - 2.0 * padding;
+  const qreal availableHeight = viewport()->height() - 2.0 * padding;
+
+  if (availableWidth <= 0.0 || availableHeight <= 0.0)
+    return;
+
+  const qreal scaleX = availableWidth / rect.width();
+  const qreal scaleY = availableHeight / rect.height();
+
+  // Preserve the aspect ratio and ensure everything fits.
+  const qreal targetScale = qMin(scaleX, scaleY);
+  const qreal currentScale = getScale();
+
+  if (currentScale <= 0.0)
+    return;
+
+  // zoom() expects a relative scaling factor.
+  zoom(targetScale / currentScale);
+
+  // Center the entire rectangle, not just the node.
+  centerOn(rect.center());
+}
+
 void CanvasView::fitInView(const QRectF& rect, Qt::AspectRatioMode aspectRadioMode)
 {
   QGraphicsView::fitInView(rect, aspectRadioMode);
