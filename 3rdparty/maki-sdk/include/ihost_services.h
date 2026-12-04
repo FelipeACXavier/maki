@@ -12,6 +12,7 @@ class IPipeline;
 class ISettings;
 class IUI;
 class ILogging;
+class ITraceabilityService;
 
 struct SimulationProperties
 {
@@ -30,11 +31,10 @@ public:
   virtual QString projectRoot() const = 0;
   virtual IUI* ui() const = 0;
   virtual ILogging* logger() const = 0;
+  virtual ITraceabilityService* traceability() const = 0;
 
   virtual void errorOnNode(const QString& nodeId, const QString& flowId, const QString& message) = 0;
   virtual void simulateOnNode(const QString& nodeId, const QString& flowId, SimulationProperties options) = 0;
-
-  // Optional later: logger(), settings(), uiHooks(), etc.
 };
 
 }  // namespace maki

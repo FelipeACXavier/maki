@@ -16,11 +16,13 @@ find_package(Qt6 ${QT_VERSION} REQUIRED COMPONENTS Core)
 file(GLOB SOURCES
   "${PROJECT_SOURCE_DIR}/source/*.cpp"
   "${PROJECT_SOURCE_DIR}/source/typing/*.cpp"
+  "${PROJECT_SOURCE_DIR}/source/trace/*.cpp"
 )
 
 file(GLOB HEADERS
   "${PROJECT_SOURCE_DIR}/include/*.h"
   "${PROJECT_SOURCE_DIR}/include/typing/*.h"
+  "${PROJECT_SOURCE_DIR}/include/trace/*.h"
 )
 
 add_library(${PROJECT_NAME} STATIC
