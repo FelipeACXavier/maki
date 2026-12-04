@@ -381,9 +381,7 @@ VoidResult KodaEmitter::emitVarDef(const koda::VarDef& varDef, std::stringstream
   RETURN_ON_FAILURE(type);
 
   ss << format << type.Value() << " " << varDef.name << " = ";
-
-  RETURN_ON_FAILURE(emitExpression(*varDef.init, ss, format));
-
+  RETURN_ON_FAILURE(emitExpression(*varDef.init, ss, format, false));
   ss << ";\n";
 
   return VoidResult();
@@ -558,7 +556,7 @@ VoidResult KodaEmitter::emitHandler(const koda::StrategyHandler& node, std::stri
   return VoidResult();
 }
 
-VoidResult KodaEmitter::emitExpression(const koda::Expr& node, std::stringstream& ss, const std::string& format)
+VoidResult KodaEmitter::emitExpression(const koda::Expr& node, std::stringstream& ss, const std::string& format, bool singleLine)
 {
   IF_ALT(PId, node.v, emitId, ss, format)
   ELSE_IF_ALT(PStr, node.v, emitStr, ss, format)
@@ -570,9 +568,9 @@ VoidResult KodaEmitter::emitExpression(const koda::Expr& node, std::stringstream
   ELSE_IF_ALT(PNot, node.v, emitNot, ss, format)
   ELSE_IF_ALT(PBinOp, node.v, emitBinOp, ss, format)
   ELSE_IF_ALT(PEParen, node.v, emitParen, ss, format)
-  ELSE_IF_ALT(PRecordLiteral, node.v, emitRecordLiteral, ss, format)
-  ELSE_IF_ALT(PListLiteral, node.v, emitListLiteral, ss, format)
-  ELSE_IF_ALT(PMapLiteral, node.v, emitMapLiteral, ss, format)
+  ELSE_IF_ALT(PRecordLiteral, node.v, emitRecordLiteral, ss, format, singleLine)
+  ELSE_IF_ALT(PListLiteral, node.v, emitListLiteral, ss, format, singleLine)
+  ELSE_IF_ALT(PMapLiteral, node.v, emitMapLiteral, ss, format, singleLine)
 
   return VoidResult();
 }
@@ -633,7 +631,7 @@ VoidResult KodaEmitter::emitParen(const koda::Expr::Paren& expr, std::stringstre
   return VoidResult();
 }
 
-VoidResult KodaEmitter::emitRecordLiteral(const koda::Expr::RecordLiteral& expr, std::stringstream& ss, const std::string& format)
+VoidResult KodaEmitter::emitRecordLiteral(const koda::Expr::RecordLiteral& expr, std::stringstream& ss, const std::string& format, bool singleLine)
 {
   if (expr.fields.empty())
   {
@@ -641,16 +639,18 @@ VoidResult KodaEmitter::emitRecordLiteral(const koda::Expr::RecordLiteral& expr,
     return VoidResult();
   }
 
-  ss << "{\n";
+  const auto indent = (singleLine ? "" : INDENT);
+  const auto newLine = (singleLine ? "" : "\n");
+  ss << "{" << newLine;
   size_t count = 0;
   for (const auto& field : expr.fields)
   {
-    ss << format << INDENT << field->name << ": ";
-    RETURN_ON_FAILURE(emitExpression(*field->value, ss, format + INDENT));
+    ss << format << indent << field->name << ": ";
+    RETURN_ON_FAILURE(emitExpression(*field->value, ss, format + indent, singleLine));
     if (count < expr.fields.size() - 1)
       ss << ",";
 
-    ss << "\n";
+    ss << newLine;
     ++count;
   }
   ss << format << "}";
@@ -658,7 +658,7 @@ VoidResult KodaEmitter::emitRecordLiteral(const koda::Expr::RecordLiteral& expr,
   return VoidResult();
 }
 
-VoidResult KodaEmitter::emitListLiteral(const koda::Expr::ListLiteral& expr, std::stringstream& ss, const std::string& format)
+VoidResult KodaEmitter::emitListLiteral(const koda::Expr::ListLiteral& expr, std::stringstream& ss, const std::string& format, bool singleLine)
 {
   if (expr.fields.empty())
   {
@@ -666,15 +666,20 @@ VoidResult KodaEmitter::emitListLiteral(const koda::Expr::ListLiteral& expr, std
     return VoidResult();
   }
 
-  ss << "[\n";
+  const auto indent = (singleLine ? "" : INDENT);
+  const auto newLine = (singleLine ? "" : "\n");
+
+  ss << "[" << newLine;
+
   size_t count = 0;
   for (const auto& field : expr.fields)
   {
-    ss << format << INDENT;
-    RETURN_ON_FAILURE(emitExpression(*field, ss, format + INDENT));
+    ss << format << indent;
+    RETURN_ON_FAILURE(emitExpression(*field, ss, format + indent, singleLine));
     if (count < expr.fields.size() - 1)
       ss << ",";
-    ss << "\n";
+
+    ss << newLine;
     ++count;
   }
   ss << format << "]";
@@ -682,7 +687,7 @@ VoidResult KodaEmitter::emitListLiteral(const koda::Expr::ListLiteral& expr, std
   return VoidResult();
 }
 
-VoidResult KodaEmitter::emitMapLiteral(const koda::Expr::MapLiteral& expr, std::stringstream& ss, const std::string& format)
+VoidResult KodaEmitter::emitMapLiteral(const koda::Expr::MapLiteral& expr, std::stringstream& ss, const std::string& format, bool singleLine)
 {
   if (expr.fields.empty())
   {
@@ -690,18 +695,23 @@ VoidResult KodaEmitter::emitMapLiteral(const koda::Expr::MapLiteral& expr, std::
     return VoidResult();
   }
 
-  ss << "{\n";
+  const auto indent = (singleLine ? "" : INDENT);
+  const auto newLine = (singleLine ? "" : "\n");
+
+  ss << "{" << newLine;
+
   size_t count = 0;
   for (const auto& field : expr.fields)
   {
-    ss << format << INDENT << "<";
-    RETURN_ON_FAILURE(emitExpression(*field->key, ss, format + INDENT));
+    ss << format << indent << "<";
+    RETURN_ON_FAILURE(emitExpression(*field->key, ss, format + indent, singleLine));
     ss << ", ";
-    RETURN_ON_FAILURE(emitExpression(*field->value, ss, ""));
+    RETURN_ON_FAILURE(emitExpression(*field->value, ss, "", singleLine));
     ss << ">";
     if (count < expr.fields.size() - 1)
       ss << ",";
-    ss << "\n";
+
+    ss << newLine;
     ++count;
   }
   ss << format << "}";
@@ -716,7 +726,7 @@ VoidResult KodaEmitter::emitCallArguments(const std::vector<std::shared_ptr<Expr
     if (i > 0)
       ss << ", ";
 
-    RETURN_ON_FAILURE(emitExpression(*args.at(i), ss, ""));
+    RETURN_ON_FAILURE(emitExpression(*args.at(i), ss, "", true));
   }
 
   return VoidResult();

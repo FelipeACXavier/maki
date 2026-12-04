@@ -162,7 +162,7 @@ Result<koda::PComponent> MakiToKoda::buildCapability(const INode& capability)
 {
   auto c = std::make_shared<koda::Component>();
   c->kind = koda::Component::Kind::Capability;
-  const auto* name = maki::getProperty("name", capability);
+  const auto* name = maki::getProperty(ConfigKeys::NAME, capability);
   if (!name)
     return Result<koda::PComponent>::Failed("Capability does not have a name");
 
@@ -541,7 +541,7 @@ std::any MakiToKoda::buildAsyncExpr(const IFlow& flow, const INode& node)
 
 std::any MakiToKoda::buildSyncExpr(const IFlow& flow, const INode& node)
 {
-  const auto* cap = maki::getProperty("capability", node);
+  const auto* cap = maki::getProperty(ConfigKeys::CAPABILITY, node);
   if (!cap)
     LOG_AND_FAIL(node.getid(), flow.getid(), "SyncTask component does not have a valid capability");
   if (!cap->isRecord())
@@ -564,10 +564,10 @@ std::any MakiToKoda::buildSyncExpr(const IFlow& flow, const INode& node)
     LOG_AND_FAIL(node.getid(), flow.getid(), "Component arguments has wrong format in sync call: {}", cap->toReadable());
 
   auto call = std::make_shared<koda::EventCall>();
-  call->receiver = format(maki::recordString(record, "component"));
+  call->receiver = format(maki::recordString(record, ConfigKeys::COMPONENT));
   ToLowerCase(call->receiver, 0);
-  call->name = maki::recordString(record, "event").toStdString();
-  call->args = buildArgumentExpr(maki::recordList(record, "arguments"));
+  call->name = maki::recordString(record, ConfigKeys::EVENT).toStdString();
+  call->args = buildArgumentExpr(maki::recordList(record, ConfigKeys::ARGUMENTS));
   call->id = std::format("{}::{}", call->name, node.getid());
 
   auto expr = std::make_shared<koda::Strategy::TaskCall>();

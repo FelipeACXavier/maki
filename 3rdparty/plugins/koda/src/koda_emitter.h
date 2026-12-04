@@ -52,7 +52,7 @@ private:
   VoidResult emitEventCall(const koda::EventCall& node, std::stringstream& ss, const std::string& format);
   VoidResult emitHandler(const koda::StrategyHandler& node, std::stringstream& ss, const std::string& format);
 
-  VoidResult emitExpression(const koda::Expr& node, std::stringstream& ss, const std::string& format);
+  VoidResult emitExpression(const koda::Expr& node, std::stringstream& ss, const std::string& format, bool singleLine);
   VoidResult emitId(const koda::Expr::Id& expr, std::stringstream& ss, const std::string& format);
   VoidResult emitStr(const koda::Expr::Str& expr, std::stringstream& ss, const std::string& format);
   VoidResult emitInt(const koda::Expr::Int& expr, std::stringstream& ss, const std::string& format);
@@ -63,9 +63,9 @@ private:
   VoidResult emitNot(const koda::Expr::Not& expr, std::stringstream& ss, const std::string& format);
   VoidResult emitBinOp(const koda::Expr::BinOp& expr, std::stringstream& ss, const std::string& format);
   VoidResult emitParen(const koda::Expr::Paren& expr, std::stringstream& ss, const std::string& format);
-  VoidResult emitRecordLiteral(const koda::Expr::RecordLiteral& expr, std::stringstream& ss, const std::string& format);
-  VoidResult emitListLiteral(const koda::Expr::ListLiteral& expr, std::stringstream& ss, const std::string& format);
-  VoidResult emitMapLiteral(const koda::Expr::MapLiteral& expr, std::stringstream& ss, const std::string& format);
+  VoidResult emitRecordLiteral(const koda::Expr::RecordLiteral& expr, std::stringstream& ss, const std::string& format, bool singleLine);
+  VoidResult emitListLiteral(const koda::Expr::ListLiteral& expr, std::stringstream& ss, const std::string& format, bool singleLine);
+  VoidResult emitMapLiteral(const koda::Expr::MapLiteral& expr, std::stringstream& ss, const std::string& format, bool singleLine);
 
   VoidResult emitCallArguments(const std::vector<std::shared_ptr<Expr>>& args, std::stringstream& ss);
   VoidResult emitDefArguments(const std::vector<std::shared_ptr<Argument>>& args, std::stringstream& ss);
