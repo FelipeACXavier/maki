@@ -22,6 +22,7 @@ static const QString PARENT_SUB_FLOW_ID = "parentSubFlowId";
 static const QString MODIFIABLE = "modifiable";
 static const QString OWNER = "owner";
 static const QString INFO = "info";
+static const QString KIND = "kind";
 static const QString VALUE = "value";
 static const QString LIBRARIES = "libraries";
 static const QString IS_VARIABLE = "isVariable";
@@ -54,11 +55,16 @@ static const QString ARGUMENTS = "arguments";
 static const QString RETURN_TYPE = "returnType";
 static const QString PARAMETERS = "parameters";
 
+static const QString BODY = "body";
 static const QString X = "x";
 static const QString Y = "y";
 static const QString WIDTH = "width";
 static const QString HEIGHT = "height";
+static const QString SHAPE = "shape";
+static const QString TEXT_COLOR = "textColor";
+static const QString BACKGROUND_COLOR = "backgroundColor";
 static const QString PIXMAP = "pixmap";
+static const QString ICON = "icon";
 static const QString ICON_PATH = "iconPath";
 static const QString DATA = "data";
 static const QString OPTION_DATA = "option_data";
@@ -67,6 +73,7 @@ static const QString SHIFT = "shift";
 static const QString SOURCE = "source";
 static const QString DESTINATION = "destination";
 static const QString PORT = "port";
+static const QString PORTS = "ports";
 
 // Ids
 static const QString CONFIG_ID = "configId";

@@ -542,7 +542,6 @@ void MainWindow::bind()
 
     QJsonArray nodes;
     for (const auto& action : pplugin->pipelineActions())
-    // for (const auto& action : maki::PipelineActionRegistry::instance().actionsOfPlugin(pplugin->languageName()))
     {
       LOG_DEBUG("Registering action: {}", action->id());
       LOG_WARN_ON_FAILURE(maki::PipelineActionRegistry::instance().registerAction(pplugin->languageName(), action));
@@ -551,25 +550,25 @@ void MainWindow::bind()
       node[ConfigKeys::TYPE] = action->id();
 
       QJsonObject body;
-      body["shape"] = "circle";
-      body["textColor"] = "#FFFFFF";
-      body["backgroundColor"] = "#D1D1D1";
-      body["width"] = 100;
-      body["height"] = 100;
-      body["icon"] = pplugin->manifest().iconPath;
+      body[ConfigKeys::SHAPE] = "ellipse";
+      body[ConfigKeys::TEXT_COLOR] = "#FFFFFF";
+      body[ConfigKeys::BACKGROUND_COLOR] = "#D1D1D1";
+      body[ConfigKeys::WIDTH] = 100;
+      body[ConfigKeys::HEIGHT] = 100;
+      body[ConfigKeys::ICON] = pplugin->manifest().iconPath;
 
-      node["body"] = body;
+      node[ConfigKeys::BODY] = body;
 
       QJsonArray ports = {"in", "out"};
-      node["ports"] = ports;
+      node[ConfigKeys::PORTS] = ports;
 
       QJsonArray properties;
       QJsonObject name;
       QJsonObject nameDefault;
       name[ConfigKeys::ID] = "name";
       name[ConfigKeys::TYPE] = "string";
-      nameDefault["kind"] = "string";
-      nameDefault["value"] = action->displayName();
+      nameDefault[ConfigKeys::KIND] = "string";
+      nameDefault[ConfigKeys::VALUE] = action->displayName();
       name[ConfigKeys::DEFAULT] = nameDefault;
       properties.append(name);
 
@@ -1233,7 +1232,7 @@ void MainWindow::onActionNew(const QString& templateName)
   if (!templateName.isEmpty())
     onActionLoad(templateName, true);
   else
-    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Created new project");
+    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "{}", tr("Created new project"));
 }
 
 void MainWindow::onActionExit()
@@ -1263,9 +1262,9 @@ VoidResult MainWindow::onActionSave()
 
   auto saved = mSaveHandler->saveProject(SaveInfo::instance());
   if (saved)
-    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Saved project: {}", SaveInfo::instance().name.toStdString());
+    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "{}: {}", tr("Saved project"), SaveInfo::instance().name);
   else
-    NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "Could not save project: {}\n{}", SaveInfo::instance().name.toStdString(), saved.ErrorMessage());
+    NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "{}: {}\n{}", tr("Could not save project"), SaveInfo::instance().name, saved.ErrorMessage());
 
   return saved;
 }
@@ -1280,9 +1279,9 @@ void MainWindow::onActionSaveAs()
 
   auto saved = mSaveHandler->saveProjectAs(SaveInfo::instance());
   if (saved)
-    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Saved project: {}", SaveInfo::instance().name.toStdString());
+    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "{}: {}", tr("Saved project"), SaveInfo::instance().name);
   else
-    NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "Could not save project: {}\n{}", SaveInfo::instance().name.toStdString(), saved.ErrorMessage());
+    NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "{}: {}\n{}", tr("Could not save project"), SaveInfo::instance().name, saved.ErrorMessage());
 }
 
 void MainWindow::onActionLoad(const QString& filename, bool fromTemplate)
