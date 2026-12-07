@@ -274,6 +274,7 @@ private:
 
   void createFlow(const QString& ownerNodeId);
   void startFirstTour(bool onStartUp);
+  void showTabForLibrary(const Types::LibraryTypes type);
 };  // namespace qlementclassMainWindow:public MainWindowLayout
 
 #endif  // MAINWINDOW_H

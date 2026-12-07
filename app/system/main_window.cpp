@@ -329,6 +329,8 @@ void MainWindow::startUI()
   mPropertiesMenu->setUndoStack(structureCanvas->undoStack());
   mSystemMenu->start();
   mPipelineRun->start();
+
+  showTabForLibrary(structureCanvas->type());
 }
 
 void MainWindow::bind()
@@ -1188,12 +1190,6 @@ void MainWindow::onActionEditPipeline(const QString& pipelineId)
   newView->setScene(pipelineCanvas);
   pipelineCanvas->populate(*pipeline);
 
-  // Hide all tabs in the palette but the pipeline one
-  mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), false);
-  mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), false);
-  mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), true);
-  mPalette->setCurrentIndex(libraryTypeToIndex(Types::LibraryTypes::PIPELINE));
-
   mEditorWorkspace->addEditor(pipeline->getid(), newView, pipeline->getname(), QIcon(":/icons/pipeline.svg"), true);
   mEditorWorkspace->activateEditor(pipelineId);
 }
@@ -1407,19 +1403,7 @@ void MainWindow::onCanvasTabChanged(QWidget* widget)
   mUndoGroup->setActiveStack(activeStack);
   mPropertiesMenu->setUndoStack(activeStack);
 
-  if (canvas()->type() == Types::LibraryTypes::PIPELINE)
-  {
-    // If we are closing a pipeline canvas, then we must hide it
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), false);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), false);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), true);
-  }
-  else
-  {
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::STRUCTURAL), true);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::BEHAVIOUR), true);
-    mPalette->setTabVisible(libraryTypeToIndex(Types::LibraryTypes::PIPELINE), false);
-  }
+  showTabForLibrary(canvas()->type());
 
   // Select the first available node
   auto existing = maki::findIfPtr(canvas()->selectedItems(), [](const auto& opt) { return opt->type() == NodeItem::Type; });
@@ -1615,6 +1599,18 @@ int MainWindow::libraryTypeToIndex(Types::LibraryTypes type) const
       LOG_ERROR("Unknown library type");
       return 0;
   }
+}
+
+void MainWindow::showTabForLibrary(const Types::LibraryTypes type)
+{
+  if (!mPalette)
+    return;
+
+  const auto newIndex = libraryTypeToIndex(type);
+  for (int i = 0; i < mPalette->count(); ++i)
+    mPalette->setTabVisible(i, i == newIndex);
+
+  mPalette->setCurrentIndex(newIndex);
 }
 
 void MainWindow::showAboutDialog()
