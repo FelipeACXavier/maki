@@ -15,6 +15,14 @@ static const QString CPP_SOURCE_ARTIFACT_ID = "cpp.source";
 static const QString KODA_IR_ARTIFACT_ID = "koda.ir";
 
 // =================================================================
+// Metadata fiels
+static const QString MODEL_DIR = "modelDir";
+static const QString SOURCE_DIR = "sourceDir";
+static const QString INCLUDE_DIR = "includeDir";
+static const QString SOURCES = "sources";
+static const QString INCLUDES = "includes";
+
+// =================================================================
 // For simulation
 static const QString LIFELINES = "lifelines";
 static const QString STATES = "states";

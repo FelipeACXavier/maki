@@ -15,9 +15,6 @@ MappingWriter::MappingWriter(const std::string& producerId, const std::string& s
     , mTargetDomain(targetDomain)
     , mTargetArtifactId(targetArtifactId)
 {
-  if (mSourceDomain.empty() || mSourceArtifactId.empty() || mTargetDomain.empty() || mTargetArtifactId.empty())
-    throw std::invalid_argument("Invalid mapping writer configuration");
-
   mMapping = new Mapping(QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString(), producerId);
 }
 
@@ -65,12 +62,18 @@ bool MappingWriter::link(const std::string& sourceKind, const std::string& sourc
   if (!mMapping)
     return false;
 
+  if (!isConfigurationValid())
+    return false;
+
   return mMapping->addLink(source(sourceKind, sourceId, sourceScope), target(targetKind, targetId, targetScope), relation, role);
 }
 
 bool MappingWriter::addSource(const std::string& kind, const std::string& id, const std::string& scope) const
 {
   if (!mMapping)
+    return false;
+
+  if (!isConfigurationValid())
     return false;
 
   return mMapping->addReference(source(kind, id, scope));
@@ -81,7 +84,15 @@ bool MappingWriter::addTarget(const std::string& kind, const std::string& id, co
   if (!mMapping)
     return false;
 
+  if (!isConfigurationValid())
+    return false;
+
   return mMapping->addReference(target(kind, id, scope));
+}
+
+bool MappingWriter::isConfigurationValid() const
+{
+  return !mSourceDomain.empty() && !mSourceArtifactId.empty() && !mTargetDomain.empty() && !mTargetArtifactId.empty();
 }
 
 }  // namespace trace

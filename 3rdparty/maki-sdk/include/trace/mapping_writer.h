@@ -39,6 +39,8 @@ private:
 
   std::string mTargetDomain;
   std::string mTargetArtifactId;
+
+  bool isConfigurationValid() const;
 };
 
 }  // namespace trace

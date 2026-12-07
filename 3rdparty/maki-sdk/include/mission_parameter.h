@@ -110,5 +110,4 @@ bool recordHasField(const maki::RecordValue& record, const QString& key);
 QString recordString(const maki::RecordValue& record, const QString& key);
 maki::ListValue recordList(const maki::RecordValue& record, const QString& key);
 const maki::Value* getProperty(const QString& key, const INode& node);
-
 }  // namespace maki

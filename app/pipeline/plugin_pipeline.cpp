@@ -182,23 +182,38 @@ void PluginPipeline::refreshProgress(bool error)
 
 QWidget* PluginPipeline::progressWidget() const
 {
-  auto* container = new QWidget();
-  container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-  auto* layout = new QVBoxLayout(container);
-
   auto* style = oclero::qlementine::appStyle();
   const auto theme = style->theme();
+
+  auto* container = new QWidget();
+  container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+
+  auto* layout = new QVBoxLayout(container);
   layout->setContentsMargins(theme.spacing, theme.spacing, theme.spacing, theme.spacing);
   layout->setSpacing(theme.spacing);
 
-  auto* summary = new QLabel(QString("%1 / %2 actions completed").arg(mCompleted).arg(mTotal), container);
-  layout->addWidget(summary);
+  auto* headerRow = new QWidget(container);
+  headerRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+
+  auto* headerLayout = new QHBoxLayout(headerRow);
+  headerLayout->setContentsMargins(0, 2, 0, 2);
+  headerLayout->setSpacing(theme.spacing);
+
+  auto* summary = new QLabel(QString("%1 / %2 actions").arg(mCompleted).arg(mTotal), container);
 
   auto* progress = new maki::ProgressBar(container);
+  progress->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   progress->setRange(0, mTotal > 0 ? mTotal : 1);
   progress->setValue(mCompleted);
   progress->setTextVisible(false);
-  layout->addWidget(progress);
+
+  headerLayout->addWidget(progress);
+  headerLayout->addWidget(summary);
+  layout->addWidget(headerRow);
+
+  auto* divider = new QFrame(container);
+  divider->setFrameShape(QFrame::HLine);
+  layout->addWidget(divider);
 
   QStringList availableNodes;
   for (const auto& key : mRunners.keys())
@@ -220,11 +235,12 @@ QWidget* PluginPipeline::progressWidget() const
 
     auto* panelLayout = new QVBoxLayout(panel);
     panelLayout->setContentsMargins(theme.spacing, 0, theme.spacing, 0);
-    panelLayout->setSpacing(theme.spacing);
+    const auto iconPadding = theme.spacing / 2;
+    panelLayout->setSpacing(theme.spacing / 2);
 
     const auto iconPath = QString(failed ? ERROR_ICON : succeeded ? SUCCESS_ICON : RUNNING_ICON);
     auto* icon = new QSvgWidget(iconPath, container);
-    icon->setFixedSize(Config::SMALL_BUTTON_SIZE);
+    icon->setFixedSize(Config::SMALL_BUTTON_SIZE - QSize{iconPadding, iconPadding});
 
     auto* heading = new maki::ClickableLabel(panel);
     heading->setText(QString("%1 - %2").arg(nodeIndex++).arg(mNodeNames.value(id, id)));
@@ -232,14 +248,16 @@ QWidget* PluginPipeline::progressWidget() const
     heading->setRole(oclero::qlementine::TextRole::H5);
     connect(heading, &maki::ClickableLabel::clicked, this, [this, id]() { emit focusNodeRequested(id); });
 
-    auto* headerRow = new QWidget(panel);
-    auto* rowLayout = new QHBoxLayout(headerRow);
-    rowLayout->setContentsMargins(0, 0, 0, 0);
+    auto* actionRow = new QWidget(panel);
+    actionRow->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+
+    auto* rowLayout = new QHBoxLayout(actionRow);
+    rowLayout->setContentsMargins(0, 2, 0, 2);
     rowLayout->setSpacing(theme.spacing);
 
     rowLayout->addWidget(heading);
     rowLayout->addWidget(icon);
-    panelLayout->addWidget(headerRow);
+    panelLayout->addWidget(actionRow);
 
     const auto completed = mCompletedProcessInfo.constFind(id);
     if (completed != mCompletedProcessInfo.cend())
@@ -255,6 +273,7 @@ QWidget* PluginPipeline::progressWidget() const
 
     layout->addWidget(panel);
   }
+
   return container;
 }
 

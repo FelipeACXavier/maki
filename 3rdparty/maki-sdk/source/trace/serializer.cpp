@@ -1,96 +1,183 @@
 #include "trace/serializer.h"
 
-#include <boost/json.hpp>
-#ifdef TRACEABILITY_EMBED_BOOST_JSON
-#include <boost/json/src.hpp>
-#endif
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QString>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+
+#include "logging.h"
 
 namespace maki
 {
 namespace trace
 {
-namespace
+namespace json
 {
-namespace json = boost::json;
+const auto REFERENCE_FIELDS = {
+  std::pair{"domain", &Reference::domain}, std::pair{"artifactId", &Reference::artifactId}, std::pair{"kind", &Reference::kind},
+  std::pair{"id", &Reference::id},         std::pair{"scope", &Reference::scope},
+};
 
-json::object encodeReference(const Reference& r)
+QJsonObject encodeReference(const Reference& r)
 {
-  return {{"domain", r.domain}, {"artifactId", r.artifactId}, {"kind", r.kind}, {"id", r.id}, {"scope", r.scope}};
+  QJsonObject toReturn;
+  for (const auto& [field, member] : REFERENCE_FIELDS)
+    toReturn[field] = QString::fromStdString(r.*member);
+
+  return toReturn;
 }
 
-std::string readString(const json::object& obj, const char* key)
+Result<std::string> readString(const QJsonObject& obj, const QString& key)
 {
-  const auto& text = obj.at(key).as_string();
-  return {text.data(), text.size()};
+  const auto value = obj.value(key);
+  if (!value.isString())
+    return Result<std::string>::Failed("Expected string field: {}", key);
+
+  return value.toString().toStdString();
 }
 
-Reference decodeReference(const json::value& value)
+Result<QJsonArray> readArray(const QJsonObject& obj, const char* key)
 {
-  const auto& obj = value.as_object();
-  return {readString(obj, "domain"), readString(obj, "artifactId"), readString(obj, "kind"), readString(obj, "id"), readString(obj, "scope")};
+  const auto value = obj.value(QString::fromLatin1(key));
+  if (!value.isArray())
+    return Result<QJsonArray>::Failed("Expected array field: {}", key);
+
+  return value.toArray();
 }
 
-LinkRole decodeRole(const std::string& value)
+Result<Reference> decodeReference(const QJsonValue& value)
 {
-  if (value == "provenance")
+  if (!value.isObject())
+    return Result<Reference>::Failed("Expected trace reference object");
+
+  const auto obj = value.toObject();
+  Reference toReturn;
+  for (const auto& [field, member] : REFERENCE_FIELDS)
+    ASSIGN_OR_RETURN_ON_FAILURE_AS(toReturn.*member, json::readString(obj, field), Reference);
+
+  return toReturn;
+}
+
+Result<LinkRole> decodeRole(const QJsonObject& object)
+{
+  std::string role;
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(role, json::readString(object, "role"), LinkRole);
+
+  if (role == "provenance")
     return LinkRole::Provenance;
-  if (value == "association")
+  if (role == "association")
     return LinkRole::Association;
-  throw std::invalid_argument("Unknown trace link role: " + value);
-}
-}  // namespace
 
-std::string toJson(const Mapping& mapping)
+  return Result<LinkRole>::Failed("Unknown trace link role: {}", role);
+}
+
+Result<Link> decodeLink(const QJsonValue& value)
 {
-  json::array refs, links;
+  if (!value.isObject())
+    return Result<Link>::Failed("Expected trace link object");
+
+  const auto obj = value.toObject();
+  Link toReturn;
+
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(toReturn.source, json::decodeReference(obj.value("source")), Link);
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(toReturn.target, json::decodeReference(obj.value("target")), Link);
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(toReturn.role, json::decodeRole(obj), Link);
+
+  return toReturn;
+}
+
+}  // namespace json
+
+Result<std::string> toJson(const Mapping& mapping)
+{
+  QJsonArray refs, links;
   for (const auto& r : mapping.references())
-    refs.push_back(encodeReference(r));
+    refs.append(json::encodeReference(r));
+
   for (const auto& l : mapping.links())
-    links.push_back(json::object{{"source", encodeReference(l.source)},
-                                 {"target", encodeReference(l.target)},
-                                 {"relation", l.relation},
-                                 {"role", l.role == LinkRole::Provenance ? "provenance" : "association"}});
-  return json::serialize(json::object{{"schemaVersion", Mapping::SchemaVersion},
-                                      {"id", mapping.id()},
-                                      {"producerId", mapping.producerId()},
-                                      {"references", std::move(refs)},
-                                      {"links", std::move(links)}});
+  {
+    links.append(QJsonObject{
+      {"source", json::encodeReference(l.source)},
+      {"target", json::encodeReference(l.target)},
+      {"relation", QString::fromStdString(l.relation)},
+      {"role", l.role == LinkRole::Provenance ? "provenance" : "association"},
+    });
+  }
+
+  const QJsonObject obj{
+    {"schemaVersion", static_cast<qint64>(Mapping::SchemaVersion)},
+    {"id", QString::fromStdString(mapping.id())},
+    {"producerId", QString::fromStdString(mapping.producerId())},
+    {"references", refs},
+    {"links", links},
+  };
+
+  return QJsonDocument(obj).toJson(QJsonDocument::Compact).toStdString();
 }
 
-Mapping fromJson(std::string_view input)
+Result<Mapping> fromJson(const std::string_view& input)
 {
-  const auto parsed = json::parse(json::string_view(input.data(), input.size()));
-  const auto& obj = parsed.as_object();
-  if (obj.at("schemaVersion").as_int64() != Mapping::SchemaVersion)
-    throw std::invalid_argument("Unsupported trace mapping schema version");
-  Mapping mapping(readString(obj, "id"), readString(obj, "producerId"));
-  for (const auto& r : obj.at("references").as_array())
-    mapping.addReference(decodeReference(r));
-  for (const auto& v : obj.at("links").as_array())
+  QJsonParseError error;
+  const auto document = QJsonDocument::fromJson(QByteArray(input.data(), static_cast<qsizetype>(input.size())), &error);
+  if (error.error != QJsonParseError::NoError)
+    return Result<Mapping>::Failed("Invalid trace mapping JSON: {}", error.errorString().toStdString());
+  if (!document.isObject())
+    return Result<Mapping>::Failed("Expected trace mapping object");
+
+  const auto obj = document.object();
+  const auto version = obj.value("schemaVersion");
+  if (!version.isDouble() || version.toDouble() != Mapping::SchemaVersion)
+    return Result<Mapping>::Failed("Unsupported trace mapping schema version");
+
+  std::string id, producerId;
+  QJsonArray references, links;
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(id, json::readString(obj, "id"), Mapping);
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(producerId, json::readString(obj, "producerId"), Mapping);
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(references, json::readArray(obj, "references"), Mapping);
+  ASSIGN_OR_RETURN_ON_FAILURE_AS(links, json::readArray(obj, "links"), Mapping);
+
+  Mapping mapping(id, producerId);
+  for (const auto& r : references)
   {
-    const auto& l = v.as_object();
-    mapping.addLink(decodeReference(l.at("source")), decodeReference(l.at("target")), readString(l, "relation"), decodeRole(readString(l, "role")));
+    Reference ref;
+    ASSIGN_OR_RETURN_ON_FAILURE_AS(ref, json::decodeReference(r), Mapping);
+    mapping.addReference(ref);
   }
+
+  for (const auto& v : links)
+  {
+    Link link;
+    ASSIGN_OR_RETURN_ON_FAILURE_AS(link, json::decodeLink(v), Mapping);
+    mapping.addLink(link);
+  }
+
   return mapping;
 }
 
-void saveMapping(const Mapping& mapping, const std::filesystem::path& path)
+VoidResult saveMapping(const Mapping& mapping, const std::filesystem::path& path)
 {
-  const auto json = toJson(mapping);
+  std::string json;
+  ASSIGN_OR_RETURN_ON_FAILURE(json, toJson(mapping));
+
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   output.exceptions(std::ios::failbit | std::ios::badbit);
   output.write(json.data(), static_cast<std::streamsize>(json.size()));
   output.close();
+
+  return VoidResult();
 }
 
-Mapping loadMapping(const std::filesystem::path& path)
+Result<Mapping> loadMapping(const std::filesystem::path& path)
 {
   std::ifstream input(path, std::ios::binary);
   if (!input)
-    throw std::runtime_error("Cannot open trace mapping: " + path.string());
+    return Result<Mapping>::Failed("Cannot open trace mapping: {}", path.string());
+
   input.exceptions(std::ios::badbit);
   std::ostringstream data;
   data << input.rdbuf();

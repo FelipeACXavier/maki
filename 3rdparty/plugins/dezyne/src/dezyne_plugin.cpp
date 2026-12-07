@@ -16,6 +16,7 @@
 #include "client/dezyne_simulator.h"
 #include "client/simulation_scene.h"
 #include "client/svg_tool_button.h"
+#include "constants.h"
 #include "ilogging.h"
 #include "ipipeline.h"
 #include "isettings.h"
@@ -32,12 +33,11 @@ bool DezynePlugin::setup()
   if (!mSimulator)
   {
     mSimulator = new DezyneSimulator(this);
-
     connect(mSimulator, &DezyneSimulator::simulationStarted, this, &DezynePlugin::simulationStarted);
     connect(mSimulator, &DezyneSimulator::simulationUpdated, this, &DezynePlugin::simulationUpdated);
   }
 
-  return startDaemon();
+  return true;
 }
 
 bool DezynePlugin::tearDown()
@@ -172,9 +172,9 @@ VoidResult DezynePlugin::verify(const maki::PipelineArtifact& artifact, const QD
 {
   LOG_INFO("Running verification");
 
-  if (!artifact.metadata.contains("sources"))
+  if (!artifact.metadata.contains(dezyne::SOURCES))
     return Result<maki::PipelineArtifact>::Failed("verify, missing input sources");
-  else if (!artifact.metadata.contains("includes"))
+  else if (!artifact.metadata.contains(dezyne::INCLUDES))
     return Result<maki::PipelineArtifact>::Failed("verify, missing input includes");
   else if (mServices == nullptr)
     return VoidResult::Failed("Cannot proceed with verification, no services provided");
@@ -186,11 +186,11 @@ VoidResult DezynePlugin::verify(const maki::PipelineArtifact& artifact, const QD
   if (mServices->document()->getnodes().isEmpty())
     return VoidResult::Failed("Nothing to verify");
 
-  if (!setup())
+  if (!startDaemon())
     return VoidResult::Failed("Failed to setup the daemon");
 
-  const QStringList inputFiles = artifact.metadata["sources"].toStringList();
-  const QStringList includeFolders = artifact.metadata["includes"].toStringList();
+  const QStringList inputFiles = artifact.metadata[dezyne::SOURCES].toStringList();
+  const QStringList includeFolders = artifact.metadata[dezyne::INCLUDES].toStringList();
 
   if (inputFiles.isEmpty())
   {
@@ -237,19 +237,19 @@ VoidResult DezynePlugin::simulate(const maki::PipelineArtifact& artifact)
   else if (mServices->document() == nullptr)
     return VoidResult::Failed("Cannot proceed with simulation, no document provided");
 
-  if (!artifact.paths.contains("modelDir"))
+  if (!artifact.paths.contains(dezyne::MODEL_DIR))
     return VoidResult::Failed("No model folder provided");
-  if (!artifact.metadata.contains("sources"))
+  if (!artifact.metadata.contains(dezyne::SOURCES))
     return VoidResult::Failed("No sources provided");
-  if (!artifact.metadata.contains("includes"))
+  if (!artifact.metadata.contains(dezyne::INCLUDES))
     return VoidResult::Failed("No includes provided");
 
-  if (!setup())
+  if (!startDaemon())
     return VoidResult::Failed("Failed to setup the daemon");
 
-  const auto modelsFolder = artifact.paths["modelDir"].toString();
-  const auto sourceFiles = artifact.metadata["sources"].toStringList();
-  const auto includeFolders = artifact.metadata["includes"].toStringList();
+  const auto modelsFolder = artifact.paths[dezyne::MODEL_DIR].toString();
+  const auto sourceFiles = artifact.metadata[dezyne::SOURCES].toStringList();
+  const auto includeFolders = artifact.metadata[dezyne::INCLUDES].toStringList();
 
   for (const QString& file : sourceFiles)
   {
@@ -273,10 +273,10 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
   if (mServices->document() == nullptr)
     return Result<maki::PipelineArtifact>::Failed("Cannot proceed with generation, no document provided");
 
-  if (!artifact.metadata.contains("koda.ir"))
+  if (!artifact.metadata.contains(dezyne::KODA_IR_ARTIFACT_ID))
     return Result<maki::PipelineArtifact>::Failed("generateDezyne, missing input IR");
 
-  const auto jsonIR = artifact.metadata["koda.ir"].toJsonObject();
+  const auto jsonIR = artifact.metadata[dezyne::KODA_IR_ARTIFACT_ID].toJsonObject();
   koda::IrArchive archive;
   ASSIGN_OR_RETURN_ON_FAILURE_AS(archive, koda::IrJson::fromJson(jsonIR), maki::PipelineArtifact);
 
@@ -297,7 +297,8 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
   if (parameters.contains("Verbose") && parameters.at("Verbose").toBool())
     options.verbose = 3;
 
-  options.mappingWriter = std::make_shared<maki::trace::MappingWriter>("Dezyne", "KODA", "koda.ir", "Dezyne", "dezyne");
+  options.mappingWriter = std::make_shared<maki::trace::MappingWriter>("Dezyne", "KODA", dezyne::KODA_IR_ARTIFACT_ID.toStdString(), "Dezyne",
+                                                                       dezyne::PLUGIN_NAME.toStdString());
   options.outputDir = modelsOutputFolder.absolutePath().toStdString();
 
   RETURN_ON_FAILURE_AS(emitter.generate(archive.program, archive.symbols, *mServices->document()->getTypesRegistry(), options), maki::PipelineArtifact);
@@ -327,11 +328,11 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
 
   maki::PipelineArtifact output;
   output.paths = {
-    {"modelDir", modelsOutputFolder.absolutePath()},
+    {dezyne::MODEL_DIR, modelsOutputFolder.absolutePath()},
   };
   output.metadata = {
-    {"sources", outputFiles},
-    {"includes", includeFolders},
+    {dezyne::SOURCES, outputFiles},
+    {dezyne::INCLUDES, includeFolders},
   };
 
   return output;
@@ -339,13 +340,16 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
 
 Result<maki::PipelineArtifact> DezynePlugin::generateCpp(const maki::PipelineArtifact& artifact, const QDir& outputFolder, maki::IPipeline* pipeline)
 {
-  if (!artifact.metadata.contains("sources"))
+  if (!artifact.metadata.contains(dezyne::SOURCES))
     return Result<maki::PipelineArtifact>::Failed("generateCpp, missing input sources");
-  else if (!artifact.metadata.contains("includes"))
+  else if (!artifact.metadata.contains(dezyne::INCLUDES))
     return Result<maki::PipelineArtifact>::Failed("Missing input includes");
 
-  const QStringList inputFiles = artifact.metadata["sources"].toStringList();
-  const QStringList includeFolders = artifact.metadata["includes"].toStringList();
+  if (!startDaemon())
+    return Result<maki::PipelineArtifact>::Failed("Failed to setup the daemon");
+
+  const QStringList inputFiles = artifact.metadata[dezyne::SOURCES].toStringList();
+  const QStringList includeFolders = artifact.metadata[dezyne::INCLUDES].toStringList();
   if (!outputFolder.exists())
     outputFolder.mkpath(".");
 
@@ -394,12 +398,12 @@ Result<maki::PipelineArtifact> DezynePlugin::generateCpp(const maki::PipelineArt
   LOG_DEBUG("Using asset dir: {}", mAssetDir->absolutePath());
   maki::PipelineArtifact output;
   output.paths = {
-    {"includeDir", mAssetDir->absoluteFilePath("dzn_files/include")},
-    {"sourceDir", {mAssetDir->absoluteFilePath("dzn_files/src")}},
+    {dezyne::INCLUDE_DIR, mAssetDir->absoluteFilePath("dzn_files/include")},
+    {dezyne::SOURCE_DIR, {mAssetDir->absoluteFilePath("dzn_files/src")}},
   };
   output.metadata = {
-    {"sources", outputSourceFiles},
-    {"includes", outputHeaderFiles},
+    {dezyne::SOURCES, outputSourceFiles},
+    {dezyne::INCLUDES, outputHeaderFiles},
   };
 
   return output;
@@ -440,11 +444,14 @@ bool DezynePlugin::stopDaemon()
   if (!mDaemon)
     return true;
 
+  if (mSimulator)
+    mSimulator->stopSimulation();
+
   bool terminate = true;
   if (mDaemon->state() != QProcess::NotRunning)
   {
     mDaemon->terminate();
-    terminate = mDaemon->waitForFinished(2500);
+    terminate = mDaemon->waitForFinished(1000);
     if (!terminate)
     {
       mDaemon->kill();
