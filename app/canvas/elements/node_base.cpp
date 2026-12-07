@@ -96,7 +96,7 @@ QRectF NodeBase::labelBoundingRect() const
   const auto bounds = drawingRect(nodeRect());
   const qreal availableWidth = bounds.width() + 2 * LABEL_H_SPACING;
   const qreal maxHeight = maximumLabelHeight();
-  const auto textBounds = mLabelMetrics.boundingRect(QRectF(0, 0, availableWidth, maxHeight), Qt::TextWordWrap | Qt::TextWrapAnywhere, labelText());
+  const auto textBounds = mLabelMetrics.boundingRect(QRectF(0, 0, availableWidth, maxHeight), Qt::TextWordWrap, labelText());
   const qreal textHeight = qMin(textBounds.height() + Config::CONTENT_PADDING, maxHeight);
 
   return QRectF(bounds.left() - LABEL_H_SPACING, bounds.bottom() + Config::CONTENT_PADDING, availableWidth, textHeight);
@@ -365,7 +365,7 @@ QPainterPath NodeBase::geometricBodyOutlinePath(const QRectF& drawingBounds) con
 
 QPainterPath NodeBase::nodeShape(const QRectF& bounds) const
 {
-  if (mRenderer && config()->libraryType == Types::LibraryTypes::BEHAVIOUR)
+  if (mRenderer && config()->libraryType != Types::LibraryTypes::STRUCTURAL)
     return svgSilhouetteOutlinePath(mRenderer, drawingRect(bounds));
 
   return geometricBodyOutlinePath(drawingRect(bounds));
@@ -385,19 +385,14 @@ void NodeBase::paintLabel(QPainter* painter, const QRectF& drawingBounds, const 
   painter->setPen(pen);
 
   QString text = labelText();
-  QTextOption textOption;
-  textOption.setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+  int flags = Qt::AlignHCenter | Qt::AlignTop;
+
   if (!elide)
-  {
-    textOption.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-  }
+    flags |= Qt::TextWordWrap;
   else
-  {
-    const qreal availableWidth = drawingBounds.width();
-    text = mLabelMetrics.elidedText(text, Qt::ElideRight, static_cast<int>(availableWidth));
-  }
-  // painter->drawRect(drawingBounds);
-  painter->drawText(drawingBounds, text, textOption);
+    text = mLabelMetrics.elidedText(text, Qt::ElideRight, drawingBounds.width());
+
+  painter->drawText(drawingBounds, flags, text);
 }
 
 void NodeBase::initializeNodeSize()

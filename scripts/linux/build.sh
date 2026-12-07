@@ -23,6 +23,7 @@ MAKI_VERBOSE_DIAGNOSTICS="OFF"
 MAKI_ROS_DISTRO="humble"
 MAKI_TEST=0
 MAKI_TEST_FILTER="*"
+NO_COLOR=0
 
 # Helpers and arg parsing
 function printHelp()
@@ -39,6 +40,7 @@ function printHelp()
   echo "    --docs              | Build docs"
   echo "    --target            | Build specific target"
   echo "    --no-test           | Do not build the tests"
+  echo "    --no-color          | Gobble ANSI colors"
   echo ""
   echo " Compilation warnings and errors:"
   echo ""
@@ -46,7 +48,7 @@ function printHelp()
   echo "    --check             | Enable cppcheck"
   echo "    --pedantic          | Enable all warnings. It also enables cppcheck"
   echo "    --picky             | Makes compile warnings into errors"
-  echo "    --verbose            | Makes compiler messages a bit cleaner"
+  echo "    --verbose           | Makes compiler messages a bit cleaner"
   echo ""
   echo " Docker related flags:"
   echo ""
@@ -63,6 +65,18 @@ function printHelp()
   echo "    --local-qt          | Path to the local Qt installation"
   echo "    --local-project     | Path to the local project"
   echo ""
+}
+
+function run_command()
+{
+  if [ "$NO_COLOR" -eq 1 ]; then
+    (
+      set -o pipefail
+      "$@" 2>&1 | LC_ALL=C sed -u -E 's|\x1B\[[0-?]*[ -/]*[@-~]||g'
+    )
+  else
+    "$@"
+  fi
 }
 
 while [[ $# -gt 0 ]]; do
@@ -97,6 +111,10 @@ while [[ $# -gt 0 ]]; do
       ;;
       --no-test|--no-tests)
       BUILD_TESTING="OFF"
+      shift
+      ;;
+      --no-color)
+      NO_COLOR=1
       shift
       ;;
       --check)
@@ -225,7 +243,7 @@ elif [ $LIST_TARGETS -eq 1 ]; then
   echo "Listing targets"
   cmake --build "$BUILD_PATH" -j 4 --target help
 else
-  cmake -S "$SOURCE_DIR" -B "$BUILD_PATH"\
+  run_command cmake -S "$SOURCE_DIR" -B "$BUILD_PATH"\
     -DDEPLOY_TARGET="$TARGET" \
     -DCMAKE_PREFIX_PATH="$PREFIX_PATH" \
     -DCMAKE_INSTALL_PREFIX="$INSTALL_PREFIX" \
@@ -236,12 +254,12 @@ else
     $EXTRA_ARGS
 
   if [ $DOCS -eq 1 ]; then
-    cmake --build "$BUILD_PATH" -j 4 --target docs
+    run_command cmake --build "$BUILD_PATH" -j 4 --target docs
   elif [ "$BUILD_TYPE" == "Release" ]; then
-    cmake --build "$BUILD_PATH" -j 4 --target deploy-linux
+    run_command cmake --build "$BUILD_PATH" -j 4 --target deploy-linux
   elif [ "$BUILD_TARGET" != "" ]; then
-    cmake --build "$BUILD_PATH" -j 4 --target "$BUILD_TARGET"
+    run_command cmake --build "$BUILD_PATH" -j 4 --target "$BUILD_TARGET"
   else
-    cmake --build "$BUILD_PATH" -j 4
+    run_command cmake --build "$BUILD_PATH" -j 4
   fi
 fi

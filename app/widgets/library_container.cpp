@@ -134,9 +134,7 @@ void LibraryContainer::relayoutItems()
     {
       item->adjustWidth(itemWidth);
       item->update();
-      if (item->boundingRect().height() > cellHeight)
-        cellHeight = item->boundingRect().height();
-
+      cellHeight = qMax<int>(item->boundingRect().height(), cellHeight);
       items.append(item);
     }
   }

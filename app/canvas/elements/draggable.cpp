@@ -76,7 +76,9 @@ void DraggableItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* sty
 
 QPainterPath DraggableItem::shape() const
 {
-  return NodeBase::nodeShape(scaledRect());
+  // Draggable nodes do not use the fancy renderer shape as that might make it very hard to click on the nodes
+  // Thus, we force the geometric body
+  return NodeBase::geometricBodyOutlinePath(scaledRect());
 }
 
 void DraggableItem::adjustWidth(int width)
