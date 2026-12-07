@@ -1431,8 +1431,14 @@ void MainWindow::onCanvasTabChanged(const QString& text, QWidget* widget)
 
 void MainWindow::closeCanvasTab(QWidget* page)
 {
+  if (!page)
+    return;
+
   const auto editorId = mEditorWorkspace->editorId(page);
-  if (CanvasView* closedCanvas = qobject_cast<CanvasView*>(page))
+  if (editorId.isEmpty())
+    return;
+
+  if (CanvasView* closedCanvas = qobject_cast<CanvasView*>(page); closedCanvas)
   {
     auto toBeRemoved = qobject_cast<Canvas*>(closedCanvas->scene());
     mUndoGroup->removeStack(toBeRemoved->undoStack());
@@ -1444,15 +1450,15 @@ void MainWindow::closeCanvasTab(QWidget* page)
     if (toBeRemoved->id() == canvas()->id())
       unbindCanvas(toBeRemoved);
   }
-  else if (PluginView* pluginView = qobject_cast<PluginView*>(page))
-  {
-    Q_UNUSED(pluginView);
-  }
-  else if (QPlainTextEdit* textView = qobject_cast<QPlainTextEdit*>(page))
-  {
-    LOG_DEBUG("Closing editor tab");
-    Q_UNUSED(textView);
-  }
+  // else if (PluginView* pluginView = qobject_cast<PluginView*>(page); pluginView)
+  // {
+  //   Q_UNUSED(pluginView);
+  // }
+  // else if (QPlainTextEdit* textView = qobject_cast<QPlainTextEdit*>(page); textView)
+  // {
+  //   LOG_DEBUG("Closing editor tab");
+  //   Q_UNUSED(textView);
+  // }
 
   mEditorWorkspace->closeEditor(editorId);
 }
