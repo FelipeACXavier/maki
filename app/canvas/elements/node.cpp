@@ -17,6 +17,7 @@
 #include "app_paths.h"
 #include "canvas/canvas.h"
 #include "canvas/canvas_message.h"
+#include "canvas/canvas_view.h"
 #include "document/flow_info.h"
 #include "document/node_info.h"
 #include "document/property_info.h"
@@ -174,17 +175,82 @@ void NodeItem::dismissHighlight()
 
 void NodeItem::placeControl(const QPointF& localPos)
 {
+  if (!mControlWidget || mControlWidget->scene() != scene())
+    return;
+
   mControlLocalPos = localPos;
-  updateControlPosition();
+
+  // Controls are independent, top-level scene items.
+  mControlWidget->setPos(mapToScene(localPos));
+}
+
+void NodeItem::positionControl(const ControlProperties& properties)
+{
+  if (!mControlWidget || !scene())
+    return;
+
+  auto* control = mControlWidget.data();
+
+  constexpr qreal padding = 12.0;
+
+  const auto views = scene()->views();
+  CanvasView* view = nullptr;
+  if (auto* canvas = qobject_cast<Canvas*>(scene()))
+    view = canvas->parentView();
+
+  // ----------------------------------------------------------
+  // Scale the control according to the available viewport.
+  // ----------------------------------------------------------
+
+  if (properties.fitToViewport)
+    control->fitToViewport(view, padding);
+  else
+    control->setScale(1.0);
+
+  // ----------------------------------------------------------
+  // Calculate the preferred attachment position.
+  // ----------------------------------------------------------
+
+  placeControl(attachmentPosition(control, nodeRect(), properties.position, properties.fixedPosition));
+  if (!view || !properties.fitToViewport)
+    return;
+
+  // ----------------------------------------------------------
+  // Constrain the control to the visible viewport.
+  // ----------------------------------------------------------
+
+  const QRectF available = QRectF(view->viewport()->rect()).adjusted(padding, padding, -padding, -padding);
+
+  if (available.isEmpty())
+    return;
+
+  bool invertible = false;
+  const QTransform sceneToViewport = view->viewportTransform();
+  const QTransform viewportToScene = sceneToViewport.inverted(&invertible);
+  if (!invertible)
+    return;
+
+  const QRectF bounds = control->deviceTransform(sceneToViewport).mapRect(control->boundingRect());
+  const qreal x = std::clamp(bounds.left(), available.left(), std::max(available.left(), available.right() - bounds.width()));
+  const qreal y = std::clamp(bounds.top(), available.top(), std::max(available.top(), available.bottom() - bounds.height()));
+  const QPointF viewportOffset = QPointF(x, y) - bounds.topLeft();
+  const QPointF sceneOffset = viewportToScene.map(viewportOffset) - viewportToScene.map(QPointF());
+
+  // Store the corrected position in node-local coordinates.
+  placeControl(mapFromScene(control->pos() + sceneOffset));
 }
 
 void NodeItem::updateControlPosition()
 {
-  if (!mControlWidget || mControlWidget->scene() != scene())
+  if (!mControlWidget || !scene())
     return;
 
-  // Convert from NodeItem coordinates into scene coordinates.
-  mControlWidget->setPos(mapToScene(mControlLocalPos));
+  if (mControlWidget->scene() != scene())
+    return;
+
+  positionControl(mControlWidget->properties());
+
+  updateHighlightMessagePosition();
 }
 
 void NodeItem::showControls(maki::ControlWidget* controls, const ControlProperties& properties, std::function<void()> onReady)
@@ -192,6 +258,7 @@ void NodeItem::showControls(maki::ControlWidget* controls, const ControlProperti
   if (!controls)
   {
     dismissControl();
+
     if (onReady)
       onReady();
 
@@ -202,6 +269,7 @@ void NodeItem::showControls(maki::ControlWidget* controls, const ControlProperti
     return;
 
   const auto revision = ++mControlRevision;
+
   mControlHighlightColor = properties.highlightColor;
   updateHighlightEffect();
 
@@ -226,33 +294,51 @@ void NodeItem::showControls(maki::ControlWidget* controls, const ControlProperti
 
     mControlWidget->setZValue(10000);
     mControlWidget->hide();
+
+    // --------------------------------------------------------
+    // Reposition whenever the canvas viewport changes.
+    // --------------------------------------------------------
+    if (auto* canvas = qobject_cast<Canvas*>(scene()))
+    {
+      if (auto* view = canvas->parentView(); view)
+      {
+        auto* proxy = mControlWidget.data();
+        QObject::connect(view, &CanvasView::canvasChanged, proxy, [this, instance, context = QPointer<QObject>(&mVisualContext)]() {
+          if (!context || instance != mControlInstance)
+            return;
+
+          if (!mControlWidget || !mControlWidget->isVisible())
+            return;
+
+          updateControlPosition();
+        });
+      }
+    }
   }
 
   mControlActive = true;
   mControlWidget->setControlWidget(controls, properties);
 
-  QTimer::singleShot(0, &mVisualContext,
-                     [this, revision, position = properties.position, fixedPosition = properties.fixedPosition, onReady = std::move(onReady)]() {
-                       if (!mControlWidget || revision != mControlRevision)
-                         return;
+  QTimer::singleShot(0, &mVisualContext, [this, revision, onReady = std::move(onReady)]() {
+    if (!mControlWidget || revision != mControlRevision)
+      return;
 
-                       if (!scene() || mControlWidget->scene() != scene())
-                         return;
+    if (!scene() || mControlWidget->scene() != scene())
+      return;
 
-                       placeControl(attachmentPosition(mControlWidget.data(), nodeRect(), position, fixedPosition));
+    updateControlPosition();
 
-                       mControlWidget->show();
-                       mControlWidget->activate();
+    mControlWidget->show();
+    mControlWidget->activate();
 
-                       if (revision != mControlRevision)
-                         return;
+    if (revision != mControlRevision)
+      return;
 
-                       // Reposition a potential message above the new control.
-                       updateHighlightMessagePosition();
+    updateHighlightMessagePosition();
 
-                       if (onReady)
-                         onReady();
-                     });
+    if (onReady)
+      onReady();
+  });
 }
 
 void NodeItem::dismissControl()
@@ -508,6 +594,7 @@ void NodeItem::renameNode()
   showControls(editor, ControlProperties{
                          .fixedPosition = bounds.center() + labelOffset,
                          .position = Config::ControlPosition::Fixed,
+                         .fitToViewport = false,
                        });
 
   toggleLabelVisibility();

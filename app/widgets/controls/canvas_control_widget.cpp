@@ -235,3 +235,49 @@ void CanvasControlWidget::activate()
 
   mControls->setFocus(Qt::OtherFocusReason);
 }
+
+const ControlProperties& CanvasControlWidget::properties() const
+{
+  return mProperties;
+}
+
+void CanvasControlWidget::fitToViewport(const QGraphicsView* view, qreal padding)
+{
+  if (!view)
+  {
+    setScale(1.0);
+    return;
+  }
+
+  const QRectF bounds = boundingRect();
+
+  if (bounds.isEmpty())
+    return;
+
+  const QRectF available = QRectF(view->viewport()->rect()).adjusted(padding, padding, -padding, -padding);
+
+  if (available.isEmpty())
+    return;
+
+  // Determine the rendered dimensions without the proxy's
+  // current scale.
+  const qreal currentScale = scale();
+
+  if (currentScale <= 0.0)
+    return;
+
+  const QRectF rendered = deviceTransform(view->viewportTransform()).mapRect(bounds);
+
+  const qreal originalWidth = rendered.width() / currentScale;
+  const qreal originalHeight = rendered.height() / currentScale;
+  if (originalWidth <= 0.0 || originalHeight <= 0.0)
+    return;
+
+  // Compensate for canvas zoom to maintain the widget's
+  // natural apparent size.
+  const qreal zoomScale = std::min(bounds.width() / originalWidth, bounds.height() / originalHeight);
+  // Shrink further if the viewport is too small.
+  const qreal targetScale = std::min({zoomScale, available.width() / originalWidth, available.height() / originalHeight});
+  if (!qFuzzyCompare(scale(), targetScale))
+    setScale(targetScale);
+}

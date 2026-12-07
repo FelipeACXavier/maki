@@ -282,6 +282,14 @@ public:
   void selectAll();
 
   virtual void ensureMinimumSpacing(const QString& nodeId, bool reroute = true);
+
+  /**
+   * @brief Returns the parent view of this canvas.
+   *
+   * @return Pointer to CanvasView.
+   */
+  CanvasView* parentView() const;
+
 signals:
   /**
    * @brief Emitted when a node is selected.
@@ -480,13 +488,6 @@ protected:
 
   virtual bool insertDroppedNodeOnTransition(TransitionItem* transition, NodeSaveInfo info);
   virtual bool insertNodeOnTransition(TransitionItem* transition, NodeItem* node);
-
-  /**
-   * @brief Returns the parent view of this canvas.
-   *
-   * @return Pointer to CanvasView.
-   */
-  CanvasView* parentView() const;
 
   bool isDescendantOf(const NodeItem* node, const NodeItem* parent, const QString& subFlowId = "") const;
 

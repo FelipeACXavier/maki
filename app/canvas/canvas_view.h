@@ -128,6 +128,8 @@ protected:
    */
   void drawBackground(QPainter* painter, const QRectF& rect) override;
 
+  void resizeEvent(QResizeEvent* event) override;
+
 private:
   /// Flags to determine if zooming or panning should be done.
   bool mDoMousePanning;

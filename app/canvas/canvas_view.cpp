@@ -99,11 +99,18 @@ void CanvasView::onSettingsChanged(const AppearanceSettings& settings)
 
 void CanvasView::setScale(qreal scale)
 {
+  const qreal snapped = quantisedScale(scale);
+
+  if (qFuzzyCompare(getScale(), snapped))
+    return;
+
   QTransform t;
-  const double snapped = quantisedScale(scale);
   t.scale(snapped, snapped);
+
   setTransform(t);
   update();
+
+  emit canvasChanged(getCenter(), getScale());
 }
 
 void CanvasView::setMaxSize()
@@ -156,9 +163,13 @@ void CanvasView::mouseMoveEvent(QMouseEvent* event)
     const QPoint delta = event->pos() - mLastMousePos;
 
     horizontalScrollBar()->setValue(horizontalScrollBar()->value() - delta.x());
+
     verticalScrollBar()->setValue(verticalScrollBar()->value() - delta.y());
 
     mLastMousePos = event->pos();
+
+    emit canvasChanged(getCenter(), getScale());
+
     event->accept();
     return;
   }
@@ -298,4 +309,10 @@ void CanvasView::drawBackground(QPainter* p, const QRectF& /* rect */)
   }
 
   p->restore();
+}
+
+void CanvasView::resizeEvent(QResizeEvent* event)
+{
+  QGraphicsView::resizeEvent(event);
+  emit canvasChanged(getCenter(), getScale());
 }

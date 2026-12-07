@@ -547,5 +547,6 @@ private:
   QRectF parentInnerSceneRect(qreal padding) const;
 
   void placeControl(const QPointF& localPos);
+  void positionControl(const ControlProperties& properties);
   void updateControlPosition();
 };

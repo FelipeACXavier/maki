@@ -12,6 +12,7 @@ class QHBoxLayout;
 class QPropertyAnimation;
 class QTimer;
 class QWidget;
+class QGraphicsView;
 
 class CloseButton;
 class StyledFrame;
@@ -38,6 +39,7 @@ struct ControlProperties
 
   QColor highlightColor;
   Config::ControlPosition position = Config::ControlPosition::Top;
+  bool fitToViewport = true;
 };
 
 class CanvasControlWidget : public QGraphicsProxyWidget
@@ -53,6 +55,9 @@ public:
   void activate();
   void setTouring();
   bool permanent() const;
+
+  const ControlProperties& properties() const;
+  void fitToViewport(const QGraphicsView* view, qreal padding = 12.0);
 
 protected:
   void hoverEnterEvent(QGraphicsSceneHoverEvent* event) override;
