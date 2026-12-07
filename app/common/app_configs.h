@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QFont>
+#include <QPointF>
 #include <QSize>
 #include <QString>
 
@@ -32,6 +33,7 @@ static const int MEDIUM_SMALL_BUTTON = 24;                                      
 static const QSize MEDIUM_SMALL_BUTTON_SIZE = {MEDIUM_SMALL_BUTTON, MEDIUM_SMALL_BUTTON};  /// Size of a medium button
 static const int MEDIUM_BUTTON = 30;                                                       /// Width and height of a medium button
 static const QSize MEDIUM_BUTTON_SIZE = {MEDIUM_BUTTON, MEDIUM_BUTTON};                    /// Size of a medium button
+static const QList<QPointF> INITIAL_NODE_POSITIONS = {QPointF{50, 0}, QPointF{600, 0}};    /// Initial positions of the start and end nodes in a flow
 
 extern QColor FOREGROUND;  /// Foreground color.
 extern QColor HIGHLIGHT;   /// Highlight color.

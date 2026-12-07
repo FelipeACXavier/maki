@@ -278,13 +278,14 @@ void NodeSaveInfo::removeField(const QString& key)
   mFields.removeIf([key](std::shared_ptr<IParameter> info) { return info->getid() == key; });
 }
 
-void NodeSaveInfo::addFlow(std::shared_ptr<IFlow> flow)
+void NodeSaveInfo::addFlow(std::shared_ptr<IFlow> flow, bool openCanvas)
 {
   mFlows.push_back(flow);
   SaveInfo::instance().publish(DocumentEvent{.type = DocumentEvent::Type::FlowAdded,
                                              .data = FlowEvent{
                                                .id = flow->getid(),
                                                .ownerNodeId = getid(),
+                                               .openAssociatedCanvas = openCanvas,
                                              }});
 }
 

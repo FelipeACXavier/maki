@@ -29,6 +29,8 @@ struct FlowEvent
 
   // Identified the owning NodeSaveInfo.
   QString ownerNodeId;
+
+  bool openAssociatedCanvas = false;
 };
 
 struct TransitionEvent
@@ -75,7 +77,7 @@ struct DocumentEvent
     PipelineModified,
     DocumentReplaced,
     DocumentReset,
-    BatchCreationDone
+    BatchCreationDone,
   };
 
   Type type;

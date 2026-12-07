@@ -1317,7 +1317,7 @@ void MainWindow::onFileLoaded(const QString& file, const SaveInfo& info, const Q
 {
   if (!error.isEmpty())
   {
-    NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "Failed to load project.\n{}", error);
+    NOTIFY_ERROR(Config::APPLICATION_NAME.toStdString(), "{}.\n{}", tr("Failed to load project"), error);
     return;
   }
 
@@ -1348,6 +1348,10 @@ void MainWindow::onFileLoaded(const QString& file, const SaveInfo& info, const Q
   if (mSystemMenu)
     mSystemMenu->collapseAll();
 
+  // For now, on load, always focus on the main canvas
+  if (mEditorWorkspace)
+    mEditorWorkspace->activateEditor(Config::MAIN_CANVAS);
+
   if (fromTemplate)
   {
     SaveInfo::instance().rootPath.clear();
@@ -1357,7 +1361,7 @@ void MainWindow::onFileLoaded(const QString& file, const SaveInfo& info, const Q
   }
   else
   {
-    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Loaded project: {}", SaveInfo::instance().name.toStdString());
+    NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "{}: {}", tr("Loaded project"), SaveInfo::instance().name.toStdString());
   }
 
   LOG_INFO("Project with {} nodes after", SaveInfo::instance().getnodes().size());
@@ -1486,6 +1490,7 @@ void MainWindow::onOpenFlow(std::shared_ptr<FlowSaveInfo> flow, const QString& n
 
   // Populate after creation
   behaviourCanvas->populate(*flow);
+  behaviourCanvas->centerOnNodes();
 }
 
 void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const maki::FocusProperties& properties)
@@ -1676,15 +1681,7 @@ void MainWindow::createFlow(const QString& ownerNodeId)
       return;
     }
 
-    QList<QPointF> initialPos = {};
-    if (auto canvas = qobject_cast<CanvasView*>(rootCanvas()->parent()))
-    {
-      const QRectF visible = canvas->mapToScene(canvas->viewport()->rect()).boundingRect();
-      initialPos << QPointF{visible.left() + 75, 0};
-      initialPos << QPointF{visible.left() + visible.width() - 75, 0};
-    }
-
-    SaveInfo::instance().addFlowToNode(nodeInfo->getid(), info, initialPos);
+    SaveInfo::instance().addFlowToNode(nodeInfo->getid(), info, true);
   });
 
   dialog->open();

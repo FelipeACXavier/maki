@@ -151,20 +151,16 @@ TaskNode::SlotLayout TaskNode::slotLayout(const QSizeF& size, const QList<Capabi
   {
     const auto* capability = capabilities[i];
     const int row = i / layout.columnCount;
-
     const qreal height = capability->nodeRect().united(capability->labelBoundingRect()).height();
-
     layout.rowHeights[row] = qMax(layout.rowHeights[row], height);
   }
 
   const int usedColumns = qMin(slotCount, layout.columnCount);
-
   const qreal horizontalFreeSpace = layout.contentRect.width() - usedColumns * layout.diameter;
 
   layout.horizontalGap = qMax<qreal>(0.0, horizontalFreeSpace / (usedColumns + 1));
 
   const qreal totalRowHeight = std::accumulate(layout.rowHeights.cbegin(), layout.rowHeights.cend(), 0.0);
-
   const qreal verticalFreeSpace = layout.contentRect.height() - totalRowHeight;
 
   layout.verticalGap = qMax<qreal>(0.0, verticalFreeSpace / (layout.rowCount + 1));
@@ -283,13 +279,5 @@ void TaskNode::ensureMainFlowExists()
   auto info = std::make_shared<FlowSaveInfo>();
   info->setName(Constants::MAIN_FLOW);
 
-  QList<QPointF> initialPos = {};
-  if (auto canvas = qobject_cast<CanvasView*>(scene()->parent()))
-  {
-    const QRectF visible = canvas->mapToScene(canvas->viewport()->rect()).boundingRect();
-    initialPos << QPointF{visible.left() + 75, 0};
-    initialPos << QPointF{visible.left() + visible.width() - 75, 0};
-  }
-
-  SaveInfo::instance().addFlowToNode(id(), info, initialPos);
+  SaveInfo::instance().addFlowToNode(id(), info, false);
 }

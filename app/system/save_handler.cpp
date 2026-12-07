@@ -311,14 +311,14 @@ VoidResult SaveHandler::saveManifest(const SaveInfo& project)
     auto node = std::static_pointer_cast<NodeSaveInfo>(task);
     QString savedTask;
     ASSIGN_OR_RETURN_ON_FAILURE(savedTask, saveNodeTree(project, *node, "tasks"));
-    LOG_INFO("Adding task: {}", savedTask);
+    LOG_DEBUG("Adding task: {}", savedTask);
     tasks.append(savedTask);
   }
   manifest["tasks"] = tasks;
 
   QString savedTypes;
   ASSIGN_OR_RETURN_ON_FAILURE(savedTypes, saveTypes(project.rootPath));
-  manifest["types"] = savedTypes;
+  manifest[ConfigKeys::TYPES] = savedTypes;
 
   QString savedParameters;
   ASSIGN_OR_RETURN_ON_FAILURE(savedParameters, saveMissionParameters(project.rootPath, project.missionParameters()));
@@ -372,7 +372,7 @@ Result<QString> SaveHandler::saveNodeTree(const SaveInfo& project, const NodeSav
 
     QString childNodeFile;
     ASSIGN_OR_RETURN_ON_FAILURE(childNodeFile, saveNodeTree(project, *child, QDir(nodeFolder).filePath("children")));
-    LOG_INFO("Saving child: {}", childNodeFile);
+    LOG_DEBUG("Saving child: {}", childNodeFile);
     children.append(childNodeFile);
   }
 
@@ -418,7 +418,7 @@ Result<QString> SaveHandler::saveTypes(const QDir& root)
       types.append(maki::typeDefinitionToJson(*task));
 
   QJsonObject json;
-  json["types"] = types;
+  json[ConfigKeys::TYPES] = types;
 
   const QString filePath = "types.json";
   auto wrote = writeJsonFile(root.filePath(filePath), json);
@@ -571,22 +571,22 @@ Result<SaveInfo> SaveHandler::loadProjectManifest(const QString& manifestPath)
 
 VoidResult SaveHandler::loadTypes(const QString& projectRoot, const QJsonObject& manifestJson)
 {
-  if (!manifestJson.contains("types"))
+  if (!manifestJson.contains(ConfigKeys::TYPES))
     return VoidResult();
 
-  if (!manifestJson["types"].isString())
+  if (!manifestJson[ConfigKeys::TYPES].isString())
     return VoidResult::Failed("Types entry in manifest has the wrong format");
 
-  const QString absolutePath = QDir(projectRoot).filePath(manifestJson["types"].toString());
+  const QString absolutePath = QDir(projectRoot).filePath(manifestJson[ConfigKeys::TYPES].toString());
   auto read = JSON::fromFile(absolutePath);
   if (!read)
     return VoidResult::Failed(read.ErrorMessage());
 
   const QJsonObject json = read.Value();
-  if (!json.contains("types") || !json["types"].isArray())
+  if (!json.contains(ConfigKeys::TYPES) || !json[ConfigKeys::TYPES].isArray())
     return VoidResult::Failed("Invalid type file");
 
-  for (const QJsonValue& value : json["types"].toArray())
+  for (const QJsonValue& value : json[ConfigKeys::TYPES].toArray())
   {
     if (!value.isObject())
       return VoidResult::Failed("Invalid type entry");
@@ -663,7 +663,7 @@ Result<std::shared_ptr<NodeSaveInfo>> SaveHandler::loadNodeTree(const QString& p
     const QString flowPath = QDir(projectRoot).absoluteFilePath(flow.toString());
     JSON contents;
     ASSIGN_OR_RETURN_ON_FAILURE_AS(contents, JSON::fromFile(flowPath), std::shared_ptr<NodeSaveInfo>);
-    node->addFlow(std::make_shared<FlowSaveInfo>(FlowSaveInfo::fromJson(contents)));
+    node->addFlow(std::make_shared<FlowSaveInfo>(FlowSaveInfo::fromJson(contents)), false);
   }
 
   return node;

@@ -113,7 +113,7 @@ void SaveInfo::setSizeOfNode(const QString& nodeId, const QSizeF& size)
     node->setSize(size);
 }
 
-void SaveInfo::addFlowToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo> flow, const QList<QPointF>& initialNodePositions)
+void SaveInfo::addFlowToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo> flow, bool openFlow)
 {
   if (auto node = getNodeWithId(nodeId))
   {
@@ -127,12 +127,12 @@ void SaveInfo::addFlowToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo
     flow->setModifiable(true);
     flow->setReturnType(koda::types::TypeReference::createVoid());
 
-    node->addFlow(flow);
+    node->addFlow(flow, openFlow);
 
-    if (flow->getnodes().isEmpty() && initialNodePositions.size() >= 2)
+    if (flow->getnodes().isEmpty())
     {
-      auto src = createNode(ConfigKeys::START_NODE, initialNodePositions.at(0));
-      auto dst = createNode(ConfigKeys::SUCCESS_NODE, initialNodePositions.at(1));
+      auto src = createNode(ConfigKeys::START_NODE, Config::INITIAL_NODE_POSITIONS.at(0));
+      auto dst = createNode(ConfigKeys::SUCCESS_NODE, Config::INITIAL_NODE_POSITIONS.at(1));
       if (!src || !dst)
         return;
 

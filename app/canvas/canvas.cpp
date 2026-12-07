@@ -225,7 +225,7 @@ void Canvas::onDocumentChanged(const DocumentEvent& event)
       if (auto flow = SaveInfo::instance().getFlowWithId(data->id))
       {
         node->createFlow(flow);
-        if (flow->getname() != Constants::MAIN_FLOW)
+        if (data->openAssociatedCanvas)
           emit openFlow(flow, node->id(), maki::FocusProperties::internal());
       }
       break;

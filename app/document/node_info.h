@@ -207,7 +207,7 @@ public:
    * @brief Adds a flow to the node.
    * @param flow The new flow as a shared pointer to IFlow.
    */
-  void addFlow(std::shared_ptr<IFlow> flow);
+  void addFlow(std::shared_ptr<IFlow> flow, bool openCanvas);
 
   /**
    * @brief Removes a flow from the node by ID.
