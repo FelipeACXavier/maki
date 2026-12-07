@@ -59,6 +59,15 @@ enum class VisibilityMode
   ForceVisible,
   ForceInvisible
 };
+
+enum class NodeCreation
+{
+  Dropping,
+  Pasting,
+  Loading,
+  Populating,
+  Inserting
+};
 }  // namespace Config
 
 namespace Constants

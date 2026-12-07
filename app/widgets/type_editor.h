@@ -17,10 +17,10 @@ class QMouseEvent;
 
 namespace koda::types
 {
-struct QualifiedName;
-class TypeDefinition;
 class TypeReference;
-class FieldDefinition;
+struct QualifiedName;
+struct TypeDefinition;
+struct FieldDefinition;
 }  // namespace koda::types
 
 namespace maki

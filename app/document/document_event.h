@@ -2,6 +2,7 @@
 
 #include <QString>
 
+#include "app_configs.h"
 #include "mission_parameter.h"
 
 struct NodeEvent
@@ -17,6 +18,8 @@ struct NodeEvent
 
   QString propertyId;
   maki::Value propertyValue;
+
+  Config::NodeCreation creation;
 };
 
 struct FlowEvent

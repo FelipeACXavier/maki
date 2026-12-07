@@ -131,8 +131,8 @@ void SaveInfo::addFlowToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo
       if (!src || !dst)
         return;
 
-      flow->addNode(src);
-      flow->addNode(dst);
+      flow->addNode(src, Config::NodeCreation::Populating);
+      flow->addNode(dst, Config::NodeCreation::Populating);
       flow->addTransition(createTransition(src, dst));
     }
   }
@@ -144,7 +144,7 @@ void SaveInfo::removeFlowFromNode(const QString& flowId, const QString& nodeId)
     node->removeFlow(flowId);
 }
 
-void SaveInfo::addNodeToFlow(const QString& flowId, std::shared_ptr<INode> node)
+void SaveInfo::addNodeToFlow(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation)
 {
   if (auto flow = getFlowWithId(flowId))
   {
@@ -152,7 +152,7 @@ void SaveInfo::addNodeToFlow(const QString& flowId, std::shared_ptr<INode> node)
     if (maki::anyOf(flow->getnodes(), [node](const auto& n) { return n->getid() == node->getid(); }))
       return;
 
-    flow->addNode(node);
+    flow->addNode(node, creation);
   }
 }
 
@@ -193,14 +193,14 @@ void SaveInfo::addTransitionToFlow(const QString& flowId, std::shared_ptr<ITrans
   }
 }
 
-void SaveInfo::addNodeToPipeline(const QString& flowId, std::shared_ptr<INode> node)
+void SaveInfo::addNodeToPipeline(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation)
 {
   if (auto pipeline = getPipelineWithId(flowId))
   {
     if (maki::anyOf(pipeline->getnodes(), [node](const auto& n) { return n->getid() == node->getid(); }))
       return;
 
-    pipeline->addNode(node);
+    pipeline->addNode(node, creation);
   }
 }
 
@@ -215,7 +215,7 @@ void SaveInfo::addTransitionToPipeline(const QString& flowId, std::shared_ptr<IT
   }
 }
 
-void SaveInfo::addNode(std::shared_ptr<NodeSaveInfo> node)
+void SaveInfo::addNode(std::shared_ptr<NodeSaveInfo> node, Config::NodeCreation creation)
 {
   // If this is a child, we must add it to the parent
   if (const auto parent = getNodeWithId(node->getparentId()); parent)
@@ -230,6 +230,7 @@ void SaveInfo::addNode(std::shared_ptr<NodeSaveInfo> node)
                             .nodeType = node->getnodeId(),
                             .parentId = node->getparentId(),
                             .ownerFlowId = Config::MAIN_CANVAS,
+                            .creation = creation,
                           }});
 }
 
@@ -715,7 +716,7 @@ SaveInfo SaveInfo::fromJson(const QJsonObject& data)
 
   for (const auto& node : data[ConfigKeys::STRUCTURAL].toArray())
     if (node.isObject())
-      info.addNode(std::make_shared<NodeSaveInfo>(NodeSaveInfo::fromJson(node.toObject())));
+      info.addNode(std::make_shared<NodeSaveInfo>(NodeSaveInfo::fromJson(node.toObject())), Config::NodeCreation::Loading);
 
   return info;
 }

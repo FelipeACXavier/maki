@@ -22,7 +22,7 @@ Types::LibraryTypes PipelineCanvas::type() const
   return Types::LibraryTypes::PIPELINE;
 }
 
-QString PipelineCanvas::requestCreateNode(NodeSaveInfo info, NodeCreation creation)
+QString PipelineCanvas::requestCreateNode(NodeSaveInfo info, Config::NodeCreation creation)
 {
   LOG_DEBUG("PipelineCanvas::requestCreateNode: {}", info.getnodeId());
 
@@ -34,7 +34,7 @@ QString PipelineCanvas::requestCreateNode(NodeSaveInfo info, NodeCreation creati
   mPendingCreations.insert(id, creation);
   auto storage = std::make_shared<NodeSaveInfo>(info);
 
-  SaveInfo::instance().addNodeToPipeline(mFlow->id(), storage);
+  SaveInfo::instance().addNodeToPipeline(mFlow->id(), storage, creation);
   return id;
 }
 

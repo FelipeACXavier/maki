@@ -42,7 +42,7 @@ void InsertNodeCommand::redo()
   mCanvas->requestRemoveTransition(mOriginalTransition);
 
   // Both replacement transitions depend on the inserted node existing.
-  mCanvas->requestCreateNode(mNode, Canvas::NodeCreation::Inserting);
+  mCanvas->requestCreateNode(mNode, Config::NodeCreation::Dropping);
 
   mCanvas->requestCreateTransition(mIncomingTransition);
   mCanvas->requestCreateTransition(mOutgoingTransition);

@@ -18,7 +18,7 @@ Types::LibraryTypes StructureCanvas::type() const
   return Types::LibraryTypes::STRUCTURAL;
 }
 
-QString StructureCanvas::requestCreateNode(NodeSaveInfo info, NodeCreation creation)
+QString StructureCanvas::requestCreateNode(NodeSaveInfo info, Config::NodeCreation creation)
 {
   LOG_DEBUG("StructureCanvas::requestCreateNode: {}=={}", info.getnodeId(), ConfigKeys::TASK_NODE);
   // The model must know the ID before it is inserted.
@@ -31,7 +31,7 @@ QString StructureCanvas::requestCreateNode(NodeSaveInfo info, NodeCreation creat
 
   auto exists = SaveInfo::instance().getNodeWithId(info.getid());
   if (!exists)
-    SaveInfo::instance().addNode(storage);
+    SaveInfo::instance().addNode(storage, creation);
   else
     LOG_ERROR("Node {} already exists", storage->getid());
 

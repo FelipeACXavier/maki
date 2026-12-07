@@ -2,7 +2,7 @@
 
 #include "logging.h"
 
-AddNodeCommand::AddNodeCommand(Canvas* canvas, const NodeSaveInfo& desc, Canvas::NodeCreation creation, QUndoCommand* parent)
+AddNodeCommand::AddNodeCommand(Canvas* canvas, const NodeSaveInfo& desc, Config::NodeCreation creation, QUndoCommand* parent)
     : QUndoCommand(parent)
     , mCanvas(canvas)
     , mDesc(desc)

@@ -1,5 +1,6 @@
 #include "batch_remove.h"
 
+#include "app_configs.h"
 #include "canvas/canvas.h"
 #include "logging.h"
 
@@ -18,7 +19,7 @@ void BatchRemoveCommand::undo()
     return;
 
   for (const auto& node : mNodes)
-    mCanvas->requestCreateNode(node, Canvas::NodeCreation::Populating);
+    mCanvas->requestCreateNode(node, Config::NodeCreation::Populating);
 
   for (const auto& transition : mTransitions)
     mCanvas->requestCreateTransition(transition);

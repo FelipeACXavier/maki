@@ -85,7 +85,7 @@ public:
    * @brief Add a node.
    * @param node The node to add.
    */
-  void addNode(std::shared_ptr<NodeSaveInfo> node);
+  void addNode(std::shared_ptr<NodeSaveInfo> node, Config::NodeCreation creation);
 
   /**
    * @brief Remove a node.
@@ -205,10 +205,10 @@ public:
   void setSizeOfNode(const QString& nodeId, const QSizeF& position);
 
   void addFlowToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo> flow, const QList<QPointF>& initialNodePositions);
-  void addNodeToFlow(const QString& flowId, std::shared_ptr<INode> node);
+  void addNodeToFlow(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation);
   void addTransitionToFlow(const QString& flowId, std::shared_ptr<ITransition> transition);
 
-  void addNodeToPipeline(const QString& flowId, std::shared_ptr<INode> node);
+  void addNodeToPipeline(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation);
   void addTransitionToPipeline(const QString& flowId, std::shared_ptr<ITransition> transition);
 
   void removeFlowFromNode(const QString& flowId, const QString& nodeId);

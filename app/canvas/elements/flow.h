@@ -66,14 +66,6 @@ public:
   void removeNode(const NodeItem* node);
 
   /**
-   * @brief Updates a node in the flow with new save information.
-   *
-   * @param node The node to update.
-   * @param storage A shared pointer to the new node save information.
-   */
-  void updateFlow(NodeItem* node, std::shared_ptr<NodeSaveInfo> storage);
-
-  /**
    * @brief Retrieves a list of all nodes in the flow.
    *
    * @return QVector<std::shared_ptr<NodeSaveInfo>> The list of nodes.

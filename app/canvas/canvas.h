@@ -57,15 +57,6 @@ public:
     }
   };
 
-  enum class NodeCreation
-  {
-    Dropping,
-    Pasting,
-    Loading,
-    Populating,
-    Inserting
-  };
-
   /**
    * @brief Constructs a new Canvas object.
    *
@@ -173,7 +164,7 @@ public:
   // Used for undo commands
   // Requests a change to the model.
   // Returns an ID, not a NodeItem*.
-  virtual QString requestCreateNode(NodeSaveInfo info, NodeCreation creation);
+  virtual QString requestCreateNode(NodeSaveInfo info, Config::NodeCreation creation);
   virtual void requestCreateTransition(TransitionSaveInfo info);
 
   /**
@@ -414,10 +405,10 @@ protected:
 
   // Creates graphics for a node already in the model.
   // Never inserts into the document.
-  NodeItem* materializeNode(const std::shared_ptr<NodeSaveInfo>& info, NodeItem* parent = nullptr);
+  NodeItem* materializeNode(const std::shared_ptr<NodeSaveInfo>& info, NodeItem* parent, Config::NodeCreation creation);
 
   // Tracks which creations originated from this canvas.
-  QHash<QString, NodeCreation> mPendingCreations;
+  QHash<QString, Config::NodeCreation> mPendingCreations;
 
   void onDocumentChanged(const DocumentEvent& event);
 

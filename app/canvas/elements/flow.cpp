@@ -41,12 +41,6 @@ void Flow::removeNode(const NodeItem* node)
   mStorage->removeNode(node->id());
 }
 
-void Flow::updateFlow(NodeItem* /* node */, std::shared_ptr<NodeSaveInfo> storage)
-{
-  // Add the node info directly to our shared knowledge
-  mStorage->addNode(storage);
-}
-
 std::shared_ptr<FlowSaveInfo> Flow::config() const
 {
   return mStorage;

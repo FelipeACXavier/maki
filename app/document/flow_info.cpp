@@ -215,7 +215,7 @@ void FlowSaveInfo::removeArgument(std::shared_ptr<IParameter> arg)
                                              }});
 }
 
-void FlowSaveInfo::addNode(std::shared_ptr<INode> inode)
+void FlowSaveInfo::addNode(std::shared_ptr<INode> inode, Config::NodeCreation creation)
 {
   // Do not add repeated nodes
   if (maki::anyOf(getnodes(), [nodeId = inode->getid()](const auto& info) { return info->getid() == nodeId; }))
@@ -240,6 +240,7 @@ void FlowSaveInfo::addNode(std::shared_ptr<INode> inode)
                                                .nodeType = inode->getnodeId(),
                                                .parentId = inode->getparentId(),
                                                .ownerFlowId = getid(),
+                                               .creation = creation,
                                              }});
 }
 
@@ -345,7 +346,7 @@ FlowSaveInfo FlowSaveInfo::fromJson(const QJsonObject& data)
 
   if (data.contains(ConfigKeys::NODES))
     for (const auto& node : data[ConfigKeys::NODES].toArray())
-      info.addNode(std::make_shared<NodeSaveInfo>(NodeSaveInfo::fromJson(node.toObject())));
+      info.addNode(std::make_shared<NodeSaveInfo>(NodeSaveInfo::fromJson(node.toObject())), Config::NodeCreation::Loading);
 
   if (data.contains(ConfigKeys::TRANSITIONS))
     for (const auto& node : data[ConfigKeys::TRANSITIONS].toArray())

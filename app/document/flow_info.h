@@ -3,6 +3,7 @@
 #include <QString>
 #include <QVector>
 
+#include "app_configs.h"
 #include "config.h"
 #include "idocument.h"
 
@@ -193,7 +194,7 @@ public:
    *
    * @param arg A shared pointer to an INode object representing the node to add.
    */
-  void addNode(std::shared_ptr<INode> arg);
+  void addNode(std::shared_ptr<INode> arg, Config::NodeCreation creation);
 
   /**
    * @brief Removes a node from the flow.

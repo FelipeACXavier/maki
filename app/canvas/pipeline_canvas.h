@@ -19,7 +19,7 @@ public:
 
   Types::LibraryTypes type() const override;
 
-  QString requestCreateNode(NodeSaveInfo info, NodeCreation creation) override;
+  QString requestCreateNode(NodeSaveInfo info, Config::NodeCreation creation) override;
   void requestRemoveNode(NodeSaveInfo info) override;
 
   void requestCreateTransition(TransitionSaveInfo info) override;

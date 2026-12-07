@@ -380,7 +380,7 @@ void MainWindow::bind()
   });
 
   // File actions =============================================================
-  connect(mActionNew, &QAction::triggered, this, [this] { onActionNew(DEFAULT_TEMPLATE); });
+  connect(mActionNew, &QAction::triggered, this, [this] { onActionNew(""); });
   mActionNew->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_N));
 
   connect(mActionOpen, &QAction::triggered, [this] { onActionLoad(""); });

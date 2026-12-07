@@ -527,7 +527,7 @@ Result<SaveInfo> SaveHandler::loadProjectManifest(const QString& manifestPath)
 
     std::shared_ptr<NodeSaveInfo> loadedTask;
     ASSIGN_OR_RETURN_ON_FAILURE_AS(loadedTask, loadNodeTree(projectRoot, value.toString()), SaveInfo);
-    project.addNode(loadedTask);
+    project.addNode(loadedTask, Config::NodeCreation::Loading);
   }
 
   RETURN_ON_FAILURE_AS(loadTypes(projectRoot, manifestJson), SaveInfo);

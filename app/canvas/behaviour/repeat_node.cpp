@@ -298,7 +298,6 @@ void RepeatNode::toggleCollapsed(SubFlow* flow, bool collapsed, bool preserveCen
     if (preserveCenter)
     {
       const QPointF delta = previousRect.center() - sceneAlignRect().center();
-
       if (!delta.isNull())
         updatePosition(pos() + delta, Config::NodeMove::Relayout);
     }

@@ -11,7 +11,7 @@ public:
 
   Types::LibraryTypes type() const override;
 
-  QString requestCreateNode(NodeSaveInfo info, NodeCreation creation) override;
+  QString requestCreateNode(NodeSaveInfo info, Config::NodeCreation creation) override;
   void requestRemoveNode(NodeSaveInfo info) override;
 
   void addedItemNode(NodeItem* node, std::shared_ptr<NodeSaveInfo> info) override;

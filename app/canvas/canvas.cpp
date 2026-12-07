@@ -156,7 +156,7 @@ void Canvas::onDocumentChanged(const DocumentEvent& event)
       if (findNodeWithId(data->id))
         return;
 
-      NodeItem* node = materializeNode(info, findNodeWithId(info->getparentId()));
+      NodeItem* node = materializeNode(info, findNodeWithId(info->getparentId()), data->creation);
       if (!node)
         return;
 
@@ -165,13 +165,13 @@ void Canvas::onDocumentChanged(const DocumentEvent& event)
       auto it = mPendingCreations.find(data->id);
       if (it != mPendingCreations.end())
       {
-        const NodeCreation creation = it.value();
+        const Config::NodeCreation creation = it.value();
         mPendingCreations.erase(it);
 
         clearSelectedNodes();
         selectNode(node, true);
 
-        if (creation == NodeCreation::Dropping)
+        if (creation == Config::NodeCreation::Dropping)
           suggestCapability(node);
       }
 
@@ -473,7 +473,7 @@ void Canvas::dropEvent(QGraphicsSceneDragDropEvent* event)
     info->setParentSubFlow(subFlowId);
   }
 
-  undoStack()->push(new AddNodeCommand(this, *info, NodeCreation::Dropping));
+  undoStack()->push(new AddNodeCommand(this, *info, Config::NodeCreation::Dropping));
   event->acceptProposedAction();
 
   // Make sure we show that we are no longer dragging
@@ -1818,7 +1818,7 @@ void Canvas::pasteCopiedItems(const QPointF& mousePosition, NodeItem* parentNode
 
     // The command modifies the document.
     // The NodeAdded event creates the graphics later.
-    undoStack()->push(new AddNodeCommand(this, info, NodeCreation::Pasting));
+    undoStack()->push(new AddNodeCommand(this, info, Config::NodeCreation::Pasting));
   }
   undoStack()->endMacro();
 }
@@ -1952,7 +1952,7 @@ VoidResult Canvas::loadFromSave(const QVector<std::shared_ptr<INode>>& nodes)
       continue;
 
     // Structural nodes do not have parents
-    if (!materializeNode(info, nullptr))
+    if (!materializeNode(info, nullptr, Config::NodeCreation::Loading))
       return VoidResult::Failed("Failed to materialize node {}", info->getid());
   }
 
@@ -2081,7 +2081,7 @@ void Canvas::removeTransition(const TransitionSaveInfo& info)
   delete transition;
 }
 
-QString Canvas::requestCreateNode(NodeSaveInfo info, NodeCreation creation)
+QString Canvas::requestCreateNode(NodeSaveInfo info, Config::NodeCreation creation)
 {
   return QString();
 }
@@ -2090,7 +2090,7 @@ void Canvas::requestCreateTransition(TransitionSaveInfo info)
 {
 }
 
-NodeItem* Canvas::materializeNode(const std::shared_ptr<NodeSaveInfo>& modelInfo, NodeItem* parent)
+NodeItem* Canvas::materializeNode(const std::shared_ptr<NodeSaveInfo>& modelInfo, NodeItem* parent, Config::NodeCreation creation)
 {
   if (!modelInfo)
     return nullptr;
@@ -2149,7 +2149,7 @@ NodeItem* Canvas::materializeNode(const std::shared_ptr<NodeSaveInfo>& modelInfo
   {
     auto childInfo = std::dynamic_pointer_cast<NodeSaveInfo>(child);
     if (childInfo)
-      materializeNode(childInfo, node);
+      materializeNode(childInfo, node, creation);
   }
 
   // Recreate visual flow objects.
@@ -2162,8 +2162,14 @@ NodeItem* Canvas::materializeNode(const std::shared_ptr<NodeSaveInfo>& modelInfo
   }
 
   node->start();
-  const auto delta = modelInfo->getposition() - node->sceneAlignRect().center();
-  node->updatePosition(node->pos() + delta, Config::NodeMove::Relayout);
+
+  // On node drop, we must fix the node position after starting
+  if (creation == Config::NodeCreation::Dropping)
+  {
+    const auto delta = modelInfo->getposition() - node->sceneAlignRect().center();
+    node->updatePosition(node->pos() + delta, Config::NodeMove::Relayout);
+  }
+
   nodeStarted(node);
 
   // No automatic selection here.
@@ -2563,7 +2569,7 @@ void Canvas::createSuggestedNode(const QString& nodeType, NodeItem* sourceNode)
     info.setParentId(sourceNode->id());
 
   LOG_DEBUG("Adding node {} with parent: {}", nodeType, info.getparentId());
-  undoStack()->push(new AddNodeCommand(this, info, NodeCreation::Populating));
+  undoStack()->push(new AddNodeCommand(this, info, Config::NodeCreation::Populating));
 }
 
 std::pair<NodeItem*, PFlow> Canvas::getFlow(const QString& flowId) const

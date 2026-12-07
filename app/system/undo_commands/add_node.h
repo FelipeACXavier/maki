@@ -2,6 +2,7 @@
 
 #include <QUndoCommand>
 
+#include "app_configs.h"
 #include "canvas/canvas.h"
 #include "document/save_info.h"
 
@@ -20,7 +21,7 @@ public:
    * @param desc Description of the node to be added.
    * @param parent Parent command for undo/redo functionality.
    */
-  AddNodeCommand(Canvas* canvas, const NodeSaveInfo& desc, Canvas::NodeCreation creation, QUndoCommand* parent = nullptr);
+  AddNodeCommand(Canvas* canvas, const NodeSaveInfo& desc, Config::NodeCreation creation, QUndoCommand* parent = nullptr);
 
   /**
    * @brief Undoes the addition of a node from the canvas.
@@ -35,5 +36,5 @@ public:
 private:
   Canvas* mCanvas = nullptr;  /// Pointer to the Canvas where the node will be added.
   const NodeSaveInfo mDesc;   /// Description of the node to be added.
-  const Canvas::NodeCreation mCreation;
+  const Config::NodeCreation mCreation;
 };

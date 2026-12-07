@@ -67,7 +67,7 @@ void FlowFromSelectionCommand::redo()
 
     if (node->getnodeId() == ConfigKeys::START_NODE)
     {
-      updateInfo.addNode(node);
+      updateInfo.addNode(node, Config::NodeCreation::Populating);
 
       auto transition = std::make_shared<TransitionSaveInfo>();
       transition->setId(QUuid::createUuid().toString());
@@ -82,7 +82,7 @@ void FlowFromSelectionCommand::redo()
     }
     else if (node->getnodeId() == ConfigKeys::SUCCESS_NODE)
     {
-      updateInfo.addNode(node);
+      updateInfo.addNode(node, Config::NodeCreation::Populating);
 
       auto transition = std::make_shared<TransitionSaveInfo>();
       transition->setId(QUuid::createUuid().toString());
@@ -144,7 +144,7 @@ void FlowFromSelectionCommand::redo()
   NodeSaveInfo flowCall(*configuration);
   flowCall.setId(QUuid::createUuid().toString());
   flowCall.setPosition(oldCenter);
-  mCanvas->requestCreateNode(flowCall, Canvas::NodeCreation::Inserting);
+  mCanvas->requestCreateNode(flowCall, Config::NodeCreation::Inserting);
   auto newNode = mCanvas->findNodeWithId(flowCall.getid());
   if (!newNode)
     return;
@@ -180,7 +180,7 @@ void FlowFromSelectionCommand::redo()
   // Populate the newly created flow
   for (const auto& inode : updateInfo.getnodes())
     if (auto nodeInfo = std::dynamic_pointer_cast<NodeSaveInfo>(inode); nodeInfo)
-      newCanvas->requestCreateNode(*nodeInfo, Canvas::NodeCreation::Inserting);
+      newCanvas->requestCreateNode(*nodeInfo, Config::NodeCreation::Inserting);
 
   for (const auto& itransition : updateInfo.gettransitions())
     if (auto transitionInfo = std::dynamic_pointer_cast<TransitionSaveInfo>(itransition); transitionInfo)

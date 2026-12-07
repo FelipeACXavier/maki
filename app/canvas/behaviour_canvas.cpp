@@ -33,7 +33,7 @@ Types::LibraryTypes BehaviourCanvas::type() const
   return Types::LibraryTypes::BEHAVIOUR;
 }
 
-QString BehaviourCanvas::requestCreateNode(NodeSaveInfo info, NodeCreation creation)
+QString BehaviourCanvas::requestCreateNode(NodeSaveInfo info, Config::NodeCreation creation)
 {
   LOG_DEBUG("BehaviourCanvas::requestCreateNode: {}", info.getnodeId());
 
@@ -45,7 +45,7 @@ QString BehaviourCanvas::requestCreateNode(NodeSaveInfo info, NodeCreation creat
   mPendingCreations.insert(id, creation);
   auto storage = std::make_shared<NodeSaveInfo>(info);
 
-  SaveInfo::instance().addNodeToFlow(mFlow->id(), storage);
+  SaveInfo::instance().addNodeToFlow(mFlow->id(), storage, creation);
   return id;
 }
 
@@ -174,7 +174,7 @@ void BehaviourCanvas::populate(const FlowSaveInfo& flow)
     if (!info)
       continue;
 
-    materializeNode(info, findNodeWithId(info->getparentId()));
+    materializeNode(info, findNodeWithId(info->getparentId()), Config::NodeCreation::Populating);
   }
 
   // Then materialize transitions, once every node exists.
@@ -556,7 +556,7 @@ void BehaviourCanvas::createNodeContextMenu(QMenu* menu, NodeItem* node, const Q
 
       selectedIds.insert(item->id());
 
-      info.addNode(std::make_shared<NodeSaveInfo>(item->saveInfo()));
+      info.addNode(std::make_shared<NodeSaveInfo>(item->saveInfo()), Config::NodeCreation::Loading);
     }
 
     int incomingCount = 0;

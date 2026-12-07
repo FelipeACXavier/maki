@@ -16,7 +16,7 @@ void RemoveNodeCommand::undo()
   if (!mCanvas)
     return;
 
-  mCanvas->requestCreateNode(mDesc, Canvas::NodeCreation::Populating);
+  mCanvas->requestCreateNode(mDesc, Config::NodeCreation::Populating);
   LOG_TRACE("Undo RemoveNodeCommand: {} {}", mDesc.getnodeId(), mDesc.getid());
 }
 
