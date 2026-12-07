@@ -32,6 +32,7 @@ class EdgeRouter;
 class DraggableItem;
 class LibraryContainer;
 class ITour;
+class BreadcrumbWidget;
 
 struct DocumentEvent;
 template <typename Event>
@@ -191,7 +192,7 @@ private:
    *
    * @param index Index of the changed tab.
    */
-  void onCanvasTabChanged(QWidget* widget);
+  void onCanvasTabChanged(const QString& text, QWidget* widget);
 
   /**
    * @brief Closes a canvas tab at the specified index.
@@ -275,6 +276,8 @@ private:
   void createFlow(const QString& ownerNodeId);
   void startFirstTour(bool onStartUp);
   void showTabForLibrary(const Types::LibraryTypes type);
+
+  BreadcrumbWidget* breadcrumb() const;
 };  // namespace qlementclassMainWindow:public MainWindowLayout
 
 #endif  // MAINWINDOW_H

@@ -64,7 +64,7 @@ public:
   void setEditorIcon(const QString& id, const QIcon& icon);
 
 signals:
-  void activeEditorChanged(QWidget* editor);
+  void activeEditorChanged(const QString& text, QWidget* editor);
   void editorCloseRequested(QWidget* editor);
   void editorClosed(const QString& id);
 

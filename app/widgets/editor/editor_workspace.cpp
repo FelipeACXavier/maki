@@ -126,7 +126,8 @@ void EditorWorkspace::setActiveGroup(EditorTabGroup* group)
   if (auto* active = activeGroup(); active->currentWidget() != activeEditor())
   {
     mActiveEditor = active->currentWidget();
-    emit activeEditorChanged(activeEditor());
+    const auto activeTabText = active->tabText(active->currentIndex());
+    emit activeEditorChanged(activeTabText, activeEditor());
   }
 }
 

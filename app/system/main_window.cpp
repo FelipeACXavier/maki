@@ -75,6 +75,7 @@
 #include "widgets/section.h"
 #include "widgets/settings_dialog.h"
 #include "widgets/settings_manager.h"
+#include "widgets/structure/breadcrumb.h"
 #include "widgets/structure/event_dialog.h"
 #include "widgets/structure/file_menu.h"
 #include "widgets/structure/system_menu.h"
@@ -319,6 +320,7 @@ void MainWindow::startUI()
   canvasView->setScene(structureCanvas);
 
   // Add the editor to the canvas and make sure it is active
+  BreadcrumbWidget::createForEditor(canvasView, SaveInfo::instance().name);
   mEditorWorkspace->addEditor(Config::MAIN_CANVAS, canvasView, tr("System"), QIcon(":/icons/structure.svg"), false);
 
   mUndoGroup->addStack(structureCanvas->undoStack());
@@ -1190,6 +1192,7 @@ void MainWindow::onActionEditPipeline(const QString& pipelineId)
   newView->setScene(pipelineCanvas);
   pipelineCanvas->populate(*pipeline);
 
+  BreadcrumbWidget::createForEditor(newView, SaveInfo::instance().name);
   mEditorWorkspace->addEditor(pipeline->getid(), newView, pipeline->getname(), QIcon(":/icons/pipeline.svg"), true);
   mEditorWorkspace->activateEditor(pipelineId);
 }
@@ -1360,6 +1363,9 @@ void MainWindow::onFileLoaded(const QString& file, const SaveInfo& info, const Q
     NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "{}: {}", tr("Loaded project"), SaveInfo::instance().name.toStdString());
   }
 
+  if (auto* crumb = breadcrumb(); crumb)
+    crumb->setProject(SaveInfo::instance().name);
+
   LOG_INFO("Project with {} nodes after", SaveInfo::instance().getnodes().size());
 }
 
@@ -1368,8 +1374,13 @@ void MainWindow::onNodeSelected(const QString& nodeId, bool selected)
   if (!nodeId.isEmpty())
   {
     if (const auto node = SaveInfo::instance().getNodeWithId(nodeId))
+    {
       if (auto info = ConfigurationTable::instance().get(node->getnodeId()))
         mInfoText->setHtml(createInformationMessage(*info));
+
+      if (auto* crumb = breadcrumb(); crumb)
+        crumb->setBlock(node->getNodeName(), canvas()->type());
+    }
   }
   else
   {
@@ -1377,14 +1388,19 @@ void MainWindow::onNodeSelected(const QString& nodeId, bool selected)
       mInfoText->setHtml(createDefaultMessage());
     else
       mInfoText->clear();
+
+    if (auto* crumb = breadcrumb(); crumb)
+      crumb->setBlock("", canvas()->type());
   }
 
   LOG_WARN_ON_FAILURE(mPropertiesMenu->onNodeSelected(nodeId, selected));
 }
 
-void MainWindow::onCanvasTabChanged(QWidget* widget)
+void MainWindow::onCanvasTabChanged(const QString& text, QWidget* widget)
 {
-  LOG_DEBUG("Canvas tab changed: {}", widget->metaObject()->className());
+  if (widget)
+    LOG_DEBUG("Canvas tab changed: {}", widget->metaObject()->className());
+
   CanvasView* newCanvas = qobject_cast<CanvasView*>(widget);
   if (!newCanvas)
     return;
@@ -1404,6 +1420,8 @@ void MainWindow::onCanvasTabChanged(QWidget* widget)
   mPropertiesMenu->setUndoStack(activeStack);
 
   showTabForLibrary(canvas()->type());
+  if (auto* crumb = breadcrumb(); crumb)
+    crumb->setTab(text, canvas()->type());
 
   // Select the first available node
   auto existing = maki::findIfPtr(canvas()->selectedItems(), [](const auto& opt) { return opt->type() == NodeItem::Type; });
@@ -1469,6 +1487,7 @@ void MainWindow::onOpenFlow(std::shared_ptr<FlowSaveInfo> flow, const QString& n
   auto index = libraryTypeToIndex(behaviourCanvas->type());
   mPalette->setCurrentIndex(index);
 
+  BreadcrumbWidget::createForEditor(newView, SaveInfo::instance().name);
   mEditorWorkspace->addEditor(tabId, newView, flow->getname(), QIcon(":/icons/behaviour.svg"), true);
   mEditorWorkspace->activateEditor(tabId);
 
@@ -1681,6 +1700,11 @@ void MainWindow::createFlow(const QString& ownerNodeId)
   });
 
   dialog->open();
+}
+
+BreadcrumbWidget* MainWindow::breadcrumb() const
+{
+  return BreadcrumbWidget::fromEditor(mEditorWorkspace->activeEditor());
 }
 
 void MainWindow::startFirstTour(bool onStartUp)
