@@ -10,7 +10,7 @@ class QJsonObject;
 /**
  * @brief Represents transition save information.
  */
-class TransitionSaveInfo : public ITransition
+class TransitionSaveInfo final : public ITransition
 {
 public:
   /**

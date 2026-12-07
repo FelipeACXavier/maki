@@ -48,6 +48,13 @@ public:
    */
   void setCanvasInfo(const CanvasSaveInfo& info);
 
+  /**
+   * @brief Removes the canvas from the document
+   *
+   * @param canvasId The id of the canvas to be removed
+   */
+  void removeCanvasInfo(const QString& canvasId);
+
   void print() const;
 
   /**

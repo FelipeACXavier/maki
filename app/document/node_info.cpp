@@ -288,25 +288,30 @@ void NodeSaveInfo::addFlow(std::shared_ptr<IFlow> flow)
                                              }});
 }
 
-void NodeSaveInfo::removeFlow(const QString& flowId)
+bool NodeSaveInfo::removeFlow(const QString& flowId)
 {
   auto flow = maki::findIf(mFlows, [flowId](const auto& info) { return info->getid() == flowId; });
   if (!flow)
-    return;
+    return false;
 
   if ((*flow)->getname() == Constants::MAIN_FLOW)
   {
     NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "Cannot remove the main flow");
-    return;
+    return false;
   }
 
   auto oldFlow = maki::takeIf(mFlows, [flowId](const auto& info) { return info->getid() == flowId; });
   if (oldFlow)
+  {
     SaveInfo::instance().publish(DocumentEvent{.type = DocumentEvent::Type::FlowRemoved,
                                                .data = FlowEvent{
                                                  .id = flowId,
                                                  .ownerNodeId = getid(),
                                                }});
+    return true;
+  }
+
+  return false;
 }
 
 void NodeSaveInfo::addEvent(std::shared_ptr<IFlow> event)

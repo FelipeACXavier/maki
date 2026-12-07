@@ -12,7 +12,7 @@
 /**
  * @brief Represents a node that can be saved and loaded.
  */
-class NodeSaveInfo : public INode
+class NodeSaveInfo final : public INode
 {
 public:
   /**
@@ -213,7 +213,7 @@ public:
    * @brief Removes a flow from the node by ID.
    * @param flowId The ID of the flow to remove as a QString.
    */
-  void removeFlow(const QString& flowId);
+  bool removeFlow(const QString& flowId);
 
   /**
    * @brief Adds a flow to the node.

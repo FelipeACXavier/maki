@@ -43,6 +43,11 @@ CanvasSaveInfo SaveInfo::canvasInfo(const QString& id) const
   return CanvasSaveInfo();
 }
 
+void SaveInfo::removeCanvasInfo(const QString& canvasId)
+{
+  maki::removeIf(mCanvasInfo, [canvasId](const auto& canvas) { return canvas.id() == canvasId; });
+}
+
 void SaveInfo::setCanvasInfo(const CanvasSaveInfo& info)
 {
   // If it exists, we update it. Otherwise, just add it
@@ -141,7 +146,8 @@ void SaveInfo::addFlowToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo
 void SaveInfo::removeFlowFromNode(const QString& flowId, const QString& nodeId)
 {
   if (auto node = getNodeWithId(nodeId))
-    node->removeFlow(flowId);
+    if (node->removeFlow(flowId))
+      removeCanvasInfo(flowId);
 }
 
 void SaveInfo::addNodeToFlow(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation)
@@ -630,11 +636,14 @@ void SaveInfo::removePipeline(std::shared_ptr<FlowSaveInfo> pipeline)
 {
   auto removed = maki::takeIf(mPipelines, [pipeline](std::shared_ptr<FlowSaveInfo> info) { return info->getid() == pipeline->getid(); });
   if (removed)
+  {
+    removeCanvasInfo(removed->getid());
     publish(DocumentEvent{.type = DocumentEvent::Type::PipelineRemoved,
                           .data = PipelineEvent{
                             .id = removed->getid(),
                             .name = removed->getname(),
                           }});
+  }
 }
 
 bool SaveInfo::taskHasCapability(const QString& taskId, const QString& capabilityId) const
