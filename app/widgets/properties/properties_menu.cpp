@@ -105,6 +105,7 @@ void PropertiesMenu::setUndoStack(QUndoStack* stack)
 VoidResult PropertiesMenu::start()
 {
   mDocumentSubscription = SaveInfo::instance().subscribe([this](const DocumentEvent& event) {
+    LOG_TRACE("Event received: {}", maki::toString(event.type));
     switch (event.type)
     {
       case DocumentEvent::Type::NodeModified:
@@ -115,21 +116,25 @@ VoidResult PropertiesMenu::start()
 
         const auto nodeId = data->id;
         const auto propertyId = data->propertyId;
-        if (nodeId != mCurrentNode)
+        if (!mCurrentNode.isEmpty() && nodeId != mCurrentNode)
           return;
 
-        LOG_DEBUG("Property {} of current node changed: {}", propertyId, mCurrentNode);
-
+        LOG_TRACE("Property {} of current node changed: {}", propertyId, mCurrentNode);
         const auto node = SaveInfo::instance().getNodeWithId(nodeId);
         if (!node)
           return;
 
         // For compound values, it is easier to just rebuild the menu
-        // if (data->propertyValue.isRecord())
         onNodeModified(nodeId);
-        // else if (auto* editor = findChild<maki::InputWidget*>(propertyId))
-        //   BLOCK_AND_SET(editor, data->propertyValue);
+        break;
+      }
+      case DocumentEvent::Type::NodeRemoved:
+      {
+        const auto* data = std::get_if<NodeEvent>(&event.data);
+        if (!data)
+          return;
 
+        onNodeRemoved(data->id);
         break;
       }
       case DocumentEvent::Type::FlowAdded:
@@ -169,6 +174,9 @@ VoidResult PropertiesMenu::onNodeRemoved(const QString& nodeId)
 VoidResult PropertiesMenu::onNodeModified(const QString& nodeId)
 {
   clearLayout(layout());
+
+  // Make sure the current id is updated
+  mCurrentNode = nodeId;
 
   // Make sure no events are sent on creation
   LOG_WARN_ON_FAILURE(loadProperties(nodeId));

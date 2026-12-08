@@ -42,15 +42,15 @@ CapabilityCallSelector::CapabilityCallSelector(const QString& nodeId, QWidget* p
 {
   setFocusPolicy(Qt::StrongFocus);
 
+  auto* qlementineStyle = oclero::qlementine::appStyle();
+  const auto theme = qlementineStyle->theme();
+
   auto* vlayout = new QVBoxLayout(this);
-  vlayout->setContentsMargins(Config::CONTENT_PADDING, Config::CONTENT_PADDING, Config::CONTENT_PADDING, Config::CONTENT_PADDING);
-  vlayout->setSpacing(0);
+  vlayout->setContentsMargins(theme.spacing, theme.spacing, theme.spacing, theme.spacing);
+  vlayout->setSpacing(theme.spacing);
 
   setMinimumWidth(400);
   setMinimumHeight(400);
-
-  auto* qlementineStyle = oclero::qlementine::appStyle();
-  const auto theme = qlementineStyle->theme();
 
   // All steps live in the same stacked widget.
   mStack = new QStackedWidget(this);
@@ -139,11 +139,11 @@ CapabilityCallSelector::CapabilityCallSelector(const QString& nodeId, QWidget* p
     eventLayout->addStretch();
 
     auto* buttons = new QHBoxLayout();
-    auto* backButton = new QPushButton(tr("Back"), eventPage);
-    backButton->setIcon(QIcon(":/icons/reset.svg"));
+    auto* backButton = new maki::ButtonWidget(tr("Back"), eventPage);
+    backButton->setIcon(":/icons/reset.svg", Config::SMALL_BUTTON_SIZE);
 
-    mConfirmButton = new QPushButton(tr("Confirm"), eventPage);
-    mConfirmButton->setIcon(QIcon(":/icons/accept.svg"));
+    mConfirmButton = new maki::ButtonWidget(tr("Confirm"), eventPage);
+    mConfirmButton->setIcon(":/icons/accept.svg", Config::SMALL_BUTTON_SIZE);
     mConfirmButton->setEnabled(false);
 
     buttons->addWidget(backButton);
@@ -152,8 +152,8 @@ CapabilityCallSelector::CapabilityCallSelector(const QString& nodeId, QWidget* p
 
     eventLayout->addLayout(buttons);
 
-    connect(backButton, &QPushButton::clicked, this, &CapabilityCallSelector::showCapabilityPage);
-    connect(mConfirmButton, &QPushButton::clicked, this, &CapabilityCallSelector::confirmSelection);
+    connect(backButton, &maki::ButtonWidget::valueChanged, this, &CapabilityCallSelector::showCapabilityPage);
+    connect(mConfirmButton, &maki::ButtonWidget::valueChanged, this, &CapabilityCallSelector::confirmSelection);
     connect(mEventCombo, &maki::SelectorWidget::dataChanged, this, [this](const QString& text, const QVariant& data) {
       if (auto typeConfig = mSelectedCapability ? ConfigurationTable::instance().get(mSelectedCapability->getnodeId()) : nullptr)
         for (const auto& event : typeConfig->events)
@@ -177,6 +177,7 @@ void CapabilityCallSelector::start()
 
 void CapabilityCallSelector::buildLibraries(const QVector<std::shared_ptr<NodeSaveInfo>>& nodes)
 {
+  bool nodeAdded = false;
   for (const auto& node : nodes)
   {
     if (!node)
@@ -193,9 +194,30 @@ void CapabilityCallSelector::buildLibraries(const QVector<std::shared_ptr<NodeSa
     if (node->getnodeId() == ConfigKeys::TASK_NODE)
       continue;
 
+    const auto events = SaveInfo::instance().getEventsOfTypeFromNode(node->getid(), {Types::CallType::TRIGGER, Types::CallType::ABORT});
+    if (events.isEmpty())
+      continue;
+
     const auto libId = libraryFromId(node->getnodeId());
     LibraryContainer* library = getLibrary(libId);
     library->addNode(node->getnodeId(), nodeConfig, node->getid());
+    nodeAdded = true;
+  }
+
+  if (!nodeAdded)
+  {
+    // Just write a message that there are no capabilites available
+    auto emptyLabel = new oclero::qlementine::Label(tr("There are no capabilities available or the ones available cannot be called."), mContent);
+    emptyLabel->setAlignment(Qt::AlignVCenter | Qt::AlignCenter);
+    emptyLabel->setRole(oclero::qlementine::TextRole::H3);
+    emptyLabel->setWordWrap(true);
+
+    // Center vertically
+    if (auto* vlayout = qobject_cast<QVBoxLayout*>(mContent->layout()); vlayout)
+    {
+      vlayout->addStretch();
+      vlayout->addWidget(emptyLabel);
+    }
   }
 
   qobject_cast<QVBoxLayout*>(mContent->layout())->addStretch();
@@ -246,7 +268,7 @@ void CapabilityCallSelector::updateTab(const int tab)
   emit changedTabs(tab);
 }
 
-QPushButton* CapabilityCallSelector::confirmButton() const
+maki::ButtonWidget* CapabilityCallSelector::confirmButton() const
 {
   return mConfirmButton;
 }

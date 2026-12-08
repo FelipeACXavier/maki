@@ -29,9 +29,12 @@ CapabilitySelector::CapabilitySelector(QWidget* parent)
 {
   setFocusPolicy(Qt::StrongFocus);
 
+  auto* qlementineStyle = oclero::qlementine::appStyle();
+  const auto theme = qlementineStyle->theme();
+
   QVBoxLayout* vlayout = new QVBoxLayout(this);
-  vlayout->setContentsMargins(Config::CONTENT_PADDING, Config::CONTENT_PADDING, Config::CONTENT_PADDING, Config::CONTENT_PADDING);
-  vlayout->setSpacing(0);
+  vlayout->setContentsMargins(theme.spacing, theme.spacing, theme.spacing, theme.spacing);
+  vlayout->setSpacing(theme.spacing);
   setMinimumWidth(400);
   setMinimumHeight(400);
 
@@ -43,9 +46,6 @@ CapabilitySelector::CapabilitySelector(QWidget* parent)
   });
 
   vlayout->addWidget(search);
-
-  auto* qlementineStyle = oclero::qlementine::appStyle();
-  const auto theme = qlementineStyle->theme();
 
   auto* container = new QWidget(this);
   auto* layout = new QVBoxLayout(container);

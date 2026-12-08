@@ -27,7 +27,8 @@ class Label;
 namespace maki
 {
 class SelectorWidget;
-}
+class ButtonWidget;
+}  // namespace maki
 
 class CapabilityCallSelector : public maki::ControlWidget
 {
@@ -40,7 +41,7 @@ public:
   void start() override;
   void buildLibraries(const QVector<std::shared_ptr<NodeSaveInfo>>& nodes);
 
-  QPushButton* confirmButton() const;
+  maki::ButtonWidget* confirmButton() const;
   maki::SelectorWidget* eventSelector() const;
 
   void setTouring() override;
@@ -59,7 +60,7 @@ private:
 
   oclero::qlementine::Label* mCapabilityLabel = nullptr;
   maki::SelectorWidget* mEventCombo = nullptr;
-  QPushButton* mConfirmButton = nullptr;
+  maki::ButtonWidget* mConfirmButton = nullptr;
 
   std::shared_ptr<NodeSaveInfo> mSelectedCapability;
   const QString mNodeId;
