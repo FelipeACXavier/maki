@@ -43,10 +43,6 @@ NodeItem::NodeItem(const QString& nodeId, std::shared_ptr<NodeSaveInfo> info, co
   setAcceptDrops(config()->libraryType == Types::LibraryTypes::STRUCTURAL);
   setAcceptHoverEvents(config()->libraryType == Types::LibraryTypes::STRUCTURAL);
 
-  // Add icon if it exists
-  if (!mStorage->getIcon().isEmpty())
-    setIcon(AppPaths::icon(config()->body.iconPath), config()->body.iconColor);
-
   qreal labelSize = qMax(Fonts::BaseSize, mSize.width() / Fonts::BaseFactor);
   if (const auto* name = getProperty(ConfigKeys::NAME))
     setLabel(name->getvalue()->toStringValue(), labelSize);

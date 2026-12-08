@@ -83,13 +83,6 @@ public:
   virtual QRectF extraBoundingRect() const;
 
   /**
-   * @brief Returns the scaled rectangle of the node.
-   *
-   * @return The scaled rectangle.
-   */
-  virtual QRectF scaledRect() const;
-
-  /**
    * @brief Returns the drawing rectangle based on the input rectangle.
    *
    * @param input Input rectangle.
@@ -167,14 +160,6 @@ protected:
   void setRenderer(const QString& iconPath);
 
   /**
-   * @brief Sets the icon for the node.
-   *
-   * @param path Path to the icon image.
-   * @param iconColor Color of the icon.
-   */
-  virtual void setIcon(const QString& path, const QColor& iconColor);
-
-  /**
    * @brief Sets the label text and font size.
    *
    * @param name The label text.
@@ -218,14 +203,6 @@ private:
   QFont mLabelFont;
   QFontMetricsF mLabelMetrics;
   bool mPaintLabel = true;
-  QRectF mScaledBounds;  /// Scaled bounding rectangle of the node.
-
-  /**
-   * @brief Computes the scale factor for the node.
-   *
-   * @return The computed scale factor.
-   */
-  qreal computeScaleFactor() const;
 
   QString labelText() const;
 };

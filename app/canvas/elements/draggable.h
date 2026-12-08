@@ -95,4 +95,12 @@ protected:
 
 private:
   bool mDraggable;
+  QRectF mScaledBounds;  /// Scaled bounding rectangle of the node.
+
+  /**
+   * @brief Computes the scale factor for the node.
+   *
+   * @return The computed scale factor.
+   */
+  qreal computeScaleFactor() const;
 };

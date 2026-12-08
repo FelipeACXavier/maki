@@ -1,5 +1,6 @@
 #include "widget_factory.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QColorDialog>
 #include <QComboBox>
@@ -15,6 +16,7 @@
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
+#include <QSvgRenderer>
 #include <QSvgWidget>
 #include <QTableWidget>
 #include <QTimer>
@@ -24,7 +26,6 @@
 #include <oclero/qlementine/widgets/ColorEditor.hpp>
 #include <oclero/qlementine/widgets/IconWidget.hpp>
 #include <oclero/qlementine/widgets/LineEdit.hpp>
-#include <variant>
 
 #include "app_configs.h"
 #include "clickable_label.h"
@@ -969,6 +970,23 @@ ButtonWidget::ButtonWidget(const QString& label, QWidget* parent)
 void ButtonWidget::setIcon(const QIcon& icon)
 {
   mInputField->setIcon(icon);
+}
+
+void ButtonWidget::setIcon(const QString& path, const QSize& iconSize)
+{
+  QSvgRenderer renderer(path);
+  const qreal dpr = qApp->devicePixelRatio();
+
+  QPixmap pm(iconSize * dpr);
+  pm.fill(Qt::transparent);
+  pm.setDevicePixelRatio(dpr);
+
+  QPainter p(&pm);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setRenderHint(QPainter::SmoothPixmapTransform);
+  renderer.render(&p);
+
+  setIcon(QIcon(pm));
 }
 
 void ButtonWidget::setToolTip(const QString& tooltip)

@@ -521,6 +521,13 @@ public:
   void setIcon(const QIcon& icon);
 
   /**
+   * @brief Sets the button icon.
+   * @param path The path to the icon to display.
+   * @param iconSize The size of the icon to display.
+   */
+  void setIcon(const QString& path, const QSize& iconSize);
+
+  /**
    * @brief Sets the tooltip shown for the button.
    * @param tooltip The tooltip text.
    */
