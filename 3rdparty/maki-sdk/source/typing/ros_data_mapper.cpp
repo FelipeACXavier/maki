@@ -22,7 +22,7 @@ RosDatatypeMapper::RosDatatypeMapper(const koda::types::TypeRegistry& registry)
 {
 }
 
-std::optional<RosTypeMapping> RosDatatypeMapper::resolve(const koda::types::TypeReference& type)
+std::optional<RosTypeMapping> RosDatatypeMapper::resolve(const koda::types::TypeReference& type) const
 {
   const auto key = type.toString();
 
@@ -41,10 +41,10 @@ std::optional<RosTypeMapping> RosDatatypeMapper::resolve(const koda::types::Type
   const auto targetFields = flattenRosInterface(*ref);
 
   RosTypeMapping result{
-      .rosName = *annotation,
-      .cppType = cppTypeFor(*ref),
-      .include = includeFor(*ref),
-      .fields = inferMappings(sourceFields, targetFields),
+    .rosName = *annotation,
+    .cppType = cppTypeFor(*ref),
+    .include = includeFor(*ref),
+    .fields = inferMappings(sourceFields, targetFields),
   };
 
   LOG_DEBUG("Stored mapping: {} -> {}", type.toString(), result.cppType);
@@ -52,7 +52,7 @@ std::optional<RosTypeMapping> RosDatatypeMapper::resolve(const koda::types::Type
   return result;
 }
 
-std::optional<std::string> RosDatatypeMapper::cppType(const koda::types::TypeReference& type)
+std::optional<std::string> RosDatatypeMapper::cppType(const koda::types::TypeReference& type) const
 {
   if (const auto mapping = resolve(type))
     return mapping->cppType;
@@ -80,7 +80,7 @@ std::optional<std::string> RosDatatypeMapper::cppType(const koda::types::TypeRef
   return std::nullopt;
 }
 
-std::optional<std::string> RosDatatypeMapper::includeFor(const koda::types::TypeReference& type)
+std::optional<std::string> RosDatatypeMapper::includeFor(const koda::types::TypeReference& type) const
 {
   const auto mapping = resolve(type);
 
@@ -90,7 +90,7 @@ std::optional<std::string> RosDatatypeMapper::includeFor(const koda::types::Type
   return mapping->include;
 }
 
-std::optional<std::string> RosDatatypeMapper::targetField(const koda::types::TypeReference& type, const std::string& sourcePath)
+std::optional<std::string> RosDatatypeMapper::targetField(const koda::types::TypeReference& type, const std::string& sourcePath) const
 {
   const auto mapping = resolve(type);
   if (!mapping)
@@ -143,8 +143,8 @@ std::vector<FlatField> RosDatatypeMapper::flattenKodaRecord(const koda::types::T
     if (!definition->isRecord())
     {
       result.push_back({
-          .path = prefix,
-          .type = definition->toReference().toString(),
+        .path = prefix,
+        .type = definition->toReference().toString(),
       });
 
       return;
@@ -349,8 +349,8 @@ std::vector<FlatField> RosDatatypeMapper::flattenRosSection(const std::vector<st
     if (isRosPrimitive(type))
     {
       result.push_back({
-          .path = path,
-          .type = type,
+        .path = path,
+        .type = type,
       });
 
       continue;
@@ -363,8 +363,8 @@ std::vector<FlatField> RosDatatypeMapper::flattenRosSection(const std::vector<st
       // Preserve it as an opaque leaf rather than silently
       // deleting the field.
       result.push_back({
-          .path = path,
-          .type = type,
+        .path = path,
+        .type = type,
       });
 
       continue;
@@ -404,15 +404,15 @@ std::vector<RosFieldMapping> RosDatatypeMapper::inferMappings(const std::vector<
       {
         second = best;
         best = {
-            .targetPath = targetField.path,
-            .score = candidateScore,
+          .targetPath = targetField.path,
+          .score = candidateScore,
         };
       }
       else if (candidateScore > second.score)
       {
         second = {
-            .targetPath = targetField.path,
-            .score = candidateScore,
+          .targetPath = targetField.path,
+          .score = candidateScore,
         };
       }
     }
@@ -426,9 +426,9 @@ std::vector<RosFieldMapping> RosDatatypeMapper::inferMappings(const std::vector<
     usedTargets.insert(best.targetPath);
 
     result.push_back({
-        .sourcePath = sourceField.path,
-        .targetPath = best.targetPath,
-        .confidence = best.score,
+      .sourcePath = sourceField.path,
+      .targetPath = best.targetPath,
+      .confidence = best.score,
     });
   }
 
@@ -473,7 +473,7 @@ bool RosDatatypeMapper::compatibleTypes(const std::string& source, const std::st
   if (source == "int")
   {
     static const std::unordered_set<std::string> integers = {
-        "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "byte", "char",
+      "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "byte", "char",
     };
 
     return integers.contains(target);
@@ -494,8 +494,8 @@ bool RosDatatypeMapper::compatibleTypes(const std::string& source, const std::st
 bool RosDatatypeMapper::isRosPrimitive(const std::string& type) const
 {
   static const std::unordered_set<std::string> primitives = {
-      "bool",  "byte",   "char",  "float32", "float64", "int8",    "uint8", "int16",    "uint16",
-      "int32", "uint32", "int64", "uint64",  "string",  "wstring", "time",  "duration",
+    "bool",  "byte",   "char",  "float32", "float64", "int8",    "uint8", "int16",    "uint16",
+    "int32", "uint32", "int64", "uint64",  "string",  "wstring", "time",  "duration",
   };
 
   return primitives.contains(type);

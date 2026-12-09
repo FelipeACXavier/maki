@@ -80,7 +80,7 @@ QString RosCopySources::displayName() const
 
 QStringList RosCopySources::consumes() const
 {
-  return {"cpp", "ros-project"};
+  return {"cpp.source", "ros-project"};
 }
 
 QStringList RosCopySources::produces() const
@@ -103,9 +103,9 @@ maki::ResultArtifacts RosCopySources::run(const maki::PipelineContext& context, 
   if (projectArtifacts.isEmpty())
     return maki::ResultArtifacts::Failed("No artifacts available, requires \"ros-project\"");
 
-  const auto cppArtifacts = context.artifactsOfType("cpp");
+  const auto cppArtifacts = context.artifactsOfType("cpp.source");
   if (cppArtifacts.isEmpty())
-    return maki::ResultArtifacts::Failed("No artifacts available, requires \"cpp\"");
+    return maki::ResultArtifacts::Failed("No artifacts available, requires \"cpp.source\"");
 
   // Generate files
   const auto project = projectArtifacts.front();

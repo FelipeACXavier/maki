@@ -48,10 +48,10 @@ class RosDatatypeMapper
 public:
   RosDatatypeMapper(const koda::types::TypeRegistry& registry);
 
-  std::optional<RosTypeMapping> resolve(const koda::types::TypeReference& type);
-  std::optional<std::string> cppType(const koda::types::TypeReference& type);
-  std::optional<std::string> includeFor(const koda::types::TypeReference& type);
-  std::optional<std::string> targetField(const koda::types::TypeReference& type, const std::string& sourcePath);
+  std::optional<RosTypeMapping> resolve(const koda::types::TypeReference& type) const;
+  std::optional<std::string> cppType(const koda::types::TypeReference& type) const;
+  std::optional<std::string> includeFor(const koda::types::TypeReference& type) const;
+  std::optional<std::string> targetField(const koda::types::TypeReference& type, const std::string& sourcePath) const;
 
 private:
   struct RosInterfaceRef
@@ -142,7 +142,7 @@ private:
 private:
   const koda::types::TypeRegistry& mRegistry;
 
-  std::unordered_map<std::string, RosTypeMapping> mCache;
+  mutable std::unordered_map<std::string, RosTypeMapping> mCache;
 
   static constexpr double MinimumConfidence = 0.70;
   static constexpr double MinimumMargin = 0.10;

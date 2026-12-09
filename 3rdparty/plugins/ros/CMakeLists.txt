@@ -62,6 +62,17 @@ add_library(${PLUGIN_NAME} SHARED
   ${JSON_FILE}
 )
 
+if(MAKI_WITH_ROS)
+  find_package(ament_index_cpp QUIET)
+endif()
+if(ament_index_cpp_FOUND)
+  target_compile_definitions(${PLUGIN_NAME}
+    PRIVATE RUN_NATIVE=1
+  )
+else()
+  message(STATUS "ROS package discovery disabled")
+endif()
+
 target_link_libraries(${PLUGIN_NAME} PRIVATE
   Qt6::Core
   Qt6::Widgets

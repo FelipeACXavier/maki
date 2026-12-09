@@ -30,7 +30,7 @@ QString RosLaunch::displayName() const
 
 QStringList RosLaunch::consumes() const
 {
-  return {"ros-project"};
+  return {"ros-executable"};
 }
 
 QStringList RosLaunch::produces() const
@@ -49,9 +49,9 @@ QVector<maki::ActionParameter> RosLaunch::parameters() const
 maki::ResultArtifacts RosLaunch::run(const maki::PipelineContext& context, const maki::ValueMap& parameters, maki::IPipeline* pipeline)
 {
   LOG_INFO("Running {}", id());
-  const auto artifacts = context.artifactsOfType("ros-project");
+  const auto artifacts = context.artifactsOfType("ros-executable");
   if (artifacts.isEmpty())
-    return maki::ResultArtifacts::Failed("No artifacts available, requires \"ros-project\"");
+    return maki::ResultArtifacts::Failed("No artifacts available, requires \"ros-executable\"");
 
   if (!parameters.contains(ROS_FOLDER))
     return maki::ResultArtifacts::Failed("No ROS folder provided");
