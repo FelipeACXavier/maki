@@ -22,10 +22,13 @@ WithinNode::WithinNode(const QString& id, std::shared_ptr<NodeSaveInfo> info, co
   setAcceptDrops(true);
   mDoFlow = new SubFlow(DO_FLOW_ID, this);
   mElseFlow = new SubFlow(ELSE_FLOW_ID, this);
+
   mDoFlow->setCollapsed(true);
   mElseFlow->setCollapsed(true);
+
   mDoFlow->setTitle("Do");
   mElseFlow->setTitle("On timeout");
+
   mDoFlow->setTitlePosition(Config::ControlPosition::Top, PADDING, PADDING);
   mElseFlow->setTitlePosition(Config::ControlPosition::Top, PADDING, PADDING);
 

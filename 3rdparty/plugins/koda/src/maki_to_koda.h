@@ -53,6 +53,7 @@ private:
   std::shared_ptr<koda::CollectingErrorListener> mErrorListener;
   std::shared_ptr<maki::trace::MappingWriter> mTraceMapper;
   koda::System mAST;
+  QSet<QString> mActiveSubflows;
 
   void traceNode(const IFlow& flow, const INode& node, const koda::PStrategy& strategy);
 
@@ -60,9 +61,11 @@ private:
   Result<koda::PComponent> buildCapability(const INode& capability);
 
   Result<koda::PFlow> buildFlowAst(const IFlow& flow);
-  std::any buildSequenceFrom(const IFlow& flow, const INode* start, const INode* stop);
 
-  std::any buildJoinFromFanOut(const IFlow& flow, const INode& splitNode, const QList<NodeTransition>& successors, const INode*& joinNode);
+  std::any buildSequenceFrom(const IFlow& flow, const INode* start, const INode* stop, const INode* scopeOwner = nullptr);
+
+  std::any buildJoinFromFanOut(const IFlow& flow, const INode& splitNode, const QList<NodeTransition>& successors, const INode*& joinNode,
+                               const INode* scopeOwner = nullptr);
 
   std::any buildNodeExpr(const IFlow& flow, const INode& node);
   std::any buildAsyncExpr(const IFlow& flow, const INode& node);
@@ -93,7 +96,7 @@ private:
   const INode* findDestination(const QString& dstId, const IFlow& flow) const;
 
   QSet<QString> reachableFrom(const INode& node, const IFlow& flow) const;
-  const INode* findNearestCommonJoin(const IFlow& flow, const QList<NodeTransition>& branches) const;
+  const INode* findNearestCommonJoin(const IFlow& flow, const QList<NodeTransition>& branches, const INode* scopeOwner = nullptr) const;
 
   bool isEndNode(const INode& node) const;
   bool isStructuralNode(const INode& node) const;
@@ -124,6 +127,12 @@ private:
   Result<koda::PExpr> buildValueExpr(const koda::types::TypeReference& type, const maki::Value* value);
   QList<NodeTransition> subFlowEntrySuccessorsOf(const INode& owner, const IFlow& flow, const QString& subFlowId) const;
   std::any buildSubFlow(const IFlow& flow, const INode& owner, const QString& subFlowId);
+
+  void indexNodeTree(const INode& node, QHash<QString, const INode*>& nodes) const;
+  QHash<QString, const INode*> indexFlowNodes(const IFlow& flow) const;
+  void collectDescendantIds(const INode& owner, QSet<QString>& ids) const;
+  QSet<QString> subtreeIds(const INode& owner) const;
+  static bool isNoOpStrategy(const PStrategy& strategy);
 };
 
 }  // namespace koda

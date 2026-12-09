@@ -5,6 +5,7 @@
 #include <QQueue>
 #include <QStringList>
 #include <QVariant>
+#include <algorithm>
 #include <any>
 #include <limits>
 #include <memory>
@@ -110,10 +111,10 @@ Result<koda::PComponent> MakiToKoda::buildTask(const INode& task, QVector<const 
 
     auto parg = std::make_shared<koda::Argument>();
     parg->kind = koda::Argument::Kind::Req;
-    auto tmp = format(capName->toStringValue());
-    ToLowerCase(tmp, 0);
-    parg->a = types::TypeReference::named(capName->toStringValue().toStdString());
-    parg->b = tmp;
+    auto formatted = format(capName->toStringValue());
+    auto lowerCase = ToLowerCase(formatted, 0, formatted.size());
+    parg->a = types::TypeReference::named(formatted);
+    parg->b = lowerCase;
 
     c->args.push_back(parg);
   }
@@ -368,20 +369,23 @@ Result<koda::PFlow> MakiToKoda::buildFlowAst(const IFlow& flow)
   return pflow;
 }
 
-std::any MakiToKoda::buildSequenceFrom(const IFlow& flow, const INode* start, const INode* stop)
+std::any MakiToKoda::buildSequenceFrom(const IFlow& flow, const INode* start, const INode* stop, const INode* scopeOwner)
 {
   auto sequence = std::make_shared<koda::Strategy::Seq>();
-
-  const INode* current = start;
+  const QSet<QString> allowed = scopeOwner ? subtreeIds(*scopeOwner) : QSet<QString>{};
   QSet<QString> visited;
+  const INode* current = start;
 
-  while (current != nullptr && current != stop)
+  const QString stopId = stop ? stop->getid() : QString{};
+  while (current && (stopId.isEmpty() || current->getid() != stopId))
   {
+    if (scopeOwner && !allowed.contains(current->getid()))
+      LOG_AND_FAIL(current->getid(), flow.getid(), "Traversal escaped subflow of '{}' through '{}'", scopeOwner->getid(), current->getid());
+
     if (visited.contains(current->getid()))
       LOG_AND_FAIL(current->getid(), flow.getid(), "Cycle detected while building Koda AST at node: {}", current->getid());
 
     visited.insert(current->getid());
-
     if (isEndNode(*current))
     {
       auto value = std::make_shared<koda::Strategy::Failure>();
@@ -396,57 +400,49 @@ std::any MakiToKoda::buildSequenceFrom(const IFlow& flow, const INode* start, co
       auto nodeExpr = buildNodeExpr(flow, *current);
       if (!nodeExpr.has_value())
         LOG_AND_FAIL(current->getid(), flow.getid(), "Could not build non structural node");
-
       sequence->alts.push_back(std::any_cast<koda::PStrategy>(nodeExpr));
     }
 
     auto normalSuccessors = sequentialSuccessorsOf(*current, flow);
-    const auto currChildren = current->getchildren();
-    // For now, just remove the internal nodes from here
-    normalSuccessors.removeIf([currChildren](const NodeTransition& successor) {
-      if (!successor.node)
-        return false;
 
-      if (currChildren.isEmpty())
-        return false;
+    // Container-internal transitions belong to their nested body, not the
+    // enclosing sequence. Filter descendants at every nesting depth.
+    QSet<QString> internalIds;
+    collectDescendantIds(*current, internalIds);
+    normalSuccessors.removeIf([&](const NodeTransition& successor) { return !successor.node || internalIds.contains(successor.node->getid()); });
 
-      return std::any_of(currChildren.begin(), currChildren.end(),
-                         [&successor](const auto& child) { return child && child->getid() == successor.node->getid(); });
-    });
+    for (const auto& successor : normalSuccessors)
+      if (scopeOwner && !allowed.contains(successor.node->getid()))
+        LOG_AND_FAIL(current->getid(), flow.getid(), "Transition from '{}' escapes subflow of '{}' to '{}'", current->getid(), scopeOwner->getid(),
+                     successor.node->getid());
 
     if (normalSuccessors.size() > 1)
     {
-      for (const auto& succ : normalSuccessors)
-        LOG_DEBUG("  Successor of {} = {}", current->getnodeId(), succ.node->getnodeId());
-
       const INode* joinNode = nullptr;
+      auto joinExpr = buildJoinFromFanOut(flow, *current, normalSuccessors, joinNode, scopeOwner);
+      if (!joinExpr.has_value() || !joinNode)
+        LOG_AND_FAIL(current->getid(), flow.getid(), "Cannot find a join within the current subflow after '{}'", current->getid());
 
-      auto joinExpr = buildJoinFromFanOut(flow, *current, normalSuccessors, joinNode);
-      if (!joinExpr.has_value())
-        LOG_AND_FAIL(current->getid(), flow.getid(), "Failed to build join expression coming from: {}", current->getnodeId());
+      const auto joinStrategy = std::any_cast<koda::PStrategy>(joinExpr);
+      if (!isNoOpStrategy(joinStrategy))
+        sequence->alts.push_back(joinStrategy);
 
-      if (joinNode == nullptr)
-        LOG_AND_FAIL(current->getid(), flow.getid(), "Internal error: join node was not resolved");
-
-      sequence->alts.push_back(std::any_cast<koda::PStrategy>(joinExpr));
-      const auto afterJoin = sequentialSuccessorsOf(*joinNode, flow);
-
-      if (afterJoin.size() > 1)
-        LOG_AND_FAIL(joinNode->getid(), flow.getid(), "Join node has multiple sequential outgoing transitions");
-
-      current = afterJoin.isEmpty() ? nullptr : afterJoin.first().node;
+      current = joinNode;  // Process the join normally, then its tail.
       continue;
     }
 
-    current = normalSuccessors.isEmpty() ? nullptr : normalSuccessors.first().node;
+    current = normalSuccessors.isEmpty() ? nullptr : normalSuccessors.front().node;
   }
 
+  // An empty tail (including joining directly at the owner) is not a
+  // strategy. Do not generate an empty Seq just to test its ID later.
+  if (sequence->alts.empty())
+    return {};
   if (sequence->alts.size() == 1)
     return sequence->alts.front();
 
   auto node = std::make_shared<koda::Strategy>();
   node->v = sequence;
-
   return node;
 }
 
@@ -515,7 +511,7 @@ std::any MakiToKoda::buildAsyncExpr(const IFlow& flow, const INode& node)
 
   auto call = std::make_shared<koda::EventCall>();
   call->name = format(maki::recordString(record, "component"));
-  ToLowerCase(call->name, 0);
+  call->name = ToLowerCase(call->name, 0, call->name.size());
   call->args = buildArgumentExpr(maki::recordList(record, "arguments"));
   call->id = std::format("{}::{}", call->name, node.getid());
 
@@ -558,7 +554,7 @@ std::any MakiToKoda::buildSyncExpr(const IFlow& flow, const INode& node)
 
   auto call = std::make_shared<koda::EventCall>();
   call->receiver = format(maki::recordString(record, ConfigKeys::COMPONENT));
-  ToLowerCase(call->receiver, 0);
+  call->receiver = ToLowerCase(call->receiver, 0, call->receiver.size());
   call->name = maki::recordString(record, ConfigKeys::EVENT).toStdString();
   call->args = buildArgumentExpr(maki::recordList(record, ConfigKeys::ARGUMENTS));
   call->id = std::format("{}::{}", call->name, node.getid());
@@ -808,7 +804,7 @@ Result<QList<koda::PStrategyHandler>> MakiToKoda::buildHandlers(const IFlow& flo
     emitter->receiver = event.substr(receiverIndex + 1);
     emitter->name = event.substr(0, receiverIndex);
     emitter->id = std::format("{}::{}", emitter->name, node.getid());
-    ToLowerCase(emitter->name, 0);
+    emitter->name = ToLowerCase(emitter->name, 0, emitter->name.size());
 
     value->emitter = emitter;
 
@@ -917,28 +913,47 @@ std::vector<std::shared_ptr<Expr>> MakiToKoda::buildArgumentExpr(const maki::Lis
   return args;
 }
 
-std::any MakiToKoda::buildJoinFromFanOut(const IFlow& flow, const INode& splitNode, const QList<NodeTransition>& successors, const INode*& joinNode)
+std::any MakiToKoda::buildJoinFromFanOut(const IFlow& flow, const INode& splitNode, const QList<NodeTransition>& successors, const INode*& joinNode,
+                                         const INode* scopeOwner)
 {
-  joinNode = findNearestCommonJoin(flow, successors);
-  if (joinNode == nullptr)
+  joinNode = findNearestCommonJoin(flow, successors, scopeOwner);
+  if (!joinNode)
   {
-    LOG_ERROR("Could not find common join node for sequential fan-out after node: " + splitNode.getid().toStdString());
-    return std::any();
+    LOG_ERROR("Could not find common join after '{}' inside the current subflow", splitNode.getid());
+    return {};
   }
 
   auto join = std::make_shared<koda::Strategy::Join>();
   for (const auto& branchStart : successors)
   {
-    auto branch = buildSequenceFrom(flow, branchStart.node, joinNode);
-    if (!branch.has_value())
-      return std::any();
+    if (!branchStart.node)
+      return {};
 
-    join->alts.push_back(std::any_cast<koda::PStrategy>(branch));
+    auto branch = buildSequenceFrom(flow, branchStart.node, joinNode, scopeOwner);
+    if (branch.has_value())
+      join->alts.push_back(std::any_cast<koda::PStrategy>(branch));
+    else
+    {
+      // Preserve a direct split -> join branch as an empty sequence.
+      auto empty = std::make_shared<koda::Strategy>();
+      empty->v = std::make_shared<koda::Strategy::Seq>();
+      join->alts.push_back(empty);
+    }
+  }
+
+  // Two (or more) empty routing paths are not a second KODA join.
+  // Retain joinNode so the caller can still continue after convergence.
+  const bool allEmpty = std::all_of(join->alts.begin(), join->alts.end(), isNoOpStrategy);
+  if (allEmpty)
+  {
+    LOG_DEBUG("Ignoring empty fan-out at '{}' ({} paths, convergence '{}')", splitNode.getid(), successors.size(), joinNode->getid());
+    auto noOp = std::make_shared<koda::Strategy>();
+    noOp->v = std::make_shared<koda::Strategy::Seq>();
+    return noOp;
   }
 
   auto node = std::make_shared<koda::Strategy>();
   node->v = join;
-
   return node;
 }
 
@@ -953,11 +968,7 @@ const INode* MakiToKoda::findStartNode(const IFlow& flow) const
 
 const INode* MakiToKoda::findDestination(const QString& dstId, const IFlow& flow) const
 {
-  for (const auto& node : flow.getnodes())
-    if (node->getid() == dstId)
-      return node.get();
-
-  return nullptr;
+  return indexFlowNodes(flow).value(dstId, nullptr);
 }
 
 QList<NodeTransition> MakiToKoda::sequentialSuccessorsOf(const INode& node, const IFlow& flow) const
@@ -1039,52 +1050,107 @@ QSet<QString> MakiToKoda::sequentiallyReachableFrom(const INode& node, const IFl
   return visited;
 }
 
-const INode* MakiToKoda::findNearestCommonJoin(const IFlow& flow, const QList<NodeTransition>& branches) const
+const INode* MakiToKoda::findNearestCommonJoin(const IFlow& flow, const QList<NodeTransition>& branches, const INode* scopeOwner) const
 {
   if (branches.isEmpty())
     return nullptr;
 
-  QList<QSet<QString>> reachableSets;
+  const auto nodes = indexFlowNodes(flow);
+  const QSet<QString> allowed = scopeOwner ? subtreeIds(*scopeOwner) : QSet<QString>{};
+  const auto inScope = [&](const QString& id) { return !scopeOwner || allowed.contains(id); };
 
+  // Compute bounded shortest-path distances independently for each branch.
+  // Descendant transitions of a composite are not normal outer-flow edges.
+  // Reaching the owning node ends the scoped traversal.
+  QList<QHash<QString, int>> distances;
   for (const auto& branch : branches)
   {
-    if (branch.node == nullptr)
+    if (!branch.node || !inScope(branch.node->getid()))
       return nullptr;
 
-    reachableSets.append(sequentiallyReachableFrom(*branch.node, flow));
+    QHash<QString, int> d;
+    QQueue<const INode*> queue;
+    d.insert(branch.node->getid(), 0);
+    queue.enqueue(branch.node);
+
+    while (!queue.isEmpty())
+    {
+      const INode* current = queue.dequeue();
+      if (scopeOwner && current->getid() == scopeOwner->getid())
+        continue;
+
+      QSet<QString> nested;
+      collectDescendantIds(*current, nested);
+      for (const auto& edge : sequentialSuccessorsOf(*current, flow))
+      {
+        if (!edge.node || nested.contains(edge.node->getid()) || !inScope(edge.node->getid()))
+          continue;
+        const auto id = edge.node->getid();
+        if (d.contains(id))
+          continue;
+        d.insert(id, d.value(current->getid()) + 1);
+        queue.enqueue(edge.node);
+      }
+    }
+    distances.append(std::move(d));
   }
 
-  QSet<QString> common = reachableSets.first();
-
-  for (const auto& reachable : reachableSets)
-    common.intersect(reachable);
+  // Count actual sequential incoming edges, including edges between nested
+  // nodes. Only convergence points qualify as joins; the owner is a possible
+  // implicit boundary join when all paths return directly to it.
+  QHash<QString, QSet<QString>> incoming;
+  for (auto it = nodes.cbegin(); it != nodes.cend(); ++it)
+  {
+    const auto* source = it.value();
+    if (!inScope(it.key()))
+      continue;
+    QSet<QString> nested;
+    collectDescendantIds(*source, nested);
+    for (const auto& edge : sequentialSuccessorsOf(*source, flow))
+      if (edge.node && !nested.contains(edge.node->getid()) && inScope(edge.node->getid()))
+        incoming[edge.node->getid()].insert(source->getid());
+  }
 
   const INode* best = nullptr;
   int bestDistance = std::numeric_limits<int>::max();
-
-  for (const auto& candidateNode : flow.getnodes())
+  const INode* boundary = nullptr;
+  auto ids = nodes.keys();
+  std::sort(ids.begin(), ids.end());  // Deterministic output on ties.
+  for (const auto& id : ids)
   {
-    const auto* candidate = candidateNode.get();
-
-    if (candidate == nullptr)
+    if (!inScope(id))
       continue;
 
-    if (!common.contains(candidate->getid()))
+    const bool isBoundary = scopeOwner && id == scopeOwner->getid();
+    if (!isBoundary && incoming.value(id).size() < 2)
       continue;
 
-    if (sequentialPredecessorsOf(*candidate, flow).size() < 2)
-      continue;
-
-    const int distance = maxSequentialDistanceFromBranches(flow, branches, *candidate);
-
-    if (distance >= 0 && distance < bestDistance)
+    int distance = 0;
+    bool common = true;
+    for (const auto& d : distances)
     {
-      best = candidate;
+      if (!d.contains(id))
+      {
+        common = false;
+        break;
+      }
+      distance = std::max(distance, d.value(id));
+    }
+    if (!common)
+      continue;
+
+    if (isBoundary)
+    {
+      boundary = scopeOwner;
+      continue;  // Prefer a real internal convergence over the owner.
+    }
+    if (distance < bestDistance)
+    {
+      best = nodes.value(id);
       bestDistance = distance;
     }
   }
-
-  return best;
+  return best ? best : boundary;
 }
 
 int MakiToKoda::maxSequentialDistanceFromBranches(const IFlow& flow, const QList<NodeTransition>& branches, const INode& target) const
@@ -1154,15 +1220,19 @@ bool MakiToKoda::isStructuralNode(const INode& node) const
 QList<NodeTransition> MakiToKoda::successorsOfKind(const INode& node, const IFlow& flow, TransitionKind kind) const
 {
   QList<NodeTransition> result;
+  QSet<QString> destinationIds;
 
   for (const auto& transition : flow.gettransitions(node.getid()))
   {
-    if (transitionKind(*transition) != kind)
+    if (!transition || transitionKind(*transition) != kind)
       continue;
 
     const auto* dst = findDestination(transition->getdstId(), flow);
-    if (dst != nullptr)
-      result.append(NodeTransition{dst, transition.get()});
+    if (!dst || destinationIds.contains(dst->getid()))
+      continue;
+
+    destinationIds.insert(dst->getid());
+    result.append(NodeTransition{dst, transition.get()});
   }
 
   return result;
@@ -1382,63 +1452,53 @@ Result<koda::PExpr> MakiToKoda::buildValueExpr(const koda::types::TypeReference&
 
 std::any MakiToKoda::buildSubFlow(const IFlow& flow, const INode& owner, const QString& subFlowId)
 {
+  // Detect accidental re-entry (the normal per-sequence visited set cannot
+  // detect recursion through buildNodeExpr -> buildRepeatExpr -> buildSubFlow).
+  const QString key = flow.getid() + ":" + owner.getid() + ":" + subFlowId;
+  if (mActiveSubflows.contains(key))
+    LOG_AND_FAIL(owner.getid(), flow.getid(), "Recursive entry into subflow '{}' of node '{}'", subFlowId, owner.getid());
+
+  mActiveSubflows.insert(key);
+
+  struct Guard
+  {
+    QSet<QString>& active;
+    QString key;
+
+    ~Guard()
+    {
+      active.remove(key);
+    }
+  } guard{mActiveSubflows, key};
+
   const auto entries = subFlowEntrySuccessorsOf(owner, flow, subFlowId);
   if (entries.isEmpty())
     return {};
 
-  // Simple sequential body:
-  //
-  // Repeat
-  //   |
-  //   A -> B -> C
-  //             |
-  //           Repeat
-  //
-  // The owner itself is the stop node. This prevents traversal from
-  // escaping the subflow and following the Repeat's external successor.
   if (entries.size() == 1)
-    return buildSequenceFrom(flow, entries.first().node, &owner);
+    return buildSequenceFrom(flow, entries.front().node, &owner, &owner);
 
-  // Multiple entry transitions mean that the subflow boundary itself
-  // is the fan-out point:
-  //
-  //              +-> A --+
-  // Repeat ------+-> B --+--> Join --> ...
-  //              +-> C --+
-  //
-  // This is equivalent to the branching case handled by
-  // buildSequenceFrom().
   const INode* joinNode = nullptr;
-
-  auto parallelExpr = buildJoinFromFanOut(flow, owner, entries, joinNode);
-  if (!parallelExpr.has_value())
-    LOG_AND_FAIL(owner.getid(), flow.getid(), "Failed to build branching subflow '{}'", subFlowId);
-  if (!joinNode)
-    LOG_AND_FAIL(owner.getid(), flow.getid(), "Could not resolve join for branching subflow '{}'", subFlowId);
+  auto parallel = buildJoinFromFanOut(flow, owner, entries, joinNode, &owner);
+  if (!parallel.has_value() || !joinNode)
+    LOG_AND_FAIL(owner.getid(), flow.getid(), "Failed to build parallel subflow '{}' within node '{}'", subFlowId, owner.getid());
 
   auto sequence = std::make_shared<koda::Strategy::Seq>();
-  sequence->alts.push_back(std::any_cast<koda::PStrategy>(parallelExpr));
+  const auto parallelStrategy = std::any_cast<koda::PStrategy>(parallel);
+  if (!isNoOpStrategy(parallelStrategy))
+    sequence->alts.push_back(parallelStrategy);
 
-  // There may be more behaviour after the join:
-  //
-  //        +-> A --+
-  // Repeat +-> B --+ -> Join -> C -> D -> Repeat
-  //
-  // Starting from the join is convenient because buildSequenceFrom()
-  // ignores structural nodes and follows its successor. Passing owner
-  // as stop prevents us from escaping the Repeat body.
-  auto tail = buildSequenceFrom(flow, joinNode, &owner);
+  // The tail is scoped as well, and may be empty when joining at the owner.
+  const auto tail = buildSequenceFrom(flow, joinNode, &owner, &owner);
   if (tail.has_value())
   {
-    auto tailStrategy = std::any_cast<koda::PStrategy>(tail);
-
-    // Ideally buildSequenceFrom() should return no expression for an
-    // empty sequence. If it currently returns an empty Seq instead,
-    // you can either handle that here or adjust buildSequenceFrom().
-    if (tailStrategy && !tailStrategy->id.empty())
+    const auto tailStrategy = std::any_cast<koda::PStrategy>(tail);
+    if (!isNoOpStrategy(tailStrategy))
       sequence->alts.push_back(tailStrategy);
   }
 
+  if (sequence->alts.empty())
+    return {};
   if (sequence->alts.size() == 1)
     return sequence->alts.front();
 
@@ -1450,44 +1510,82 @@ std::any MakiToKoda::buildSubFlow(const IFlow& flow, const INode& owner, const Q
 
 QList<NodeTransition> MakiToKoda::subFlowEntrySuccessorsOf(const INode& owner, const IFlow& flow, const QString& subFlowId) const
 {
-  QList<NodeTransition> result;
+  QList<NodeTransition> entries;
+  QSet<QString> children;
+  collectDescendantIds(owner, children);
+  QSet<QString> added;
 
-  // Build a set of the nodes that actually belong to this owner.
-  QSet<QString> childIds;
+  // Select entry transitions by their actual source subflow, even when the
+  // owner happens to have exactly one child.
+  for (const auto& transition : flow.gettransitions(owner.getid()))
+  {
+    if (!transition || transition->srcPortSubFlow() != subFlowId)
+      continue;
+
+    const auto id = transition->getdstId();
+    if (id == owner.getid() || !children.contains(id) || added.contains(id))
+      continue;
+
+    if (const auto* destination = findDestination(id, flow))
+    {
+      entries.append({destination, transition.get()});
+      added.insert(id);
+    }
+  }
+  return entries;
+}
+
+// The flow stores its top-level nodes, while containers own their nested nodes.
+// This index makes graph traversal and lookups independent of nesting depth.
+void MakiToKoda::indexNodeTree(const INode& node, QHash<QString, const INode*>& nodes) const
+{
+  nodes.insert(node.getid(), &node);
+  for (const auto& child : node.getchildren())
+    if (child)
+      indexNodeTree(*child, nodes);
+}
+
+QHash<QString, const INode*> MakiToKoda::indexFlowNodes(const IFlow& flow) const
+{
+  QHash<QString, const INode*> nodes;
+  for (const auto& node : flow.getnodes())
+    if (node)
+      indexNodeTree(*node, nodes);
+
+  return nodes;
+}
+
+void MakiToKoda::collectDescendantIds(const INode& owner, QSet<QString>& ids) const
+{
   for (const auto& child : owner.getchildren())
   {
     if (!child)
       continue;
 
-    // If getchildren() can include children from multiple subflows,
-    // filter by parentSubFlow here as well once exposed through INode.
-    childIds.insert(child->getid());
+    ids.insert(child->getid());
+    collectDescendantIds(*child, ids);
   }
-
-  for (const auto& transition : flow.gettransitions(owner.getid()))
-  {
-    if (!transition)
-      continue;
-
-    if (transition->srcPortSubFlow() != subFlowId)
-      continue;
-
-    // Ignore the empty owner -> owner pass-through.
-    if (transition->getdstId() == owner.getid())
-      continue;
-
-    // Most importantly: don't mistake the external successor for
-    // the first node inside the Repeat.
-    if (!childIds.contains(transition->getdstId()))
-      continue;
-
-    const auto* destination = findDestination(transition->getdstId(), flow);
-    if (!destination)
-      continue;
-
-    result.append({destination, transition.get()});
-  }
-
-  return result;
 }
+
+QSet<QString> MakiToKoda::subtreeIds(const INode& owner) const
+{
+  QSet<QString> ids{owner.getid()};
+  collectDescendantIds(owner, ids);
+  return ids;
+}
+
+bool MakiToKoda::isNoOpStrategy(const PStrategy& strategy)
+{
+  if (!strategy)
+    return true;
+
+  if (const auto* sequence = std::get_if<std::shared_ptr<Strategy::Seq>>(&strategy->v))
+    return !*sequence || std::all_of((*sequence)->alts.begin(), (*sequence)->alts.end(), isNoOpStrategy);
+
+  if (const auto* join = std::get_if<std::shared_ptr<Strategy::Join>>(&strategy->v))
+    return !*join || std::all_of((*join)->alts.begin(), (*join)->alts.end(), isNoOpStrategy);
+
+  return false;
+}
+
 }  // namespace koda

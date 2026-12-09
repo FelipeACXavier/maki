@@ -175,6 +175,11 @@ Result<ir::Component> IRBuilder::buildComponent(const PComponent& component) con
     }
   }
 
+  // Legacy consumers may still read Component::metadata for a single action.
+  // Multi-action metadata is authoritative exclusively on each ir::Action.
+  if (out.actions.size() == 1)
+    out.metadata = out.actions.front().metadata;
+
   return out;
 }
 
@@ -500,7 +505,10 @@ Result<ir::Call> IRBuilder::buildCall(const PEventCall& call, SymbolId owner) co
     out.target = resolved.target;
   }
 
-  for (const auto& arg : resolved.argExpressions)
+  // Flow argument expressions are stored on the call AST, rather than in
+  // ResolvedCall::argExpressions (which the semantic pass only fills for events).
+  const auto& arguments = resolved.kind == ResolvedCallKind::Flow ? call->args : resolved.argExpressions;
+  for (const auto& arg : arguments)
   {
     auto e = buildExpr(arg, owner);
     if (!e.IsSuccess())

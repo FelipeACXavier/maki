@@ -396,19 +396,11 @@ std::shared_ptr<NodeSaveInfo> SaveInfo::findOwnerTaskOfFlowNode(const QString& n
 
   LOG_TRACE("Node info: {} {} {}", node->getnodeId(), node->getchildren().size(), node->getflows().size());
 
-  for (const auto& flow : node->getflows())
-  {
-    LOG_TRACE("Looking into flow: {} with {} nodes", flow->getname(), flow->getnodes().size());
-    for (const auto& construct : flow->getnodes())
-    {
-      if (construct->getid() != nodeId)
-        continue;
+  const auto& flow = getFlowWithNode(nodeId);
+  if (!flow)
+    return nullptr;
 
-      return std::static_pointer_cast<NodeSaveInfo>(node);
-    }
-  }
-
-  return nullptr;
+  return getNodeWithId(flow->getowner());
 }
 
 QVector<std::shared_ptr<IParameter>> SaveInfo::getPossibleStates(const QString& nodeId) const
@@ -520,7 +512,7 @@ std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowFromNode(const QString& nodeId, c
   return nullptr;
 }
 
-std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithNode(const QString& nodeId)
+std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithNode(const QString& nodeId) const
 {
   for (const auto& node : getnodes())
     for (const auto& flow : node->getflows())
@@ -530,7 +522,7 @@ std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithNode(const QString& nodeId)
   return nullptr;
 }
 
-std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId)
+std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId) const
 {
   auto node = getNodeWithId(nodeId, getnodes());
   if (node)
@@ -539,7 +531,7 @@ std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId)
   return getPipelineNodeWithId(nodeId);
 }
 
-std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId, const QVector<std::shared_ptr<INode>>& nodes)
+std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId, const QVector<std::shared_ptr<INode>>& nodes) const
 {
   for (const auto& node : nodes)
   {
@@ -563,12 +555,12 @@ std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId, con
   return nullptr;
 }
 
-std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithId(const QString& flowId)
+std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithId(const QString& flowId) const
 {
   return getFlowWithId(flowId, getnodes());
 }
 
-std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithId(const QString& flowId, const QVector<std::shared_ptr<INode>>& nodes)
+std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithId(const QString& flowId, const QVector<std::shared_ptr<INode>>& nodes) const
 {
   for (const auto& node : nodes)
   {

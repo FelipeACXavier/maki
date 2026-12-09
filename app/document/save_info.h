@@ -171,21 +171,21 @@ public:
   std::shared_ptr<FlowSaveInfo> getEventFromNode(const QString& nodeId, const QString& flowName) const;
 
   std::shared_ptr<FlowSaveInfo> getFlowFromNode(const QString& nodeId, const QString& flowName) const;
-  std::shared_ptr<FlowSaveInfo> getFlowWithNode(const QString& nodeId);
+  std::shared_ptr<FlowSaveInfo> getFlowWithNode(const QString& nodeId) const;
 
   /**
    * @brief Get a node by ID.
    * @param nodeId The ID of the node.
    * @return std::shared_ptr<NodeSaveInfo> A shared pointer to NodeSaveInfo object representing the node.
    */
-  std::shared_ptr<NodeSaveInfo> getNodeWithId(const QString& nodeId);
+  std::shared_ptr<NodeSaveInfo> getNodeWithId(const QString& nodeId) const;
 
   /**
    * @brief Get a flow by ID.
    * @param flowId The ID of the flow.
    * @return std::shared_ptr<FlowSaveInfo> A shared pointer to FlowSaveInfo object representing the flow.
    */
-  std::shared_ptr<FlowSaveInfo> getFlowWithId(const QString& flowId);
+  std::shared_ptr<FlowSaveInfo> getFlowWithId(const QString& flowId) const;
 
   /**
    * @brief Get a transition by ID.
@@ -273,7 +273,7 @@ private:
    * @param nodes The vector of nodes to search.
    * @return std::shared_ptr<NodeSaveInfo> A shared pointer to NodeSaveInfo object representing the node.
    */
-  std::shared_ptr<NodeSaveInfo> getNodeWithId(const QString& nodeId, const QVector<std::shared_ptr<INode>>& nodes);
+  std::shared_ptr<NodeSaveInfo> getNodeWithId(const QString& nodeId, const QVector<std::shared_ptr<INode>>& nodes) const;
 
   /**
    * @brief Get a flow by ID.
@@ -281,7 +281,7 @@ private:
    * @param nodes The vector of nodes to search.
    * @return std::shared_ptr<FlowSaveInfo> A shared pointer to FlowSaveInfo object representing the flow.
    */
-  std::shared_ptr<FlowSaveInfo> getFlowWithId(const QString& flowId, const QVector<std::shared_ptr<INode>>& nodes);
+  std::shared_ptr<FlowSaveInfo> getFlowWithId(const QString& flowId, const QVector<std::shared_ptr<INode>>& nodes) const;
 
   /**
    * @brief Get a transition by ID.
