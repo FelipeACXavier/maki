@@ -22,9 +22,9 @@ void TypeRegistry::registerBuiltinTypes()
   const auto registerBuiltin = [this](std::string name, PrimitiveKind primitive) {
     const auto qname = QualifiedName(name);
     TypeDefinition definition{
-        .id = qname.toId(),  // These can just use the qname as ids since they are immutable
-        .name = qname,
-        .data = PrimitiveTypeDefinition{.primitive = primitive},
+      .id = qname.toId(),  // These can just use the qname as ids since they are immutable
+      .name = qname,
+      .data = PrimitiveTypeDefinition{.primitive = primitive},
     };
 
     const TypeRegistrationResult result = add(definition);
@@ -469,8 +469,8 @@ std::vector<TypeModelDiagnostic> TypeRegistry::validate() const
         {
           addDiagnostic(diagnostics, TypeModelDiagnostic::Severity::Error, "record.inherited_field_conflict",
                         "The field '" + field.name +
-                            "' is declared more than once in the "
-                            "inheritance hierarchy.",
+                          "' is declared more than once in the "
+                          "inheritance hierarchy.",
                         typePath + "." + field.name);
         }
       }
@@ -564,9 +564,9 @@ TypeRegistrationResult TypeRegistry::validateRegistration(const TypeDefinition& 
     const auto& target = definition.alias().target;
     std::vector<TypeModelDiagnostic> aliasDiagnostics;
     if (!validateReference(target, definition.name.toString(), aliasDiagnostics))
-      return TypeRegistrationResult::Failed(
-          TypeRegistrationError::InvalidDefinition,
-          "Alias '" + definition.name.toString() + "' contains an unknown referenced type: " + aliasDiagnostics.front().message);
+      return TypeRegistrationResult::Failed(TypeRegistrationError::InvalidDefinition,
+                                            "Alias '" + definition.name.toString() +
+                                              "' contains an unknown referenced type: " + aliasDiagnostics.front().message);
   }
   else if (definition.isRecord())
   {

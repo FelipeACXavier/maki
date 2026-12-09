@@ -139,24 +139,24 @@ Result<ir::Component> IRBuilder::buildComponent(const PComponent& component) con
     else if (auto action = std::get_if<PActionDef>(&statement->node); action && *action)
     {
       // This is a a ros definition, like action, service, etc... I need to fix the names
+      ir::Action irAction;
       switch ((*action)->kind)
       {
         case ActionDef::Kind::Unknown:
-          out.metadata["call_kind"] = "unknown";
+          irAction.metadata["call_kind"] = "unknown";
           break;
         case ActionDef::Kind::Action:
-          out.metadata["call_kind"] = "action";
+          irAction.metadata["call_kind"] = "action";
           break;
         case ActionDef::Kind::Service:
-          out.metadata["call_kind"] = "service";
+          irAction.metadata["call_kind"] = "service";
           break;
         case ActionDef::Kind::Topic:
-          out.metadata["call_kind"] = "topic";
+          irAction.metadata["call_kind"] = "topic";
           break;
       }
-      out.metadata["route"] = (*action)->label1;
-      out.metadata["message"] = (*action)->label2;
-      ir::Action irAction;
+      irAction.metadata["route"] = (*action)->label1;
+      irAction.metadata["message"] = (*action)->label2;
       for (const auto& ros : (*action)->rosDefs)
         appendRosDef(ros, owner, irAction);
 

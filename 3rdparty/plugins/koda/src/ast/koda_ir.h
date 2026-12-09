@@ -12,6 +12,8 @@
 
 namespace koda::ir
 {
+using Metadata = std::map<std::string, std::string>;
+
 enum class ComponentKind
 {
   Task,
@@ -308,6 +310,7 @@ struct Flow
 struct Action
 {
   std::vector<Event> events;
+  Metadata metadata;
 };
 
 struct Observation
@@ -410,7 +413,7 @@ struct Component
   std::vector<Action> actions;
   std::vector<Flow> flows;
   std::vector<Property> properties;
-  std::map<std::string, std::string> metadata;
+  Metadata metadata;
   Span span;
 };
 

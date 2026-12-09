@@ -119,10 +119,9 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
       RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
   }
 
-  const auto jsonIr = koda::IrJson::toJson(compiler.getIR(), compiler.getSymbols(), {});
-
   // Serialize it
   maki::PipelineArtifact output;
+  const auto jsonIr = koda::IrJson::toJson(compiler.getIR(), compiler.getSymbols(), typeRegistry->allTypes());
 
   const auto json = QJsonDocument(jsonIr).toJson(QJsonDocument::Indented);
   QString jsonFileName = outputFolder.filePath("ir.json");

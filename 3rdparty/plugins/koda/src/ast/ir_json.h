@@ -27,13 +27,13 @@ public:
   static constexpr int FormatVersion = 1;
 
   // Throws std::runtime_error on malformed in-memory trees (e.g., cycles).
-  static QJsonObject toJson(const ir::Program& program, const SymbolRegistry& symbols, const std::vector<types::TypeDefinition>& typeDefinitions = {});
+  static QJsonObject toJson(const ir::Program& program, const SymbolRegistry& symbols, const std::vector<const types::TypeDefinition*>& typeDefinitions = {});
 
   // Validates the wire format and recreates the complete IR and symbol scopes.
   static Result<IrArchive> fromJson(const QJsonObject& json);
 
   static VoidResult save(const QString& filename, const ir::Program& program, const SymbolRegistry& symbols,
-                         const std::vector<types::TypeDefinition>& typeDefinitions = {});
+                         const std::vector<const types::TypeDefinition*>& typeDefinitions = {});
 
   static Result<IrArchive> load(const QString& filename);
 };

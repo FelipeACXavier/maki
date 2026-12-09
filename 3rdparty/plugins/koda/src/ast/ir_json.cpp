@@ -350,7 +350,14 @@ private:
 
   Object action(const ir::Action& a)
   {
-    return {{"events", mapArray(a.events, [this](const auto& e) { return event(e); })}};
+    Object metadata;
+    for (const auto& [key, value] : a.metadata)
+      metadata.insert(str(key), str(value));
+
+    return {
+      {"events", mapArray(a.events, [this](const auto& e) { return event(e); })},
+      {"metadata", metadata},
+    };
   }
 
   Object observation(const ir::Observation& o)
@@ -412,6 +419,7 @@ private:
     Object metadata;
     for (const auto& [key, value] : c.metadata)
       metadata.insert(str(key), str(value));
+
     return {{"symbol", symbolToJson(c.symbol)},
             {"kind", enumToJson(c.kind)},
             {"capabilityKind", enumToJson(c.capabilityKind)},
@@ -452,6 +460,7 @@ std::string asString(const Value& v, const QString& field)
 {
   if (!v.isString())
     malformed("Expected string at " + field);
+
   return native(v.toString());
 }
 
@@ -820,6 +829,10 @@ private:
   {
     ir::Action a;
     a.events = readArray<ir::Event>(fieldArray(o, "events"), [this](const Value& v) { return event(asObject(v, "event")); });
+    const Object metadata = fieldObject(o, "metadata");
+    for (auto it = metadata.begin(); it != metadata.end(); ++it)
+      a.metadata.emplace(native(it.key()), asString(it.value(), "action metadata"));
+
     return a;
   }
 
@@ -925,12 +938,12 @@ void validateReferences(const Value& value, const SymbolRegistry& symbols)
 
 }  // namespace
 
-QJsonObject IrJson::toJson(const ir::Program& program, const SymbolRegistry& symbols, const std::vector<types::TypeDefinition>& typeDefinitions)
+QJsonObject IrJson::toJson(const ir::Program& program, const SymbolRegistry& symbols, const std::vector<const types::TypeDefinition*>& typeDefinitions)
 {
   Writer writer;
   Array definitions;
-  for (const auto& definition : typeDefinitions)
-    definitions.append(maki::typeDefinitionToJson(definition));
+  for (const auto* definition : typeDefinitions)
+    definitions.append(maki::typeDefinitionToJson(*definition));
 
   return {
     {"format", "koda.ir"}, {"version", FormatVersion}, {"program", writer.program(program)}, {"symbols", writer.symbols(symbols)}, {"types", definitions},
@@ -962,7 +975,7 @@ Result<IrArchive> IrJson::fromJson(const QJsonObject& json)
 }
 
 VoidResult IrJson::save(const QString& filename, const ir::Program& program, const SymbolRegistry& symbols,
-                        const std::vector<types::TypeDefinition>& typeDefinitions)
+                        const std::vector<const types::TypeDefinition*>& typeDefinitions)
 {
   try
   {

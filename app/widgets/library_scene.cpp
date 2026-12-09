@@ -22,9 +22,9 @@ DraggableItem* LibraryScene::draggableAt(const QPointF& pos) const
   if (item)
   {
     if (item->type() == DraggableItem::Type)
-      return static_cast<DraggableItem*>(item);
-    else if (item->type() == QGraphicsSvgItem::Type && item->parentItem()->type() == DraggableItem::Type)
-      return static_cast<DraggableItem*>(item->parentItem());
+      return qgraphicsitem_cast<DraggableItem*>(item);
+    else if (item->type() == QGraphicsSvgItem::Type && item->parentItem() && item->parentItem()->type() == DraggableItem::Type)
+      return qgraphicsitem_cast<DraggableItem*>(item->parentItem());
   }
 
   return nullptr;
@@ -74,7 +74,6 @@ void LibraryScene::mouseMoveEvent(QGraphicsSceneMouseEvent* event)
     if (result == Qt::IgnoreAction)
     {
       LOG_DEBUG("Drag cancelled or drop rejected");
-      // dynamic_cast<QGraphicsView*>(parent())->setCursor(Qt::ArrowCursor);
       emit dragCancelled(nodeType);
     }
   }
