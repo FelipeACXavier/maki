@@ -14,7 +14,6 @@ GeneratedFilesPanel::GeneratedFilesPanel(QWidget* parent)
 {
   mModel = new QFileSystemModel(this);
   mModel->setFilter(QDir::AllEntries | QDir::NoDotAndDotDot);
-  mModel->sort(0, Qt::SortOrder::AscendingOrder);
 
   mProxy = new FileTypeProxyModel(this);
   mProxy->setSourceModel(mModel);
@@ -22,6 +21,7 @@ GeneratedFilesPanel::GeneratedFilesPanel(QWidget* parent)
   setModel(mProxy);
   setHeaderHidden(false);
   setSortingEnabled(true);
+  sortByColumn(0, Qt::AscendingOrder);
   setUniformRowHeights(true);
   setAnimated(true);
   setVerticalScrollMode(ScrollMode::ScrollPerItem);
@@ -37,36 +37,6 @@ GeneratedFilesPanel::GeneratedFilesPanel(QWidget* parent)
 
   // Do not show the date column
   hideColumn(3);
-
-  // Editor side
-  // auto* editorContainer = new QWidget(splitter);
-  // auto* editorLayout = new QVBoxLayout(editorContainer);
-  // editorLayout->setContentsMargins(0, 0, 0, 0);
-  // editorLayout->setSpacing(0);
-
-  // auto* toolbar = new QToolBar(editorContainer);
-  // toolbar->setIconSize(QSize(16, 16));
-
-  // mSaveAction = toolbar->addAction("Save");
-  // mSaveAction->setShortcut(QKeySequence::Save);
-
-  // mRevertAction = toolbar->addAction("Revert");
-  // mOpenExternalAction = toolbar->addAction("Open externally");
-
-  mEditor = new CodeViewer(this);
-  mEditor->setLineWrapMode(QPlainTextEdit::NoWrap);
-  mEditor->hide();
-
-  // editorLayout->addWidget(toolbar);
-  // editorLayout->addWidget(mEditor);
-
-  // Main layout
-  // auto* mainLayout = new QVBoxLayout(this);
-  // mainLayout->setContentsMargins(0, 0, 0, 0);
-  // mainLayout->addWidget(splitter);
-
-  // splitter->setStretchFactor(0, 1);
-  // splitter->setStretchFactor(1, 2);
 
   // Behaviour: open on click
   connect(this, &QTreeView::clicked, this, [this](const QModelIndex& idx) {
@@ -174,7 +144,11 @@ bool GeneratedFilesPanel::saveCurrent()
 void GeneratedFilesPanel::openPathInEditor(const QString& filePath)
 {
   if (!mEditor)
-    return;
+  {
+    mEditor = new CodeViewer(this);
+    mEditor->setLineWrapMode(QPlainTextEdit::NoWrap);
+    mEditor->hide();
+  }
 
   if (!isLikelyTextFile(filePath))
   {

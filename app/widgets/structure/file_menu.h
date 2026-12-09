@@ -10,6 +10,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QSaveFile>
 #include <QShortcut>
 #include <QSplitter>
@@ -111,7 +112,7 @@ private:
   FileTypeProxyModel* mProxy = nullptr;  ///< Proxy model used for filtering/sorting file types.
   // QTreeView* mTree = nullptr;
 
-  QPlainTextEdit* mEditor = nullptr;  ///< Text editor used to display and edit file contents.
+  QPointer<QPlainTextEdit> mEditor = nullptr;  ///< Text editor used to display and edit file contents.
 
   QAction* mSaveAction = nullptr;          ///< Action for saving the current file.
   QAction* mRevertAction = nullptr;        ///< Action for reverting changes to the current file.
