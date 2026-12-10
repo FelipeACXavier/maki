@@ -26,6 +26,7 @@ LoweringPass::LoweringPass(Model& model, const SymbolRegistry& symbols, const ko
 VoidResult LoweringPass::run(const ir::Program& program)
 {
   mCallCounts.clear();
+  mUsedCapabilities.clear();
   mCallOrdinals.clear();
   mActionEvents.clear();
   mFlows.clear();
@@ -76,8 +77,21 @@ VoidResult LoweringPass::run(const ir::Program& program)
   return VoidResult();
 }
 
+bool LoweringPass::isCapabilityUsed(const std::string& capabilityName) const
+{
+  const auto capIsUsed = std::find_if(mUsedCapabilities.begin(), mUsedCapabilities.end(),
+                                      [&capabilityName](const auto& capName) { return capName == capabilityName; });
+  return capIsUsed != mUsedCapabilities.end();
+}
+
 VoidResult LoweringPass::lowerCapability(const ir::Component& capability)
 {
+  if (!isCapabilityUsed(capability.name))
+  {
+    LOG_DEBUG("No lowering: {}, it is not used anywhere", capability.name);
+    return VoidResult();
+  }
+
   auto* component = mModel.findComponent(componentName(capability.name));
   if (!component)
     return VoidResult::Failed("Missing declared Dezyne capability: " + capability.name);
@@ -146,14 +160,6 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
   const auto componentId = component->symbol;
 
   std::ostringstream out;
-  std::map<koda::SymbolId, std::string> importedCapabilities;
-  for (const auto& arg : task.arguments)
-    if (arg.type.isNamed())
-    {
-      const auto named = arg.type.namedType();
-      if (named.id && named.id.value() != std::to_string(InvalidSymbol))
-        importedCapabilities[std::stoul(named.id.value())] = arg.name;
-    }
 
   bool hasAlarm = false;
   for (const auto& [_, result] : mFlows)
@@ -328,17 +334,24 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
     }
   }
 
+  std::map<koda::SymbolId, std::string> importedCapabilities;
   for (const auto& arg : task.arguments)
   {
     if (!arg.type.isNamed())
       continue;
 
-    const auto named = arg.type.namedType();
+    const auto type = arg.type.namedType();
+    const auto typeSymbol = type.id.value_or(std::to_string(koda::InvalidSymbol));
+    const auto typeName = type.name.toString();
 
-    if (!named.id || named.id.value() == std::to_string(InvalidSymbol))
+    if (typeSymbol == std::to_string(InvalidSymbol))
       continue;
 
-    const auto capabilityId = std::stoul(named.id.value());
+    if (!isCapabilityUsed(typeName))
+      continue;
+
+    importedCapabilities[std::stoul(typeSymbol)] = arg.name;
+    const auto capabilityId = std::stoul(typeSymbol);
     const auto found = mCapabilities.find(capabilityId);
     if (found == mCapabilities.end())
       continue;
@@ -469,7 +482,17 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
 
   for (const auto& instance : component->instances)
     if (const auto* symbol = mModel.mSymbols.get(instance.symbol))
+    {
+      const auto sourceSymbol = symbol->origin.sourceSymbol.value_or(koda::InvalidSymbol);
+      if (const auto* symbolParent = mSymbols.get(sourceSymbol); symbolParent)
+      {
+        if (symbolParent->kind == koda::SymbolKind::Argument && !isCapabilityUsed(symbolParent->type.toString()))
+          continue;
+      }
+
+      LOG_DEBUG("Adding instance: {} to the task. Type: {}", instance.typeName, Symbol::kindToString(symbol->kind));
       out << std::format("    {} {};\n", instance.typeName, symbol->name);
+    }
 
   std::string current = "";
   std::uint32_t connectionId = 0;
@@ -1411,7 +1434,12 @@ void LoweringPass::countTriggers(const ir::PStrategy& strategy)
   else if (auto p = std::get_if<ir::Strategy::Call>(&strategy->value))
   {
     if (p->call.kind != ir::CallKind::Flow && mActionEvents.contains(p->call.target))
+    {
+      if (auto* capSymbol = mSymbols.getComponentFromEvent(p->call.target); capSymbol)
+        mUsedCapabilities.push_back(capSymbol->name);
+
       ++mCallCounts[p->call.target];
+    }
 
     for (const auto& h : p->handlers)
       countHandlerTriggers(h);

@@ -117,20 +117,37 @@
               "default": {
                 "kind": "list",
                 "value": [
+{
+                    "kind": "record",
+                    "value": {
+                      "type": {
+                        "kind": "string",
+                        "value": "service"
+                      },
+                      "route": {
+                        "kind": "string",
+                        "value": "/siren_start"
+                      },
+                      "message": {
+                        "kind": "string",
+                        "value": ""
+                      }
+                    }
+                  },
                   {
                     "kind": "record",
                     "value": {
                       "type": {
                         "kind": "string",
-                        "value": "action"
+                        "value": "service"
                       },
                       "route": {
                         "kind": "string",
-                        "value": "/siren"
+                        "value": "/siren_stop"
                       },
                       "message": {
                         "kind": "string",
-                        "value": "std_msgs::String"
+                        "value": ""
                       }
                     }
                   }
@@ -141,19 +158,19 @@
           ],
           "events": [
             {
-              "id": "start",
-              "type": "trigger",
+              "id": "start_siren",
+              "type": "in",
               "returnType": "void",
               "modifiable": false,
               "linksTo": 0,
               "info": "Activates the siren."
             },
             {
-              "id": "stop",
-              "type": "abort",
+              "id": "stop_siren",
+              "type": "in",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
+              "linksTo": 1,
               "info": "Stops the siren if it is active."
             }
           ],
@@ -1067,7 +1084,125 @@
           "help": {
             "message": "Captures and processes data from an spectrometer and provides it for further use."
           }
+        },
+        {
+          "type": "GasDetector",
+          "body": {
+            "shape": "Rectangle",
+            "textColor": "#FFFFFF",
+            "backgroundColor": "#e6c994",
+            "borderColor": "#FFFFFF",
+            "width": 500,
+            "height": 500,
+            "z-index": -2,
+            "icon": "capability_envsensor.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "GasDetector"
+              },
+              "info": "Display name used to identify this node in the editor."
+            },
+            {
+              "id": "color",
+              "type": "void",
+              "control": "color",
+              "default": {
+                "kind": "string",
+                "value": "#e6c994"
+              },
+              "info": "Display color of this node in the editor."
+            },
+            {
+              "id": "calldef",
+              "type": "void",
+              "default": {
+                "kind": "list",
+                "value": [
+                  {
+                    "kind": "record",
+                    "value": {
+                      "type": {
+                        "kind": "string",
+                        "value": "topic"
+                      },
+                      "route": {
+                        "kind": "string",
+                        "value": "/detect_leak"
+                      },
+                      "message": {
+                        "kind": "string",
+                        "value": "std_msgs/msg/Float64"
+                      }
+                    }
+                  }
+                ]
+              },
+              "info": "Communication bindings for this capability, including the underlying route and message type."
+            }
+          ],
+          "events": [
+            {
+              "id": "detect_leak",
+              "type": "trigger",
+              "returnType": "void",
+              "modifiable": false,
+              "linksTo": 0,
+              "info": "Monitors gas concentration until it reaches or exceeds @threshold.",
+              "arguments": [
+                {
+                  "id": "lessThan",
+                  "type": "bool",
+                  "info": "Whether the value should be bigger or smaller than the @threshold "
+                },
+                {
+                  "id": "threshold",
+                  "type": "real",
+                  "info": "Detection threshold in simulated ppm."
+                }
+              ]
+            },
+            {
+              "id": "stop_monitor",
+              "type": "abort",
+              "returnType": "void",
+              "modifiable": false,
+              "linksTo": 0,
+              "info": "Cancels the current monitoring operation."
+            },
+            {
+              "id": "leak_detected",
+              "type": "return",
+              "returnType": "void",
+              "modifiable": false,
+              "linksTo": 0,
+              "info": "The detection threshold was reached.",
+              "arguments": [
+                {
+                  "id": "concentration",
+                  "type": "real",
+                  "info": "Gas concentration in ppm."
+                }
+              ]
+            },
+            {
+              "id": "sensor_failed",
+              "type": "error",
+              "returnType": "void",
+              "modifiable": false,
+              "linksTo": 0,
+              "info": "No valid sensor reading arrived before the timeout."
+            }
+          ],
+          "help": {
+            "message": "Measures gas concentration or monitors it until a threshold is reached. Concentration is expressed in ppm for the demonstration. One operation at a time."
+          }
         }
+
       ]
     },
     {

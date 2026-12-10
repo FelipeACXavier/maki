@@ -103,9 +103,7 @@ VoidResult RosEmitter::collectCapability(const ir::Component& component)
   if (instances.size() > 1)
     return VoidResult::Failed("Multiple capabilities of the same type");
 
-  if (instances.empty())
-    cap.calls.clear();
-  else
+  if (!instances.empty())
     cap.calls = mModel->callSitesForReceiver(instances.front());
 
   std::sort(cap.calls.begin(), cap.calls.end(), [](const CallSite* lhs, const CallSite* rhs) {
@@ -115,20 +113,22 @@ VoidResult RosEmitter::collectCapability(const ir::Component& component)
     return lhs->targetOrdinal < rhs->targetOrdinal;
   });
 
+  LOG_DEBUG("Capability {} has {} actions", cap.name, component.actions.size());
   for (const auto& action : component.actions)
   {
     Action rosAction;
     for (const auto& event : action.events)
     {
+      LOG_DEBUG("Collecting event {} (type: {}) of {}", event.name, (int)event.kind, cap.name);
       switch (event.kind)
       {
         case ir::EventKind::Trigger:
         case ir::EventKind::In:
         {
           auto callSite = std::find_if(cap.calls.begin(), cap.calls.end(), [event](const CallSite* site) { return site && site->target == event.symbol; });
-
           if (callSite != cap.calls.end())
             rosAction.trigger = &event;
+
           break;
         }
         case ir::EventKind::Return:
@@ -160,39 +160,28 @@ VoidResult RosEmitter::collectCapability(const ir::Component& component)
 
   LOG_DEBUG("Done collecting capability {} ('{}') with {} actions", cap.name, normalized, cap.actions.size());
   if (normalized == "drive")
-  {
     collectDrive(cap);
-    mCapabilities.push_front(std::move(cap));
-  }
   else if (normalized == "arucodetection")
-
-  {
     collectObjectDetection(cap);
-    mCapabilities.push_back(std::move(cap));
-  }
   else if (normalized == "grip")
-  {
     collectGrip(cap);
-    mCapabilities.push_back(std::move(cap));
-  }
   else if (normalized == "approach")
-  {
     collectApproach(cap);
-    mCapabilities.push_back(std::move(cap));
-  }
   else if (normalized == "batterymonitoring")
-  {
     collectBatteryMonitor(cap);
-    mCapabilities.push_back(std::move(cap));
-  }
+  else if (normalized == "gasdetector")
+    RETURN_ON_FAILURE(collectGasDetector(cap));
+  else if (normalized == "siren")
+    collectSiren(cap);
+  // Keep the capability anyway: the Dezyne adapter can still be generated,
+  // even though the Supervisor method bodies will have to be provided later.
   else
-  {
     LOG_WARNING("No capability-specific ROS generator for '{}'", component.name);
-    // Keep the capability anyway: the Dezyne adapter can still be generated,
-    // even though the Supervisor method bodies will have to be provided later.
-    //
-    mCapabilities.push_back(std::move(cap));
-  }
+
+  if (cap.actions.empty())
+    LOG_DEBUG("Capability {} has no actions", cap.name);
+
+  mCapabilities.push_back(std::move(cap));
 
   return VoidResult();
 }
@@ -282,6 +271,9 @@ void RosEmitter::emitGlueClasses()
 {
   for (const auto& cap : mCapabilities)
   {
+    if (cap.actions.empty())
+      continue;
+
     LOG_DEBUG("Emitting glue for {}", cap.className);
     (void)writeFile(mOptions.outputDir / "include" / (cap.className + ".hh"), emitGlueHeader(cap));
     (void)writeFile(mOptions.outputDir / "src" / (cap.className + ".cc"), emitGlueSource(cap));
@@ -1134,8 +1126,10 @@ std::string RosEmitter::emitGlueSource(const Capability& cap) const
       {
         // Report the start
         const auto emitterBase = std::format("sut.{}.{}.trigger", cap.name, port.port);
-        ss << "  dzn_locator.get<maki::MakiExecutionReporter>().report(maki::ExecutionEvent{\"Dezyne\", \"dezyne\", \"event\", \"" << emitterBase
-           << "\", maki::ExecutionState::Started});\n";
+        // Do not emit this for sync events
+        if (port.event->kind == ir::EventKind::Trigger)
+          ss << "  dzn_locator.get<maki::MakiExecutionReporter>().report(maki::ExecutionEvent{\"Dezyne\", \"dezyne\", \"event\", \"" << emitterBase
+             << "\", maki::ExecutionState::Started});\n";
 
         ss << "  mActivePort = \"" << port.port << "\";\n";
         ss << "  auto result = supervisor->" << cap.name << port.event->name << "(" << emitCallArguments(cap, port) << ");\n";
@@ -1606,7 +1600,9 @@ std::string RosEmitter::emitMainCpp() const
   ss << "  };\n";
 
   for (const auto& cap : mCapabilities)
-    ss << std::format("  system->{}.start();\n", cap.name);
+    if (!cap.actions.empty())
+      ss << std::format("  system->{}.start();\n", cap.name);
+
   ss << "\n";
 
   ss << "  node->started = [system] {\n";
@@ -2037,8 +2033,9 @@ void RosEmitter::collectDrive(Capability& cap)
   cap.launchDescriptions.push_back("          'navigation2.launch.py',");
   cap.launchDescriptions.push_back("        ])),");
   cap.launchDescriptions.push_back("    launch_arguments = {");
-  cap.launchDescriptions.push_back("      'use_sim_time' : 'true',");
-  cap.launchDescriptions.push_back("      'map' : str(workspace /  'turtlebot3_world_map.yaml'),");
+  cap.launchDescriptions.push_back(std::format("      'use_sim_time' : '{}',", mOptions.simulation ? "true" : "false"));
+  cap.launchDescriptions.push_back("      'map' : str(workspace / 'turtlebot3_world_map.yaml'),");
+  cap.launchDescriptions.push_back("      'params_file' : str(workspace / 'nav2_params.yaml'),");
   cap.launchDescriptions.push_back("    }.items(),)");
 }
 
@@ -2575,14 +2572,6 @@ void RosEmitter::collectObjectDetection(Capability& cap)
 
 void RosEmitter::collectGrip(Capability& cap)
 {
-  if (cap.actions.size() != 1)
-    return;
-
-  const auto* trigger = cap.actions.front().trigger;
-  const auto* onReturn = cap.actions.front().onReturn;
-  const auto* onError = cap.actions.front().onError;
-  const auto* onAbort = cap.actions.front().onAbort;
-
   mCmakeDeps.insert("moveit_ros_planning_interface");
   mCmakeDeps.insert("tf2_geometry_msgs");
 
@@ -2645,24 +2634,121 @@ void RosEmitter::collectGrip(Capability& cap)
   cap.supervisorStart.push_back("  return;");
   cap.supervisorStart.push_back("}");
 
+  cap.supervisorMethods.push_back(
+    std::format("geometry_msgs::msg::PoseStamped {}::applyToolOffset(const geometry_msgs::msg::PoseStamped& at_marker)", mOptions.supervisorClass));
+  cap.supervisorMethods.push_back("{");
+  cap.supervisorMethods.push_back("  auto offs_xyz = get_parameter(\"target_offset_xyz\").as_double_array();");
+  cap.supervisorMethods.push_back("  auto offs_rpy = get_parameter(\"target_offset_rpy\").as_double_array();\n");
+  cap.supervisorMethods.push_back("  RCLCPP_INFO(get_logger(),");
+  cap.supervisorMethods.push_back("              \"Position before (%s) p=(%.3f, %.3f, %.3f) q=(%.3f, %.3f, %.3f, %.3f)\",");
+  cap.supervisorMethods.push_back("              at_marker.header.frame_id.c_str(),");
+  cap.supervisorMethods.push_back("              at_marker.pose.position.x, at_marker.pose.position.y, at_marker.pose.position.z,");
+  cap.supervisorMethods.push_back(
+    "              at_marker.pose.orientation.x, at_marker.pose.orientation.y, at_marker.pose.orientation.z, at_marker.pose.orientation.w);\n");
+  cap.supervisorMethods.push_back("  geometry_msgs::msg::PoseStamped tgt = at_marker;  // same frame_id (base_footprint)");
+  cap.supervisorMethods.push_back("  // 1) Position offset in base_footprint (world) axes");
+  cap.supervisorMethods.push_back("  tgt.pose.position.x = offs_xyz[0];");
+  cap.supervisorMethods.push_back("  tgt.pose.position.y = offs_xyz[1];");
+  cap.supervisorMethods.push_back("  tgt.pose.position.z = offs_xyz[2];");
+  cap.supervisorMethods.push_back("  // 2) Orientation offset relative to world (optional)");
+  cap.supervisorMethods.push_back("  tf2::Quaternion q_world_offset;");
+  cap.supervisorMethods.push_back("  q_world_offset.setRPY(offs_rpy[0], offs_rpy[1], offs_rpy[2]);  // radians");
+  cap.supervisorMethods.push_back("  tf2::Quaternion q_marker_world;");
+  cap.supervisorMethods.push_back("  tf2::fromMsg(at_marker.pose.orientation, q_marker_world);");
+  cap.supervisorMethods.push_back("  // If you want to keep the same orientation but add a world-frame tweak, pre-multiply:");
+  cap.supervisorMethods.push_back("  tf2::Quaternion q_target_world = q_world_offset * q_marker_world;");
+  cap.supervisorMethods.push_back("  q_target_world.normalize();");
+  cap.supervisorMethods.push_back("  tgt.pose.orientation = tf2::toMsg(q_world_offset);");
+  cap.supervisorMethods.push_back("  return tgt;");
+  cap.supervisorMethods.push_back("}");
+
+  cap.supervisorMethods.push_back(std::format("bool {}::moveGripperHome()", mOptions.supervisorClass));
+  cap.supervisorMethods.push_back("{");
+  cap.supervisorMethods.push_back("  if (!arm_mgi_)");
+  cap.supervisorMethods.push_back("  {");
+  cap.supervisorMethods.push_back("    RCLCPP_WARN(get_logger(), \"No arm mgi\");");
+  cap.supervisorMethods.push_back("    return false;");
+  cap.supervisorMethods.push_back("  }\n");
+  cap.supervisorMethods.push_back("  auto drive_pose = get_parameter(\"drive_pose\").as_double_array();\n");
+  cap.supervisorMethods.push_back("  const auto planning_frame = arm_mgi_->getPlanningFrame();");
+  cap.supervisorMethods.push_back("  arm_mgi_->setPoseReferenceFrame(planning_frame);");
+  cap.supervisorMethods.push_back("  arm_mgi_->setStartStateToCurrentState();");
+  cap.supervisorMethods.push_back("  arm_mgi_->clearPoseTargets();");
+  cap.supervisorMethods.push_back("  arm_mgi_->setGoalTolerance(0.01);             // 1 cm");
+  cap.supervisorMethods.push_back("  arm_mgi_->setGoalOrientationTolerance(0.25);  // ~20°");
+  cap.supervisorMethods.push_back("  arm_mgi_->setPlanningTime(10.0);");
+  cap.supervisorMethods.push_back("  arm_mgi_->setNumPlanningAttempts(10);\n");
+  cap.supervisorMethods.push_back("  arm_mgi_->setPositionTarget(drive_pose[0], drive_pose[1], drive_pose[2], arm_mgi_->getEndEffectorLink());\n");
+  cap.supervisorMethods.push_back("  moveit::planning_interface::MoveGroupInterface::Plan plan;");
+  cap.supervisorMethods.push_back("  auto planResult = arm_mgi_->plan(plan);");
+  cap.supervisorMethods.push_back("    if (grip_cancelled())");
+  cap.supervisorMethods.push_back("    {");
+  cap.supervisorMethods.push_back("      RCLCPP_INFO(get_logger(), \"Grip operation cancelled while planning homing\");");
+  if (cap.actions.size() == 1)
+    cap.supervisorMethods.push_back("      grip_cancel_done();");
+
+  cap.supervisorMethods.push_back("      return false;");
+  cap.supervisorMethods.push_back("    }\n");
+
+  cap.supervisorMethods.push_back("  if (planResult != moveit::core::MoveItErrorCode::SUCCESS) {");
+  cap.supervisorMethods.push_back("    RCLCPP_ERROR(get_logger(), \"MoveIt plan to home failed.\");");
+  cap.supervisorMethods.push_back("    return false;");
+  cap.supervisorMethods.push_back("  }\n");
+
+  cap.supervisorMethods.push_back("  auto executionResult = arm_mgi_->execute(plan);");
+  cap.supervisorMethods.push_back("    if (grip_cancelled())");
+  cap.supervisorMethods.push_back("    {");
+  cap.supervisorMethods.push_back("      RCLCPP_INFO(get_logger(), \"Grip operation cancelled while homing\");");
+  if (cap.actions.size() == 1)
+    cap.supervisorMethods.push_back("      grip_cancel_done();");
+
+  cap.supervisorMethods.push_back("      return false;");
+  cap.supervisorMethods.push_back("    }\n");
+
+  cap.supervisorMethods.push_back("  if (executionResult != moveit::core::MoveItErrorCode::SUCCESS)");
+  cap.supervisorMethods.push_back("  {");
+  cap.supervisorMethods.push_back("    RCLCPP_ERROR(get_logger(), \"MoveIt exec failed.\");");
+  cap.supervisorMethods.push_back("    return false;");
+  cap.supervisorMethods.push_back("  }\n");
+  cap.supervisorMethods.push_back("  return true;");
+  cap.supervisorMethods.push_back("}\n");
+
+  cap.launchNodes.push_back("move_group");
+  cap.launchDescriptions.push_back("move_group = IncludeLaunchDescription(");
+  cap.launchDescriptions.push_back("        PythonLaunchDescriptionSource(");
+  cap.launchDescriptions.push_back("            PathJoinSubstitution([");
+  cap.launchDescriptions.push_back("                FindPackageShare('turtlebot3_manipulation_moveit_config'),");
+  cap.launchDescriptions.push_back("                'launch',");
+  cap.launchDescriptions.push_back("                'move_group.launch.py',");
+  cap.launchDescriptions.push_back("            ])");
+  cap.launchDescriptions.push_back("        )");
+  cap.launchDescriptions.push_back("    )");
+
+  cap.supervisorMethods.push_back(std::format("bool {}::grip_cancelled()", mOptions.supervisorClass));
+  cap.supervisorMethods.push_back("{");
+  cap.supervisorMethods.push_back("  std::lock_guard<std::mutex> lock(grip_mtx_);");
+  cap.supervisorMethods.push_back("  return grip_aborting_;");
+  cap.supervisorMethods.push_back("}");
+
+  cap.supervisorMethods.push_back(std::format("void {}::grip_cancel_done()", mOptions.supervisorClass));
+  cap.supervisorMethods.push_back("{");
+  cap.supervisorMethods.push_back("  {");
+  cap.supervisorMethods.push_back("    std::lock_guard<std::mutex> lock(grip_mtx_);");
+  cap.supervisorMethods.push_back("    grip_aborted_ = true;");
+  cap.supervisorMethods.push_back("  }");
+  cap.supervisorMethods.push_back("  grip_cv_.notify_all();");
+  cap.supervisorMethods.push_back("}");
+
+  if (cap.actions.size() != 1)
+    return;
+
+  const auto* trigger = cap.actions.front().trigger;
+  const auto* onReturn = cap.actions.front().onReturn;
+  const auto* onError = cap.actions.front().onError;
+  const auto* onAbort = cap.actions.front().onAbort;
+
   // ======================================================================================================
   // Methods - Here we add any methods that this capability might add to the supervisor
-  {
-    cap.supervisorMethods.push_back(std::format("bool {}::grip_cancelled()", mOptions.supervisorClass));
-    cap.supervisorMethods.push_back("{");
-    cap.supervisorMethods.push_back("  std::lock_guard<std::mutex> lock(grip_mtx_);");
-    cap.supervisorMethods.push_back("  return grip_aborting_;");
-    cap.supervisorMethods.push_back("}");
-
-    cap.supervisorMethods.push_back(std::format("void {}::grip_cancel_done()", mOptions.supervisorClass));
-    cap.supervisorMethods.push_back("{");
-    cap.supervisorMethods.push_back("  {");
-    cap.supervisorMethods.push_back("    std::lock_guard<std::mutex> lock(grip_mtx_);");
-    cap.supervisorMethods.push_back("    grip_aborted_ = true;");
-    cap.supervisorMethods.push_back("  }");
-    cap.supervisorMethods.push_back("  grip_cv_.notify_all();");
-    cap.supervisorMethods.push_back("}");
-  }
   // Trigger
   {
     cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, trigger->name, argDecls(trigger->arguments)));
@@ -2762,92 +2848,6 @@ void RosEmitter::collectGrip(Capability& cap)
     cap.supervisorMethods.push_back("  return Result::Success;");
     cap.supervisorMethods.push_back("}\n");
   }
-
-  cap.supervisorMethods.push_back(
-    std::format("geometry_msgs::msg::PoseStamped {}::applyToolOffset(const geometry_msgs::msg::PoseStamped& at_marker)", mOptions.supervisorClass));
-  cap.supervisorMethods.push_back("{");
-  cap.supervisorMethods.push_back("  auto offs_xyz = get_parameter(\"target_offset_xyz\").as_double_array();");
-  cap.supervisorMethods.push_back("  auto offs_rpy = get_parameter(\"target_offset_rpy\").as_double_array();\n");
-  cap.supervisorMethods.push_back("  RCLCPP_INFO(get_logger(),");
-  cap.supervisorMethods.push_back("              \"Position before (%s) p=(%.3f, %.3f, %.3f) q=(%.3f, %.3f, %.3f, %.3f)\",");
-  cap.supervisorMethods.push_back("              at_marker.header.frame_id.c_str(),");
-  cap.supervisorMethods.push_back("              at_marker.pose.position.x, at_marker.pose.position.y, at_marker.pose.position.z,");
-  cap.supervisorMethods.push_back(
-    "              at_marker.pose.orientation.x, at_marker.pose.orientation.y, at_marker.pose.orientation.z, at_marker.pose.orientation.w);\n");
-  cap.supervisorMethods.push_back("  geometry_msgs::msg::PoseStamped tgt = at_marker;  // same frame_id (base_footprint)");
-  cap.supervisorMethods.push_back("  // 1) Position offset in base_footprint (world) axes");
-  cap.supervisorMethods.push_back("  tgt.pose.position.x = offs_xyz[0];");
-  cap.supervisorMethods.push_back("  tgt.pose.position.y = offs_xyz[1];");
-  cap.supervisorMethods.push_back("  tgt.pose.position.z = offs_xyz[2];");
-  cap.supervisorMethods.push_back("  // 2) Orientation offset relative to world (optional)");
-  cap.supervisorMethods.push_back("  tf2::Quaternion q_world_offset;");
-  cap.supervisorMethods.push_back("  q_world_offset.setRPY(offs_rpy[0], offs_rpy[1], offs_rpy[2]);  // radians");
-  cap.supervisorMethods.push_back("  tf2::Quaternion q_marker_world;");
-  cap.supervisorMethods.push_back("  tf2::fromMsg(at_marker.pose.orientation, q_marker_world);");
-  cap.supervisorMethods.push_back("  // If you want to keep the same orientation but add a world-frame tweak, pre-multiply:");
-  cap.supervisorMethods.push_back("  tf2::Quaternion q_target_world = q_world_offset * q_marker_world;");
-  cap.supervisorMethods.push_back("  q_target_world.normalize();");
-  cap.supervisorMethods.push_back("  tgt.pose.orientation = tf2::toMsg(q_world_offset);");
-  cap.supervisorMethods.push_back("  return tgt;");
-  cap.supervisorMethods.push_back("}");
-
-  cap.supervisorMethods.push_back(std::format("bool {}::moveGripperHome()", mOptions.supervisorClass));
-  cap.supervisorMethods.push_back("{");
-  cap.supervisorMethods.push_back("  if (!arm_mgi_)");
-  cap.supervisorMethods.push_back("  {");
-  cap.supervisorMethods.push_back("    RCLCPP_WARN(get_logger(), \"No arm mgi\");");
-  cap.supervisorMethods.push_back("    return false;");
-  cap.supervisorMethods.push_back("  }\n");
-  cap.supervisorMethods.push_back("  auto drive_pose = get_parameter(\"drive_pose\").as_double_array();\n");
-  cap.supervisorMethods.push_back("  const auto planning_frame = arm_mgi_->getPlanningFrame();");
-  cap.supervisorMethods.push_back("  arm_mgi_->setPoseReferenceFrame(planning_frame);");
-  cap.supervisorMethods.push_back("  arm_mgi_->setStartStateToCurrentState();");
-  cap.supervisorMethods.push_back("  arm_mgi_->clearPoseTargets();");
-  cap.supervisorMethods.push_back("  arm_mgi_->setGoalTolerance(0.01);             // 1 cm");
-  cap.supervisorMethods.push_back("  arm_mgi_->setGoalOrientationTolerance(0.25);  // ~20°");
-  cap.supervisorMethods.push_back("  arm_mgi_->setPlanningTime(10.0);");
-  cap.supervisorMethods.push_back("  arm_mgi_->setNumPlanningAttempts(10);\n");
-  cap.supervisorMethods.push_back("  arm_mgi_->setPositionTarget(drive_pose[0], drive_pose[1], drive_pose[2], arm_mgi_->getEndEffectorLink());\n");
-  cap.supervisorMethods.push_back("  moveit::planning_interface::MoveGroupInterface::Plan plan;");
-  cap.supervisorMethods.push_back("  auto planResult = arm_mgi_->plan(plan);");
-  cap.supervisorMethods.push_back("    if (grip_cancelled())");
-  cap.supervisorMethods.push_back("    {");
-  cap.supervisorMethods.push_back("      RCLCPP_INFO(get_logger(), \"Grip operation cancelled while planning homing\");");
-  cap.supervisorMethods.push_back("      grip_cancel_done();");
-  cap.supervisorMethods.push_back("      return false;");
-  cap.supervisorMethods.push_back("    }\n");
-
-  cap.supervisorMethods.push_back("  if (planResult != moveit::core::MoveItErrorCode::SUCCESS) {");
-  cap.supervisorMethods.push_back("    RCLCPP_ERROR(get_logger(), \"MoveIt plan to home failed.\");");
-  cap.supervisorMethods.push_back("    return false;");
-  cap.supervisorMethods.push_back("  }\n");
-
-  cap.supervisorMethods.push_back("  auto executionResult = arm_mgi_->execute(plan);");
-  cap.supervisorMethods.push_back("    if (grip_cancelled())");
-  cap.supervisorMethods.push_back("    {");
-  cap.supervisorMethods.push_back("      RCLCPP_INFO(get_logger(), \"Grip operation cancelled while homing\");");
-  cap.supervisorMethods.push_back("      grip_cancel_done();");
-  cap.supervisorMethods.push_back("      return false;");
-  cap.supervisorMethods.push_back("    }\n");
-
-  cap.supervisorMethods.push_back("  if (executionResult != moveit::core::MoveItErrorCode::SUCCESS)");
-  cap.supervisorMethods.push_back("  {");
-  cap.supervisorMethods.push_back("    RCLCPP_ERROR(get_logger(), \"MoveIt exec failed.\");");
-  cap.supervisorMethods.push_back("    return false;");
-  cap.supervisorMethods.push_back("  }\n");
-  cap.supervisorMethods.push_back("  return true;");
-  cap.supervisorMethods.push_back("}\n");
-
-  cap.launchNodes.push_back("move_group");
-  cap.launchDescriptions.push_back("move_group = IncludeLaunchDescription(");
-  cap.launchDescriptions.push_back("        PythonLaunchDescriptionSource(");
-  cap.launchDescriptions.push_back("            PathJoinSubstitution([");
-  cap.launchDescriptions.push_back("                FindPackageShare('turtlebot3_manipulation_moveit_config'),");
-  cap.launchDescriptions.push_back("                'launch',");
-  cap.launchDescriptions.push_back("                'move_group.launch.py',");
-  cap.launchDescriptions.push_back("            ])");
-  cap.launchDescriptions.push_back("        )");
-  cap.launchDescriptions.push_back("    )");
 }
 
 void RosEmitter::collectBatteryMonitor(Capability& cap)
@@ -2987,6 +2987,133 @@ void RosEmitter::collectBatteryMonitor(Capability& cap)
         cap.supervisorMethods.push_back("}");
       }
     }
+  }
+}
+
+VoidResult RosEmitter::collectGasDetector(Capability& cap)
+{
+  mCmakeDeps.insert("std_msgs");
+  mPackageDeps.insert("std_msgs");
+
+  cap.supervisorIncludes.push_back("#include <std_msgs/msg/float64.hpp>");
+  cap.supervisorIncludes.push_back("#include <atomic>");
+  cap.supervisorIncludes.push_back("#include <chrono>");
+  cap.supervisorIncludes.push_back("#include <cmath>");
+  cap.supervisorIncludes.push_back("#include <cstdint>");
+  cap.supervisorIncludes.push_back("#include <exception>");
+
+  cap.supervisorMembers.push_back("std::mutex gas_mutex_;");
+  cap.supervisorMembers.push_back("rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr gas_sub_;");
+
+  // const auto topic = cap.route.empty() ? "/gas_sensor/concentration" : cap.route;
+  const std::string topic = "/gas_sensor/concentration";
+  if (topic.find_first_of("\"\\\r\n") != std::string::npos)
+    return VoidResult::Failed("GasDetector: invalid topic");
+
+  cap.parameters.push_back(std::format("declare_parameter<std::string>(\"{}.topic\", \"{}\");", cap.name, topic));
+  cap.parameters.push_back(std::format("declare_parameter<double>(\"{}.sample_timeout\", 2.0);", cap.name));
+
+  // Only collect actions actually used by the mission: the IR may contain
+  // either Measure, DetectLeak, or both. The capability is single-operation.
+  if (cap.actions.size() != 1)
+    return VoidResult();
+
+  const auto* trigger = cap.actions.front().trigger;
+  const auto* onReturn = cap.actions.front().onReturn;
+  const auto* onError = cap.actions.front().onError;
+  const auto* onAbort = cap.actions.front().onAbort;
+
+  cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, trigger->name, argDecls(trigger->arguments)));
+  cap.supervisorMethods.push_back("{\n");
+  cap.supervisorMethods.push_back("  if (gas_sub_)");
+  cap.supervisorMethods.push_back("    return Result::Failure;\n");
+  cap.supervisorMethods.push_back(
+    "  gas_sub_ = create_subscription<std_msgs::msg::Float64>(\"/gas_sensor/concentration\", rclcpp::SensorDataQoS(),\n"
+    "                                                         [this, lessThan, threshold](std_msgs::msg::Float64::SharedPtr msg) {\n"
+    "                                                           RCLCPP_INFO(get_logger(), \"Gas concentration %.4lf vs %.4lf\", msg->data, threshold);\n"
+    "                                                           if ((!lessThan && msg->data >= threshold) || (lessThan && msg->data < threshold))\n"
+    "                                                           {\n"
+    "                                                             auto tmp = gas_sub_;\n"
+    "                                                             gas_sub_.reset();\n");
+  cap.supervisorMethods.push_back(std::format("                                                             if ({}_{})", cap.name, onReturn->name));
+  cap.supervisorMethods.push_back(std::format("                                                               {}_{}(msg->data);", cap.name, onReturn->name));
+  cap.supervisorMethods.push_back("                                                           }");
+  cap.supervisorMethods.push_back("                                                         });");
+  cap.supervisorMethods.push_back("  return Result::Success;");
+  cap.supervisorMethods.push_back("}\n");
+
+  cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, onAbort->name, argDecls(onAbort->arguments)));
+  cap.supervisorMethods.push_back("{");
+  cap.supervisorMethods.push_back("  std::lock_guard<std::mutex> lock(gas_mutex_);");
+  cap.supervisorMethods.push_back("  gas_sub_.reset();");
+  cap.supervisorMethods.push_back("  return Result::Success;");
+  cap.supervisorMethods.push_back("}\n");
+
+  return VoidResult();
+}
+
+void RosEmitter::collectSiren(Capability& cap)
+{
+  if (cap.actions.empty())
+    return;
+
+  mCmakeDeps.insert("std_srvs");
+  mPackageDeps.insert("std_srvs");
+  mPackageDeps.insert("maki_siren");
+
+  cap.launchIncludes.insert("from launch_ros.actions import Node");
+
+  cap.launchDescriptions.push_back("siren = Node(");
+  cap.launchDescriptions.push_back("    package='maki_siren',");
+  cap.launchDescriptions.push_back("    executable='siren',");
+  cap.launchDescriptions.push_back("    name='siren',");
+  cap.launchDescriptions.push_back("    output='screen',");
+  cap.launchDescriptions.push_back("    emulate_tty=True,");
+  cap.launchDescriptions.push_back(")");
+
+  cap.launchNodes.push_back("siren");
+
+  cap.supervisorIncludes.push_back("#include <std_srvs/srv/set_bool.hpp>");
+  cap.supervisorIncludes.push_back("#include <chrono>");
+  cap.supervisorIncludes.push_back("#include <future>");
+
+  cap.supervisorMembers.push_back("rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr siren_client_;");
+  cap.supervisorMembers.push_back("Result setSiren(bool enable);");
+
+  cap.supervisorCtor.push_back(
+    std::format("siren_client_ = create_client<std_srvs::srv::SetBool>(\"/siren\", rmw_qos_profile_services_default, {});", mOptions.callbackGroup));
+
+  cap.supervisorMethods.push_back(std::format("Result {}::setSiren(bool enable)", mOptions.supervisorClass));
+  cap.supervisorMethods.push_back("{");
+  cap.supervisorMethods.push_back("  if (!siren_client_->wait_for_service(std::chrono::seconds(1)))"
+                                  "    return Result::Failure;\n"
+                                  "  auto request = std::make_shared<std_srvs::srv::SetBool::Request>();\n"
+                                  "  request->data = enable;\n"
+                                  "  auto future = siren_client_->async_send_request(request);\n"
+                                  "  if (future.wait_for(std::chrono::seconds(2)) != std::future_status::ready)\n"
+                                  "  {\n"
+                                  "    siren_client_->remove_pending_request(future);\n"
+                                  "    return Result::Failure;\n"
+                                  "  }\n"
+                                  "  return Result::Done;");
+  cap.supervisorMethods.push_back("}\n");
+
+  if (cap.actions.size() != 2)
+    return;
+
+  for (const auto& action : cap.actions)
+  {
+    const auto* trigger = action.trigger;
+    if (!trigger)
+      continue;
+
+    cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, trigger->name, argDecls(trigger->arguments)));
+    cap.supervisorMethods.push_back("{");
+    if (trigger->name == "start_siren")
+      cap.supervisorMethods.push_back("  return setSiren(true);");
+    else
+      cap.supervisorMethods.push_back("  return setSiren(false);");
+    cap.supervisorMethods.push_back("}");
   }
 }
 

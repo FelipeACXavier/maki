@@ -192,6 +192,8 @@ private:
   void collectApproach(Capability& capability);
   void collectGrip(Capability& capability);
   void collectBatteryMonitor(Capability& capability);
+  void collectSiren(Capability& capability);
+  VoidResult collectGasDetector(Capability& capability);
 
   bool isTriggerEnabled(const ir::Event* event, const std::vector<PortBinding>& ports) const;
 };

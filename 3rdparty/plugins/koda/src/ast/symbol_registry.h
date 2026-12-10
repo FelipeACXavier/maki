@@ -37,6 +37,8 @@ public:
   const Symbol* get(SymbolId id) const;
   Symbol* get(SymbolId id);
 
+  const Symbol* getComponentFromEvent(SymbolId id) const;
+
   const Scope* scope(SymbolId owner) const;
   std::vector<SymbolId> children(SymbolId owner, SymbolKind kind = SymbolKind::Unknown) const;
   const Symbol* eventOfAction(SymbolId owner, OSymbolId actionId, const std::string& type) const;

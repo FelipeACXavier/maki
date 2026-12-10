@@ -151,6 +151,7 @@ private:
   // Total number of usages of each callable action event.
   // Key = event symbol, e.g. Drive::to_position or Siren::start.
   std::map<koda::SymbolId, std::uint32_t> mCallCounts;
+  std::vector<std::string> mUsedCapabilities;
 
   // Current ordinal while lowering calls.
   // Also keyed by the event symbol.
@@ -190,6 +191,7 @@ private:
 
   std::vector<LoweringPass::CallUse> uniqueRequiredPorts(const FlowState& state) const;
   PortRef portFromString(const std::string& ref) const;
+  bool isCapabilityUsed(const std::string& capabilityName) const;
 };
 
 }  // namespace koda::dezyne

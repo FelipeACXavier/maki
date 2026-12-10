@@ -109,6 +109,14 @@ Symbol* SymbolRegistry::get(SymbolId id)
   return &mSymbols[id];
 }
 
+const Symbol* SymbolRegistry::getComponentFromEvent(SymbolId id) const
+{
+  if (const auto* eventSymbol = get(id); eventSymbol && eventSymbol->kind == SymbolKind::Event)
+    return get(eventSymbol->owner);
+
+  return nullptr;
+}
+
 const SymbolRegistry::Scope* SymbolRegistry::scope(SymbolId owner) const
 {
   auto it = mScopes.find(owner);
