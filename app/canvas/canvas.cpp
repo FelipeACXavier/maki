@@ -2348,14 +2348,6 @@ void Canvas::focusOnNode(const QString& nodeId, const maki::FocusProperties& pro
       canvas->parentView()->zoomToRect(node->focusRect(), 100);
   };
 
-  // Make sure the other controls are hidden
-  for (auto& item : items())
-    if (auto* nodeItem = qgraphicsitem_cast<NodeItem*>(item); nodeItem && nodeItem->id() != node->id())
-    {
-      nodeItem->hideControl();
-      nodeItem->dismissHighlight();
-    }
-
   if (properties.reason == maki::FocusReason::SIMULATION)
   {
     node->showControls(properties.widget,
@@ -2365,6 +2357,22 @@ void Canvas::focusOnNode(const QString& nodeId, const maki::FocusProperties& pro
                          .position = Config::ControlPosition::Top,
                        },
                        focusCallback);
+  }
+  else if (properties.reason == maki::FocusReason::CLEAR)
+  {
+    // Make sure the other controls are hidden
+    node->hideControl();
+    node->dismissHighlight();
+  }
+  else if (properties.reason == maki::FocusReason::CLEAR_ALL)
+  {
+    // Make sure the other controls are hidden
+    for (auto* item : items())
+      if (auto* nodeItem = qgraphicsitem_cast<NodeItem*>(item); nodeItem)
+      {
+        nodeItem->hideControl();
+        nodeItem->dismissHighlight();
+      }
   }
   else if (properties.reason != maki::FocusReason::UNKNOWN)
   {

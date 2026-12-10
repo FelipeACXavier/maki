@@ -9,8 +9,8 @@ FocusProperties FocusProperties::internal()
   if (const auto* style = oclero::qlementine::appStyle())
   {
     return FocusProperties{
-        .color = style->theme().statusColorInfo,
-        .reason = FocusReason::INTERNAL,
+      .color = style->theme().statusColorInfo,
+      .reason = FocusReason::INTERNAL,
     };
   }
   else
@@ -25,6 +25,16 @@ FocusProperties FocusProperties::fromInfoMessage(const QString& message)
     return FocusProperties{.message = message, .color = style->theme().statusColorInfo, .reason = FocusReason::MESSAGE};
   else
     return FocusProperties{.message = message, .reason = FocusReason::MESSAGE};
+}
+
+FocusProperties FocusProperties::clear()
+{
+  return FocusProperties{.reason = FocusReason::CLEAR};
+}
+
+FocusProperties FocusProperties::clearAll()
+{
+  return FocusProperties{.reason = FocusReason::CLEAR_ALL};
 }
 
 FocusProperties FocusProperties::fromErrorMessage(const QString& message)

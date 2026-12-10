@@ -194,7 +194,7 @@ void CapabilityCallSelector::buildLibraries(const QVector<std::shared_ptr<NodeSa
     if (node->getnodeId() == ConfigKeys::TASK_NODE)
       continue;
 
-    const auto events = SaveInfo::instance().getEventsOfTypeFromNode(node->getid(), {Types::CallType::TRIGGER, Types::CallType::ABORT});
+    const auto events = SaveInfo::instance().getEventsOfTypeFromNode(node->getid(), {Types::CallType::TRIGGER, Types::CallType::ABORT, Types::CallType::IN});
     if (events.isEmpty())
       continue;
 
@@ -241,7 +241,7 @@ void CapabilityCallSelector::selectCapability(const QString& instanceId, const Q
 
   disconnect(mEventCombo, &maki::SelectorWidget::valueChanged, this, nullptr);
   mEventCombo->widget()->clear();
-  for (const auto& event : SaveInfo::instance().getEventsOfTypeFromNode(instanceId, {Types::CallType::TRIGGER, Types::CallType::ABORT}))
+  for (const auto& event : SaveInfo::instance().getEventsOfTypeFromNode(instanceId, {Types::CallType::TRIGGER, Types::CallType::ABORT, Types::CallType::IN}))
     if (!event->getid().isEmpty())
       mEventCombo->addItem(event->getname(), event->getid());
 

@@ -108,6 +108,9 @@ MainWindow::MainWindow(QApplication* app, oclero::qlementine::ThemeManager* them
 
 MainWindow::~MainWindow()
 {
+  notification::gNotificationStream = nullptr;
+  notification::gLongNotificationStream = nullptr;
+
   if (mNotificationManager)
   {
     delete mNotificationManager;
@@ -120,10 +123,11 @@ VoidResult MainWindow::start()
   logging::gSilentLog = false;
   logging::gMinLogLevel = logging::LogLevel::Debugging;
   logging::gSourceName = Config::APPLICATION_NAME.toStdString();
-  logging::gLogToStream = [this](std::chrono::system_clock::time_point ts, logging::LogLevel level, const std::string& source, const std::string& filename,
-                                 const uint32_t& line, const std::string& message) {
-    if (mLogTable)
-      mLogTable->append(level, source, filename, line, message);
+  logging::gLogToStream = [table = QPointer<LogTableWidget>(mLogTable)](std::chrono::system_clock::time_point ts, logging::LogLevel level,
+                                                                        const std::string& source, const std::string& filename, const uint32_t& line,
+                                                                        const std::string& message) {
+    if (table)
+      table->append(level, source, filename, line, message);
   };
 
   notification::gNotificationStream = [this](logging::LogLevel level, const std::string& header, const std::string& message) {
@@ -642,14 +646,13 @@ void MainWindow::bind()
     if (!mTraceabilityService)
       return;
 
-    if (event.state != maki::ExecutionState::Started)
-      return;
-
     const auto elements = mTraceabilityService->resolveToMaki({event.domain, event.artifactId, event.kind, event.id});
     for (const auto& element : elements)
     {
       LOG_INFO("Found match, node: {} flow: {} document: {}", element.id, element.flowId, element.documentId);
-      focusOn(QString::fromStdString(element.id), QString::fromStdString(element.flowId), maki::FocusProperties::fromInfoMessage(QString("%1").arg(event.id)));
+      focusOn(QString::fromStdString(element.id), QString::fromStdString(element.flowId),
+              event.state == maki::ExecutionState::Started ? maki::FocusProperties::fromInfoMessage(QString("%1").arg(event.id))
+                                                           : maki::FocusProperties::clear());
       break;
     }
   });
