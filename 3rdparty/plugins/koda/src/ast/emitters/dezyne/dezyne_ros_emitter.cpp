@@ -246,9 +246,9 @@ std::vector<RosEmitter::PortBinding> RosEmitter::actionPorts(const Capability& c
       event = findEvent(*capability.component, *symbol->origin.sourceSymbol);
 
     result.push_back({
-        .port = symbol->name,
-        .event = event,
-        .call = callForPort(capability, symbol->name),
+      .port = symbol->name,
+      .event = event,
+      .call = callForPort(capability, symbol->name),
     });
   }
 
@@ -262,6 +262,9 @@ void RosEmitter::emitSupportFiles()
   (void)writeFile(mOptions.outputDir / "include" / "blackboard.hh", emitBlackboardHeader());
   (void)writeFile(mOptions.outputDir / "src" / "main.cpp", emitMainCpp());
   (void)writeFile(mOptions.outputDir / "launch" / mOptions.launchFile, emitLaunchPy());
+
+  (void)writeFile(mOptions.outputDir / "include" / "maki_reporter.hh", emitReporterHeader());
+  (void)writeFile(mOptions.outputDir / "src" / "maki_reporter.cc", emitReporterSource());
 
   if (!mOptions.singleLaunch)
     (void)writeFile(mOptions.outputDir / "launch" / ("extra-" + mOptions.launchFile), emitExtraLaunchPy());
@@ -668,6 +671,266 @@ std::string RosEmitter::emitSupervisorSource() const
   return ss.str();
 }
 
+std::string RosEmitter::emitReporterHeader() const
+{
+  return R"(#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace maki
+{
+enum class ExecutionState
+{
+  Started,
+  Succeeded,
+  Failed,
+  Aborted
+};
+
+struct ExecutionEvent
+{
+  char domain[32]{};
+  char artifactId[64]{};
+  char kind[32]{};
+  char id[256]{};
+
+  ExecutionState state = ExecutionState::Started;
+};
+
+static_assert(std::is_trivially_copyable_v<ExecutionEvent>);
+// static_assert(sizeof(ExecutionEvent) == 385);
+
+class MakiExecutionReporter
+{
+public:
+  explicit MakiExecutionReporter(std::string host = "127.0.0.1", std::uint16_t port = 5555);
+  ~MakiExecutionReporter();
+
+  MakiExecutionReporter(const MakiExecutionReporter&) = delete;
+  MakiExecutionReporter& operator=(const MakiExecutionReporter&) = delete;
+
+  void report(const ExecutionEvent& event);
+  bool ensureConnected();
+
+private:
+  enum class ConnectionState
+  {
+    Disconnected,
+    Connecting,
+    Connected
+  };
+
+  bool connectToServer();
+  bool checkConnection();
+  bool sendMessage(const ExecutionEvent& event);
+
+  void disconnect();
+
+  std::string mHost;
+  std::uint16_t mPort;
+
+  int mSocket = -1;
+
+  ConnectionState mState = ConnectionState::Disconnected;
+
+  std::mutex mMutex;
+  std::chrono::steady_clock::time_point mNextConnectionAttempt{};
+  static constexpr auto RECONNECT_INTERVAL = std::chrono::seconds(1);
+  static constexpr auto CONNECTION_TIMEOUT = std::chrono::seconds(2);
+  std::chrono::steady_clock::time_point mConnectionDeadline{};
+};
+}  // namespace maki
+)";
+}
+
+std::string RosEmitter::emitReporterSource() const
+{
+  return R"(
+#include "maki_reporter.hh"
+
+#include <arpa/inet.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <utility>
+
+namespace maki
+{
+
+MakiExecutionReporter::MakiExecutionReporter(std::string host, std::uint16_t port)
+    : mHost(std::move(host))
+    , mPort(port)
+{
+}
+
+MakiExecutionReporter::~MakiExecutionReporter()
+{
+  disconnect();
+}
+
+void MakiExecutionReporter::report(const ExecutionEvent& event)
+{
+  std::unique_lock<std::mutex> lock(mMutex, std::try_to_lock);
+  if (!lock.owns_lock())
+    return;
+
+  // Only send message if the reporter is connected
+  if (mState != ConnectionState::Connected)
+    return;
+
+  if (!sendMessage(event))
+    disconnect();
+}
+
+bool MakiExecutionReporter::ensureConnected()
+{
+  switch (mState)
+  {
+    case ConnectionState::Connected: return true;
+    case ConnectionState::Connecting: return checkConnection();
+    case ConnectionState::Disconnected: return connectToServer();
+  }
+  return false;
+}
+
+bool MakiExecutionReporter::connectToServer()
+{
+  const auto now = std::chrono::steady_clock::now();
+
+  // Avoid repeatedly attempting to connect when MAKI is offline.
+  if (now < mNextConnectionAttempt)
+    return false;
+
+  mNextConnectionAttempt = now + RECONNECT_INTERVAL;
+
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_port = htons(mPort);
+
+  // Numeric IPv4 addresses only, avoiding blocking DNS resolution.
+  if (::inet_pton(AF_INET, mHost.c_str(), &address.sin_addr) != 1)
+    return false;
+
+  mSocket = ::socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+
+  if (mSocket < 0)
+    return false;
+
+  const auto result = ::connect(mSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address));
+
+  if (result == 0)
+  {
+    mState = ConnectionState::Connected;
+    return true;
+  }
+
+  if (errno == EINPROGRESS)
+  {
+    mState = ConnectionState::Connecting;
+    mConnectionDeadline = now + CONNECTION_TIMEOUT;
+
+    return checkConnection();
+  }
+
+  disconnect();
+
+  return false;
+}
+
+bool MakiExecutionReporter::checkConnection()
+{
+  if (mSocket < 0)
+    return false;
+
+  if (std::chrono::steady_clock::now() >= mConnectionDeadline)
+  {
+    disconnect();
+    return false;
+  }
+
+  pollfd descriptor{};
+
+  descriptor.fd = mSocket;
+  descriptor.events = POLLOUT;
+
+  // Zero timeout: never wait for the connection.
+  const auto result = ::poll(&descriptor, 1, 0);
+
+  if (result == 0)
+    return false;
+
+  if (result < 0)
+  {
+    if (errno != EINTR)
+      disconnect();
+
+    return false;
+  }
+
+  int error = 0;
+  socklen_t length = sizeof(error);
+
+  if (::getsockopt(mSocket, SOL_SOCKET, SO_ERROR, &error, &length) < 0 || error != 0 || (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL)))
+  {
+    disconnect();
+    return false;
+  }
+
+  if (!(descriptor.revents & POLLOUT))
+    return false;
+
+  mState = ConnectionState::Connected;
+
+  return true;
+}
+
+bool MakiExecutionReporter::sendMessage(const ExecutionEvent& event)
+{
+  const auto* data =
+  reinterpret_cast<const char*>(&event);
+
+  std::size_t offset = 0;
+
+  while (offset < sizeof(ExecutionEvent))
+  {
+    const auto sent = ::send(
+      mSocket,
+      data + offset,
+      sizeof(ExecutionEvent) - offset,
+                             MSG_NOSIGNAL);
+
+    if (sent <= 0)
+      return false;
+
+    offset += static_cast<std::size_t>(sent);
+  }
+
+  return true;
+}
+
+void MakiExecutionReporter::disconnect()
+{
+  if (mSocket >= 0)
+  {
+    ::close(mSocket);
+    mSocket = -1;
+  }
+
+  mState = ConnectionState::Disconnected;
+}
+
+}  // namespace maki
+)";
+}
+
 std::string RosEmitter::emitGlueHeader(const Capability& cap) const
 {
   std::ostringstream ss;
@@ -704,6 +967,7 @@ std::string RosEmitter::emitGlueSource(const Capability& cap) const
 
   ss << "#include \"" << cap.className << ".hh\"\n";
   ss << "#include \"supervisor.hh\"\n";
+  ss << "#include \"maki_reporter.hh\"\n";
   ss << "#include <dzn/pump.hh>\n";
   ss << "#include <iostream>\n\n";
 
@@ -789,6 +1053,10 @@ std::string RosEmitter::emitGlueSource(const Capability& cap) const
         for (size_t i = 0; i < count; ++i)
           ss << "        dzn_locator.get<Blackboard>().set(\"" << call->outputSlots[i] << "\", " << action.onReturn->arguments[i].name << ");\n";
 
+        const auto emitterBase = std::format("sut.{}.{}.trigger", cap.name, call->targetPort);
+        ss << "        dzn_locator.get<maki::MakiExecutionReporter>().report(maki::ExecutionEvent{\"Dezyne\", \"dezyne\", \"event\", \"" << emitterBase
+           << "\", maki::ExecutionState::Succeeded});\n";
+
         ss << "        " << call->targetPort << "_success();\n";
         ss << "      }\n";
         first = false;
@@ -821,6 +1089,10 @@ std::string RosEmitter::emitGlueSource(const Capability& cap) const
         const auto count = std::min(call->outputSlots.size(), action.onError->arguments.size());
         for (size_t i = 0; i < count; ++i)
           ss << "        dzn_locator.get<Blackboard>().set(\"" << call->outputSlots[i] << "\", " << action.onError->arguments[i].name << ");\n";
+
+        const auto emitterBase = std::format("sut.{}.{}.trigger", cap.name, call->targetPort);
+        ss << "        dzn_locator.get<maki::MakiExecutionReporter>().report(maki::ExecutionEvent{\"Dezyne\", \"dezyne\", \"event\", \"" << emitterBase
+           << "\", maki::ExecutionState::Failed});\n";
 
         ss << "        " << call->targetPort << "_failure();\n";
         ss << "      }\n";
@@ -860,6 +1132,11 @@ std::string RosEmitter::emitGlueSource(const Capability& cap) const
       }
       else
       {
+        // Report the start
+        const auto emitterBase = std::format("sut.{}.{}.trigger", cap.name, port.port);
+        ss << "  dzn_locator.get<maki::MakiExecutionReporter>().report(maki::ExecutionEvent{\"Dezyne\", \"dezyne\", \"event\", \"" << emitterBase
+           << "\", maki::ExecutionState::Started});\n";
+
         ss << "  mActivePort = \"" << port.port << "\";\n";
         ss << "  auto result = supervisor->" << cap.name << port.event->name << "(" << emitCallArguments(cap, port) << ");\n";
         ss << std::format("  RCLCPP_INFO(supervisor->get_logger(), \"Trigger after: {}\");\n", port.port);
@@ -1266,6 +1543,7 @@ std::string RosEmitter::emitMainCpp() const
   ss << "#include <memory>\n";
   ss << "#include <rclcpp/rclcpp.hpp>\n\n";
   ss << "#include \"supervisor.hh\"\n";
+  ss << "#include \"maki_reporter.hh\"\n";
   ss << "#include \"blackboard.hh\"\n\n";
 
   for (const auto& task : mTasks)
@@ -1307,13 +1585,17 @@ std::string RosEmitter::emitMainCpp() const
   ss << "{\n";
   ss << "  rclcpp::init(argc, argv);\n";
   ss << "  Blackboard blackboard;\n";
+  ss << "  maki::MakiExecutionReporter reporter;\n";
   ss << "  auto node = std::make_shared<Supervisor>();\n";
   for (const auto& task : mTasks)
   {
     ss << std::format("  auto system = std::make_shared<{}>(\n", task.className);
-    ss << "    locator.set(runtime).set(nullstream).set(node).set(blackboard));\n";
+    ss << "    locator.set(runtime).set(nullstream).set(node).set(blackboard).set(reporter));\n";
   }
   ss << "\n";
+  ss << "  if (!reporter.ensureConnected())\n";
+  ss << "    std::cout << \"Running without report\" << std::endl;\n ";
+
   ss << "  // Populate the blackboard with the mission parameters\n";
   ss << "  populateBlackboard(blackboard);\n\n";
   ss << "  system->api.out.success = [] {\n";
@@ -1561,7 +1843,7 @@ void RosEmitter::collectDrive(Capability& cap)
   // Constructor - These are the actions necessary for the correct construction of this capability
   cap.supervisorCtor.push_back("nav_client_ = ");
   cap.supervisorCtor.push_back(
-      std::format("    rclcpp_action::create_client<nav2_msgs::action::NavigateToPose>(this, \"navigate_to_pose\", {});", mOptions.callbackGroup));
+    std::format("    rclcpp_action::create_client<nav2_msgs::action::NavigateToPose>(this, \"navigate_to_pose\", {});", mOptions.callbackGroup));
   cap.supervisorCtor.push_back("initialpose_pub_ = create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(\"/initialpose\", 10);");
   cap.supervisorCtor.push_back("amcl_pose_sub_ = create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(\"/amcl_pose\", 10,");
   cap.supervisorCtor.push_back("    [this](const geometry_msgs::msg::PoseWithCovarianceStamped::SharedPtr) {\n");
@@ -1714,7 +1996,7 @@ void RosEmitter::collectDrive(Capability& cap)
 
   cap.supervisorMethods.push_back("  // Publish a few times (helps in sim/launch races)");
   cap.supervisorMethods.push_back(
-      "  RCLCPP_INFO(get_logger(), \"Publishing initial pose at(%.2f, %.2f, yaw = %.2f rad) in %s.\", x, y, yaw, map_frame.c_str());");
+    "  RCLCPP_INFO(get_logger(), \"Publishing initial pose at(%.2f, %.2f, yaw = %.2f rad) in %s.\", x, y, yaw, map_frame.c_str());");
   cap.supervisorMethods.push_back("  for (int i = 0; i < 10; ++i)");
   cap.supervisorMethods.push_back("  {");
   cap.supervisorMethods.push_back("    msg.header.stamp = now();");
@@ -1898,7 +2180,7 @@ void RosEmitter::collectApproach(Capability& cap)
     cap.supervisorMethods.push_back("              cam_pose.header.frame_id.c_str(), target_frame.c_str(),");
     cap.supervisorMethods.push_back("              cam_pose.pose.position.x, cam_pose.pose.position.y, cam_pose.pose.position.z,");
     cap.supervisorMethods.push_back(
-        "              cam_pose.pose.orientation.x, cam_pose.pose.orientation.y, cam_pose.pose.orientation.z, cam_pose.pose.orientation.w);\n");
+      "              cam_pose.pose.orientation.x, cam_pose.pose.orientation.y, cam_pose.pose.orientation.z, cam_pose.pose.orientation.w);\n");
 
     cap.supervisorMethods.push_back("  try");
     cap.supervisorMethods.push_back("  {");
@@ -1912,8 +2194,8 @@ void RosEmitter::collectApproach(Capability& cap)
     cap.supervisorMethods.push_back("}\n");
 
     {
-      cap.supervisorMethods.push_back(std::format(
-          "Result {}::dockWithOdom(const geometry_msgs::msg::PoseStamped& cam_pose, double standoff_m, double timeout_s)", mOptions.supervisorClass));
+      cap.supervisorMethods.push_back(
+        std::format("Result {}::dockWithOdom(const geometry_msgs::msg::PoseStamped& cam_pose, double standoff_m, double timeout_s)", mOptions.supervisorClass));
       cap.supervisorMethods.push_back("{");
       cap.supervisorMethods.push_back("  // 1. Get marker pose in odom frame");
       cap.supervisorMethods.push_back("  auto opt = lookupMarkerIn(cam_pose, \"odom\");");
@@ -1945,7 +2227,7 @@ void RosEmitter::collectApproach(Capability& cap)
       cap.supervisorMethods.push_back("    const double target_x = marker_in_odom.pose.position.x - standoff_m * ux;");
       cap.supervisorMethods.push_back("    const double target_y = marker_in_odom.pose.position.y - standoff_m * uy;");
       cap.supervisorMethods.push_back(
-          "    RCLCPP_INFO(get_logger(), \"Dock goal in odom : (%.3f, %.3f, %.1f°)\", target_x, target_y, target_yaw * 180 / M_PI);");
+        "    RCLCPP_INFO(get_logger(), \"Dock goal in odom : (%.3f, %.3f, %.1f°)\", target_x, target_y, target_yaw * 180 / M_PI);");
       cap.supervisorMethods.push_back("    RCLCPP_INFO(get_logger(), \"Position in odom : (%.3f, %.3f, %.1f°)\", current_pose->x, current_pose->y, "
                                       "current_pose->yaw * 180 / M_PI);\n");
       cap.supervisorMethods.push_back("    const double k_lin = 0.8;");
@@ -2189,7 +2471,7 @@ void RosEmitter::collectObjectDetection(Capability& cap)
     cap.supervisorMethods.push_back("  const double size_m = get_parameter(\"aruco_size_m\").as_double();");
     cap.supervisorMethods.push_back("  const double tol_m = get_parameter(\"arrival_tolerance_m\").as_double();");
     cap.supervisorMethods.push_back(
-        "  RCLCPP_INFO(get_logger(), \"Checking ArUco id=%d within %.2f size and %.2fm tolerance...\", target_id, size_m, tol_m);\n");
+      "  RCLCPP_INFO(get_logger(), \"Checking ArUco id=%d within %.2f size and %.2fm tolerance...\", target_id, size_m, tol_m);\n");
 
     cap.supervisorMethods.push_back("  {");
     cap.supervisorMethods.push_back("    std::unique_lock<std::mutex> lk(img_mtx_);");
@@ -2351,7 +2633,7 @@ void RosEmitter::collectGrip(Capability& cap)
   // Start - Here we add any start up actions needed by this capability
   cap.supervisorStart.push_back("if (arm_mgi_ == nullptr){ ");
   cap.supervisorStart.push_back(
-      "  arm_mgi_ = std::make_shared<moveit::planning_interface::MoveGroupInterface>(shared_from_this(), get_parameter(\"arm_group\").as_string());");
+    "  arm_mgi_ = std::make_shared<moveit::planning_interface::MoveGroupInterface>(shared_from_this(), get_parameter(\"arm_group\").as_string());");
   cap.supervisorStart.push_back("  arm_mgi_->setEndEffectorLink(get_parameter(\"eef_link\").as_string());");
   cap.supervisorStart.push_back("}");
   cap.supervisorStart.push_back("if (gripper_mgi_ == nullptr){ ");
@@ -2403,7 +2685,7 @@ void RosEmitter::collectGrip(Capability& cap)
     cap.supervisorMethods.push_back("    arm_mgi_->setPlanningTime(10.0);");
     cap.supervisorMethods.push_back("    arm_mgi_->setNumPlanningAttempts(10);\n");
     cap.supervisorMethods.push_back(
-        "    arm_mgi_->setPositionTarget(goal.pose.position.x, goal.pose.position.y, goal.pose.position.z, arm_mgi_->getEndEffectorLink());\n");
+      "    arm_mgi_->setPositionTarget(goal.pose.position.x, goal.pose.position.y, goal.pose.position.z, arm_mgi_->getEndEffectorLink());\n");
     cap.supervisorMethods.push_back("    moveit::planning_interface::MoveGroupInterface::Plan plan;");
 
     cap.supervisorMethods.push_back("    auto planResult = arm_mgi_->plan(plan);");
@@ -2482,7 +2764,7 @@ void RosEmitter::collectGrip(Capability& cap)
   }
 
   cap.supervisorMethods.push_back(
-      std::format("geometry_msgs::msg::PoseStamped {}::applyToolOffset(const geometry_msgs::msg::PoseStamped& at_marker)", mOptions.supervisorClass));
+    std::format("geometry_msgs::msg::PoseStamped {}::applyToolOffset(const geometry_msgs::msg::PoseStamped& at_marker)", mOptions.supervisorClass));
   cap.supervisorMethods.push_back("{");
   cap.supervisorMethods.push_back("  auto offs_xyz = get_parameter(\"target_offset_xyz\").as_double_array();");
   cap.supervisorMethods.push_back("  auto offs_rpy = get_parameter(\"target_offset_rpy\").as_double_array();\n");
@@ -2491,7 +2773,7 @@ void RosEmitter::collectGrip(Capability& cap)
   cap.supervisorMethods.push_back("              at_marker.header.frame_id.c_str(),");
   cap.supervisorMethods.push_back("              at_marker.pose.position.x, at_marker.pose.position.y, at_marker.pose.position.z,");
   cap.supervisorMethods.push_back(
-      "              at_marker.pose.orientation.x, at_marker.pose.orientation.y, at_marker.pose.orientation.z, at_marker.pose.orientation.w);\n");
+    "              at_marker.pose.orientation.x, at_marker.pose.orientation.y, at_marker.pose.orientation.z, at_marker.pose.orientation.w);\n");
   cap.supervisorMethods.push_back("  geometry_msgs::msg::PoseStamped tgt = at_marker;  // same frame_id (base_footprint)");
   cap.supervisorMethods.push_back("  // 1) Position offset in base_footprint (world) axes");
   cap.supervisorMethods.push_back("  tgt.pose.position.x = offs_xyz[0];");
@@ -2626,21 +2908,21 @@ void RosEmitter::collectBatteryMonitor(Capability& cap)
       cap.supervisorMethods.push_back("  if (battery_sub_)\n"
                                       "    return Result::Success;\n");
       cap.supervisorMethods.push_back(
-          std::format("  battery_sub_ = create_subscription<sensor_msgs::msg::BatteryState>(\n"
-                      "        \"/battery/state\", rclcpp::SensorDataQoS(), [this, {}](sensor_msgs::msg::BatteryState::SharedPtr msg) {{\n"
-                      "          if (!std::isfinite(msg->percentage) || msg->percentage < 0.0) return;\n"
-                      "          bool next = low_;\n"
-                      "          if (!low_ && msg->percentage <= {}) next = true;\n"
-                      "          if (low_ && msg->percentage >= {} + 0.05) next = false;\n"
-                      "          if (next != low_) {{\n"
-                      "            RCLCPP_INFO(get_logger(), \"Battery low? %d %d\", low_, next);\n"
-                      "            low_ = next;\n"
-                      "            if (low_ && {}_{})\n"
-                      "               {}_{}();\n"
-                      "          }}\n"
-                      "          RCLCPP_INFO(get_logger(), \" Battery %.1f%% -> %s \", msg->percentage * 100.0, low_ ? \" LOW \" : \" OK \");\n"
-                      "        }});",
-                      thresholdName, thresholdName, thresholdName, cap.name, onReturn->name, cap.name, onReturn->name));
+        std::format("  battery_sub_ = create_subscription<sensor_msgs::msg::BatteryState>(\n"
+                    "        \"/battery/state\", rclcpp::SensorDataQoS(), [this, {}](sensor_msgs::msg::BatteryState::SharedPtr msg) {{\n"
+                    "          if (!std::isfinite(msg->percentage) || msg->percentage < 0.0) return;\n"
+                    "          bool next = low_;\n"
+                    "          if (!low_ && msg->percentage <= {}) next = true;\n"
+                    "          if (low_ && msg->percentage >= {} + 0.05) next = false;\n"
+                    "          if (next != low_) {{\n"
+                    "            RCLCPP_INFO(get_logger(), \"Battery low? %d %d\", low_, next);\n"
+                    "            low_ = next;\n"
+                    "            if (low_ && {}_{})\n"
+                    "               {}_{}();\n"
+                    "          }}\n"
+                    "          RCLCPP_INFO(get_logger(), \" Battery %.1f%% -> %s \", msg->percentage * 100.0, low_ ? \" LOW \" : \" OK \");\n"
+                    "        }});",
+                    thresholdName, thresholdName, thresholdName, cap.name, onReturn->name, cap.name, onReturn->name));
       cap.supervisorMethods.push_back("  return Result::Success;");
       cap.supervisorMethods.push_back("}\n");
 
@@ -2663,20 +2945,20 @@ void RosEmitter::collectBatteryMonitor(Capability& cap)
       cap.supervisorMethods.push_back("  if (!charging_sub_)");
       cap.supervisorMethods.push_back("  {");
       cap.supervisorMethods.push_back(
-          std::format("    charging_sub_ = create_subscription<sensor_msgs::msg::BatteryState>(\n"
-                      "          \"/battery/state\", rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::BatteryState::SharedPtr msg) {{\n"
-                      "            if (!std::isfinite(msg->percentage) || msg->percentage < 0.0) return;\n"
-                      "            if (!charging_) return;\n"
-                      "            if (msg->percentage >= 0.4 && {}_{})\n"
-                      "            {{"
-                      "              charging_ = false;"
-                      "              {}_{}();\n"
-                      "              auto tmp = charging_sub_;\n"
-                      "              charging_sub_.reset();\n"
-                      "            }}"
-                      "            RCLCPP_INFO(get_logger(), \" Battery during charge: %.1f%%\", msg->percentage * 100.0);\n"
-                      "          }});",
-                      cap.name, onReturn->name, cap.name, onReturn->name));
+        std::format("    charging_sub_ = create_subscription<sensor_msgs::msg::BatteryState>(\n"
+                    "          \"/battery/state\", rclcpp::SensorDataQoS(), [this](sensor_msgs::msg::BatteryState::SharedPtr msg) {{\n"
+                    "            if (!std::isfinite(msg->percentage) || msg->percentage < 0.0) return;\n"
+                    "            if (!charging_) return;\n"
+                    "            if (msg->percentage >= 0.4 && {}_{})\n"
+                    "            {{"
+                    "              charging_ = false;"
+                    "              {}_{}();\n"
+                    "              auto tmp = charging_sub_;\n"
+                    "              charging_sub_.reset();\n"
+                    "            }}"
+                    "            RCLCPP_INFO(get_logger(), \" Battery during charge: %.1f%%\", msg->percentage * 100.0);\n"
+                    "          }});",
+                    cap.name, onReturn->name, cap.name, onReturn->name));
       cap.supervisorMethods.push_back("  }");
       cap.supervisorMethods.push_back("  double dx = (charger_pose.pose.position.x - pose.pose.position.x);");
       cap.supervisorMethods.push_back("  double dy = (charger_pose.pose.position.y - pose.pose.position.y);");

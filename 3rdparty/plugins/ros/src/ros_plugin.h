@@ -24,11 +24,11 @@ public:
 
   Result<maki::PipelineArtifact> buildRosProject(const maki::PipelineArtifact& artifact, const QDir& outputFolder, const QString& rosFolder,
                                                  maki::IPipeline* pipeline);
-  Result<maki::PipelineArtifact> launchRosProject(const maki::PipelineArtifact& artifact, const QDir& outputFolder, const QString& rosFolder,
-                                                  maki::IPipeline* pipeline);
+  Result<maki::PipelineArtifact> launchRosProject(const maki::PipelineArtifact& artifact, const QDir& outputFolder, maki::IPipeline* pipeline);
 
 private:
   void buildSettings() override;
+  VoidResult launchRviz();
 };
 
 }  // namespace maki

@@ -149,6 +149,8 @@ private:
   std::string emitBlackboardHeader() const;
   std::string emitAlarmHeader() const;
   std::string emitAlarmSource() const;
+  std::string emitReporterHeader() const;
+  std::string emitReporterSource() const;
 
   std::string emitCMakeLists() const;
   std::string emitPackageXml() const;

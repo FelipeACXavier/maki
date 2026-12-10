@@ -53,18 +53,11 @@ maki::ResultArtifacts RosLaunch::run(const maki::PipelineContext& context, const
   if (artifacts.isEmpty())
     return maki::ResultArtifacts::Failed("No artifacts available, requires \"ros-executable\"");
 
-  if (!parameters.contains(ROS_FOLDER))
-    return maki::ResultArtifacts::Failed("No ROS folder provided");
-
-  auto rosFolder = parameters.at(ROS_FOLDER).toString();
-  if (!QDir(rosFolder).exists())
-    return maki::ResultArtifacts::Failed("ROS folder '{}' does no exist", rosFolder);
-
   // Generate files
   // If there are multiple artifacts, use the latest one
   const auto project = artifacts.at(artifacts.size() > 1 ? artifacts.size() - 1 : 0);
 
-  auto generated = mGenerator->launchRosProject(project, context.buildDir, rosFolder, pipeline);
+  auto generated = mGenerator->launchRosProject(project, context.buildDir, pipeline);
   if (!generated)
     return maki::ResultArtifacts::Failed(generated.ErrorMessage());
 
