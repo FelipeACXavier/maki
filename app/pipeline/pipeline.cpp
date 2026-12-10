@@ -10,6 +10,11 @@
 #include <QVBoxLayout>
 #include <oclero/qlementine/widgets/Label.hpp>
 
+#ifdef Q_OS_UNIX
+#include <signal.h>
+#include <sys/types.h>
+#endif
+
 #include "ipipeline.h"
 #include "logging.h"
 #include "macros.h"
@@ -65,14 +70,15 @@ bool Pipeline::isRunning() const
 
 VoidResult Pipeline::abort(bool syncAbort)
 {
-  // Cancellation is also valid between processes/groups. In that case there
-  // is no active QProcess, but there may still be queued commands.
   {
     std::unique_lock<std::mutex> lock(mStateMutex);
+
     if (mState == State::Aborting && !syncAbort)
       return VoidResult();
+
     if (mState == State::Idle)
       return VoidResult();
+
     mState = State::Aborting;
   }
 
@@ -83,37 +89,67 @@ VoidResult Pipeline::abort(bool syncAbort)
   }
 
   QPointer<QProcess> process = mRunningProcess->process;
+
   if (process->state() == QProcess::NotRunning)
   {
     finishAbort();
-    return {};
+    return VoidResult();
+  }
+
+  // Retrieve the process-specific shutdown configuration.
+  const int timeout = process->property("abortTimeoutMs").isValid() ? process->property("abortTimeoutMs").toInt() : 2500;
+  const auto signal = process->property("abortSignal");
+
+// TODO: Make this an option when registering the process
+// Request graceful termination.
+#ifdef Q_OS_UNIX
+  if (signal.isValid() && process->processId() > 0)
+  {
+    const auto pid = process->processId();
+    const int result = ::kill(static_cast<pid_t>(pid), SIGINT);
+
+    LOG_DEBUG("Sending SIGINT to PID {}: result {}", pid, result);
+    if (result != 0)
+    {
+      LOG_DEBUG("SIGINT to PID {} failed: {}, terminating", pid, result);
+      process->terminate();
+    }
+  }
+  else
+#endif
+  {
+    LOG_INFO("Terminating process");
+    process->terminate();
   }
 
   if (syncAbort)
   {
-    process->terminate();
-    if (process && !process->waitForFinished(2500))
+    if (process && process->state() != QProcess::NotRunning && !process->waitForFinished(timeout))
     {
-      process->kill();
-      if (process && !process->waitForFinished(2500))
-        return VoidResult::Failed("Failed to stop process after SIGKILL");
+      if (process && process->state() != QProcess::NotRunning)
+      {
+        process->kill();
+
+        if (process && !process->waitForFinished(2500))
+          return VoidResult::Failed("Failed to stop process after SIGKILL");
+      }
     }
-    // onFinished() may already have finalized the abort.
+
     finishAbort();
   }
   else
   {
-    process->terminate();
-    // Never capture an unguarded QProcess* in a delayed callback.
-    QTimer::singleShot(2500, this, [process]() {
+    QTimer::singleShot(timeout, this, [process]() {
+      LOG_INFO("Timeout, trying to kill process");
       if (process && process->state() != QProcess::NotRunning)
+      {
+        LOG_INFO("Timeout, killing process");
         process->kill();
+      }
     });
-    // onFinished() is already connected in add(); it is our only asynchronous
-    // terminal path. If terminate() synchronously stopped the process, the
-    // finished signal will report it (or the NotRunning case is handled here).
   }
-  return {};
+
+  return VoidResult();
 }
 
 void Pipeline::finishAbort()

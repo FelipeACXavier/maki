@@ -63,7 +63,7 @@ private:
 
   QWidget* progressWidget() const;
   void refreshProgress(bool error = false);
-  void queueProgressRefresh();
+  void queueProgressRefresh(bool forceUpdate = false);
 };
 
 }  // namespace maki

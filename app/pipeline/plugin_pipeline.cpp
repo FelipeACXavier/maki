@@ -53,7 +53,7 @@ PluginPipeline::PluginPipeline(QObject* parent)
     connect(runner, &Pipeline::finishedLast, this, [this, nodeId](const Pipeline::Info& info, int, const QString&) {
       mRunners[nodeId] = nullptr;
       mCompletedProcessInfo.insert(nodeId, info);
-      queueProgressRefresh();
+      queueProgressRefresh(true);
     });
 
     emit runnerPipelineCreated(actionId, nodeId, runner);
@@ -159,15 +159,15 @@ VoidResult PluginPipeline::run(const PipelineGraph& graph, const PipelineContext
   return mScheduler->run(graph, executionContext);
 }
 
-void PluginPipeline::queueProgressRefresh()
+void PluginPipeline::queueProgressRefresh(bool forceUpdate)
 {
   if (mRefreshQueued)
     return;
 
   mRefreshQueued = true;
-  QTimer::singleShot(0, this, [this]() {
+  QTimer::singleShot(0, this, [this, forceUpdate]() {
     mRefreshQueued = false;
-    if (mScheduler->isRunning())
+    if (mScheduler->isRunning() || forceUpdate)
       refreshProgress();
   });
 }
