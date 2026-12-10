@@ -8,7 +8,7 @@ ARG NODE_VERSION=23.8.0
 ARG NVM_VERSION=v0.40.2
 ARG USERNAME=ubuntu
 ARG HOME=/home/${USERNAME}
-ARG TOOLCHAIN_FILE=toolchain-mingw64.cmake
+ARG DOXYGEN_VERSION=1.18.0
 
 # -----------------------------------------------------------------------------------------------------------
 # Essential packages
@@ -154,11 +154,33 @@ RUN ./build.sh
 # Install KODA
 USER ${USERNAME}
 WORKDIR ${HOME}
-RUN wget https://update.rascal-mpl.org/console/rascal-0.40.9.jar -O rascal-0.40.9.jar
-# Rascal can now be used with:
-# java -jar ~/rascal-0.40.9.jar Main.rsc <input>  <output>
 
-RUN git clone https://github.com/FelipeACXavier/KODA.git
+# Install antlr
+RUN git clone \
+  --depth 1 \
+  --branch ${ANTLR_VERSION} \
+  https://github.com/antlr/antlr4.git \
+  /tmp/antlr4 \
+ && cmake \
+  -S /tmp/antlr4/runtime/Cpp \
+  -B /tmp/antlr4-build \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX=/usr/local \
+  -DANTLR_BUILD_CPP_TESTS=OFF \
+ && cmake --build /tmp/antlr4-build -j 4
+
+USER root
+WORKDIR ${HOME}
+RUN cmake --install /tmp/antlr4-build \
+ && rm -rf /tmp/antlr4 /tmp/antlr4-build
+
+# Install doxygen
+RUN wget -q "https://sourceforge.net/projects/doxygen/files/rel-${DOXYGEN_VERSION}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz/download" -O /tmp/doxygen.tar.gz \
+ && tar -xzf /tmp/doxygen.tar.gz -C /tmp \
+ && cp /tmp/doxygen-${DOXYGEN_VERSION}/bin/doxygen /usr/local/bin/doxygen \
+ && chmod +x /usr/local/bin/doxygen \
+ && rm -rf /tmp/doxygen.tar.gz /tmp/doxygen-${DOXYGEN_VERSION} \
+ && doxygen --version
 
 # -----------------------------------------------------------------------------------------------------------
 # ROS Setup
@@ -168,7 +190,7 @@ RUN echo 'source /opt/ros/${ROS_DISTRO}/setup.bash'  >> /home/${USERNAME}/.bashr
  && echo 'mkdir -p "$XDG_RUNTIME_DIR"; chmod 700 "$XDG_RUNTIME_DIR"' >> /home/${USERNAME}/.bashrc
 
 RUN echo "function custom_prompt() {" >> /home/${USERNAME}/.bashrc \
- && echo "  PS1='\\[\\e[32m\\]\\u@\\h\\[\\e[00m\\]:\\[\\e[34m\\]\\w \\[\\e[93m\\][docker:maki-ros]\\[\\e[00m\\]\\n> '" >> /home/${USERNAME}/.bashrc \
+ && echo "  PS1='\\[\\e[32m\\]\\u@\\h\\[\\e[00m\\]:\\[\\e[34m\\]\\w \\[\\e[93m\\][docker:maki-jazzy]\\[\\e[00m\\]\\n> '" >> /home/${USERNAME}/.bashrc \
  && echo "}" >> /home/${USERNAME}/.bashrc \
  && echo "PROMPT_DIRTRIM=2" >> /home/${USERNAME}/.bashrc \
  && echo "PROMPT_COMMAND=\"custom_prompt\"" >> /home/${USERNAME}/.bashrc
