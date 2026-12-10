@@ -5,11 +5,13 @@
 #include "app_configs.h"
 #include "iui.h"
 #include "logging.h"
+#include "notifications.h"
 #include "plugin_view.h"
 
-PluginTab::PluginTab(QMenu* menu, QObject* parent)
+PluginTab::PluginTab(QMenu* menu, QMenu* toolsMenu, QObject* parent)
     : QObject(parent)
     , mMenu(menu)
+    , mToolsMenu(toolsMenu)
 {
 }
 
@@ -230,6 +232,70 @@ void PluginTab::deregisterPlugin(const QString& name)
   // Remove the plugin from the list
   delete tab->view;
   mTabs.remove(name);
+}
+
+void PluginTab::registerTools(const QString& name, const QVector<maki::Tool>& tools)
+{
+  if (tools.isEmpty())
+    return;
+
+  const auto externalSection = tr("External Tools");
+  auto* section = findToolSection(externalSection);
+  if (!section)
+    mToolsMenu->addSection(externalSection);
+
+  auto* menu = mToolsMenu->addMenu(name);
+  for (const auto& tool : tools)
+  {
+    auto* action = menu->addAction(tool.icon, tool.name);
+    action->setToolTip(tool.description);
+
+    mTools.insert(tool.id, tool);
+
+    connect(action, &QAction::triggered, this, [this, id = tool.id] {
+      auto result = openTool(id);
+      if (!result.IsSuccess())
+        NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}", result.ErrorMessage());
+    });
+  }
+}
+
+VoidResult PluginTab::openTool(const QString& id) const
+{
+  const auto it = mTools.constFind(id);
+  if (it == mTools.cend())
+    return VoidResult::Failed("Tool '{}' not found", id);
+
+  const auto& tool = it.value();
+
+  if (const auto* internal = std::get_if<maki::Tool::InternalTool>(&tool.implementation))
+  {
+    if (!internal->create)
+      return VoidResult::Failed("Tool '{}' has no factory", id);
+
+    // emit openInternalToolRequested(tool);
+
+    return VoidResult();
+  }
+
+  if (const auto* external = std::get_if<maki::Tool::ExternalTool>(&tool.implementation))
+  {
+    if (!external->launch)
+      return VoidResult::Failed("Tool '{}' has no launcher", id);
+
+    return external->launch();
+  }
+
+  return VoidResult::Failed("Unsupported tool '{}'", id);
+}
+
+QAction* PluginTab::findToolSection(const QString& name) const
+{
+  for (auto* action : mToolsMenu->actions())
+    if (action && action->isSeparator() && action->text() == name)
+      return action;
+
+  return nullptr;
 }
 
 void PluginTab::addTab(const QString& name, QWidget* tabWidget)

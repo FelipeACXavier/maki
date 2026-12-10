@@ -1,5 +1,6 @@
 #pragma once
 #include <QGraphicsScene>
+#include <QIcon>
 #include <QPalette>
 
 #include "result.h"
@@ -163,6 +164,26 @@ struct Theme
   bool operator==(const Theme& other) const = default;
 };
 
+struct Tool
+{
+  QString id;
+  QString name;
+  QString description;
+  QIcon icon;
+
+  struct InternalTool
+  {
+    std::function<QWidget*(QWidget* parent)> create;
+  };
+
+  struct ExternalTool
+  {
+    std::function<VoidResult()> launch;
+  };
+
+  std::variant<InternalTool, ExternalTool> implementation;
+};
+
 class IUI
 {
 public:
@@ -172,6 +193,7 @@ public:
   virtual Theme currentTheme() = 0;
   virtual void registerPlugin(const QString& name, std::function<VoidResult(QGraphicsScene* scene)> callback) = 0;
   virtual void deregisterPlugin(const QString& name) = 0;
+  virtual void registerTools(const QString& name, const QVector<Tool>& tool) = 0;
 
   virtual void addTab(const QString& name, QWidget* tabWidget) = 0;
   virtual void closeTab(const QString& name, QWidget* tabWidget) = 0;

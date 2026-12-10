@@ -42,6 +42,7 @@ namespace maki
 {
 class PluginPipeline;
 class TraceabilityService;
+class IExecutionReceiver;
 }  // namespace maki
 
 /**
@@ -114,6 +115,7 @@ private:
   NotificationManager* mNotificationManager = nullptr;  /// Pointer to the notification manager.
   Logger* mLogger = nullptr;                            /// Pointer to the logger.
   maki::PluginPipeline* mPluginPipeline = nullptr;
+  maki::IExecutionReceiver* mMonitoringServer = nullptr;
 
   oclero::qlementine::ThemeManager* mThemeManager;  /// Pointer to the theme manager.
 

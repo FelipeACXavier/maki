@@ -32,6 +32,8 @@ file(GLOB SYSTEM_FILES
   ${CMAKE_CURRENT_SOURCE_DIR}/system/undo_commands/*.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/system/tutorials/*.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/system/tutorials/tours/*.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/system/monitoring/iexecution_receiver.h
+  ${CMAKE_CURRENT_SOURCE_DIR}/system/monitoring/*.cpp
 )
 
 qt_add_executable(${APPLICATION_NAME}
@@ -92,6 +94,7 @@ target_link_libraries(${APPLICATION_NAME} PRIVATE
     Qt6::Svg
     Qt6::SvgWidgets
     Qt6::Core5Compat
+    Qt6::Network
     QuaZip::QuaZip
     qlementine
     libcommon

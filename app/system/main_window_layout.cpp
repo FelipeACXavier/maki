@@ -655,31 +655,19 @@ void MainWindowLayout::buildMenuBar()
 
   // ----------------------------------------------------------
   // Tools menu
-  QMenu* tools = mMenuBar->addMenu(tr("Tools"));
-  mTranslatable.push_back({tools, "Tools"});
+  mToolsMenu = mMenuBar->addMenu(tr("Tools"));
+  mTranslatable.push_back({mToolsMenu, "Tools"});
 
-  mGeneratorMenu = new QMenu(tr("Generator"));
-  mGeneratorMenu->setIcon(iconFromTheme("tool-magic-symbolic"));
-  mTranslatable.push_back({mGeneratorMenu, "Generator"});
-  tools->addMenu(mGeneratorMenu);
-
-  mActionGenerate = new QAction(iconFromTheme("document-edit-decrypt-verify"), tr("Verify"), this);
-  mTranslatable.push_back({mActionGenerate, "Verify"});
-  tools->addAction(mActionGenerate);
-
-  mActionSimulate = new QAction(iconFromTheme("exaile-play"), tr("Simulate"), this);
-  mTranslatable.push_back({mActionSimulate, "Simulate"});
-  tools->addAction(mActionSimulate);
-
+  mToolsMenu->addSection(tr("Native"));
   mActionToggleGrid = new QAction(iconFromTheme("grid-rectangular"), tr("Toggle Grid"), this);
   mTranslatable.push_back({mActionToggleGrid, "Toggle Grid"});
   mActionToggleGrid->setEnabled(false);
-  tools->addAction(mActionToggleGrid);
+  mToolsMenu->addAction(mActionToggleGrid);
 
   mActionToggleSnapToGrid = new QAction(iconFromTheme("snap"), tr("Toggle Snap to Grid"), this);
   mTranslatable.push_back({mActionToggleSnapToGrid, "Toggle Snap to Grid"});
   mActionToggleSnapToGrid->setEnabled(false);
-  tools->addAction(mActionToggleSnapToGrid);
+  mToolsMenu->addAction(mActionToggleSnapToGrid);
 
   // ----------------------------------------------------------
   // Help menu

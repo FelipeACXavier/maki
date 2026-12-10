@@ -2348,13 +2348,16 @@ void Canvas::focusOnNode(const QString& nodeId, const maki::FocusProperties& pro
       canvas->parentView()->zoomToRect(node->focusRect(), 100);
   };
 
+  // Make sure the other controls are hidden
+  for (auto& item : items())
+    if (auto* nodeItem = qgraphicsitem_cast<NodeItem*>(item); nodeItem && nodeItem->id() != node->id())
+    {
+      nodeItem->hideControl();
+      nodeItem->dismissHighlight();
+    }
+
   if (properties.reason == maki::FocusReason::SIMULATION)
   {
-    // Make sure the other controls are hidden
-    for (auto& item : items())
-      if (auto* nodeItem = qgraphicsitem_cast<NodeItem*>(item); nodeItem && nodeItem->id() != node->id())
-        nodeItem->hideControl();
-
     node->showControls(properties.widget,
                        ControlProperties{
                          .fadingMode = ControlProperties::FadingMode::NoFade,

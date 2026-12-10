@@ -46,6 +46,7 @@ set(QT_REQUIRED_PACKAGES
   Widgets
   Test
   Core5Compat
+  Network
   SvgWidgets
   LinguistTools
 )

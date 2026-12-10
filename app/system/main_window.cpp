@@ -43,6 +43,7 @@
 #include "logger.h"
 #include "logging.h"
 #include "macros.h"
+#include "monitoring/tcp_execution_receiver.h"
 #include "notifications.h"
 #include "pipeline/pipeline.h"
 #include "pipeline/pipeline_graph.h"
@@ -158,8 +159,9 @@ VoidResult MainWindow::start()
   mLogger = new Logger(this);
   mNotificationManager = new NotificationManager(mEditorWorkspace, this);
   mPluginManager = std::make_unique<PluginManager>(mPipeline, this);
+  mMonitoringServer = new maki::TcpExecutionReceiver(5555, QHostAddress::LocalHost, this);
 
-  mPluginTab = new PluginTab(mSpecialTabsMenu, this);
+  mPluginTab = new PluginTab(mSpecialTabsMenu, mToolsMenu, this);
 
   mMissionParameters->documentUpdated();
 
@@ -352,17 +354,15 @@ void MainWindow::bind()
 
     LOG_TRACE("Focused on: {}", fw->metaObject()->className());
     // 1) If focus is in the node library panel -> search there
-    if (auto* lib = IN_TYPE(fw, QScrollArea); lib == mStructureScrollArea || lib == mBehaviourScrollArea)
+    if (auto* lib = IN_TYPE(fw, QTabWidget); lib == mPalette)
     {
       // For now, we only search in the structure tab
-      LOG_DEBUG("Finding in palette");
       mPaletteSearch->show();
       mPaletteSearch->widget()->setFocus(Qt::ShortcutFocusReason);
       return;
     }
     else if (auto* search = IN_TYPE(fw, maki::SearchWidget); search == mPaletteSearch)
     {
-      LOG_DEBUG("Finding in palette");
       mPaletteSearch->show();
       mPaletteSearch->widget()->setFocus(Qt::ShortcutFocusReason);
       return;
@@ -371,12 +371,10 @@ void MainWindow::bind()
     else if (auto* view = IN_TYPE(fw, CanvasView))
     {
       Q_UNUSED(view);
-      LOG_DEBUG("Finding in canvas");
       return;
     }
     else if (auto* bottom = IN_TYPE(fw, QStackedWidget); bottom == mBottomPanel)
     {
-      LOG_DEBUG("Finding in bottom container");
       if (mBottomPanel->currentIndex() == LOG_TAB_INDEX)
         mLogTable->search();
       return;
@@ -610,10 +608,18 @@ void MainWindow::bind()
 
     new ProcessLogBridge(runner, mLogTable, source, actionId, nodeId);
   });
-  connect(mPluginPipeline, &maki::PluginPipeline::pipelineStarted, this, [this] { toggleGenerationButton(true); });
+  connect(mPluginPipeline, &maki::PluginPipeline::pipelineStarted, this, [this] {
+    if (mMonitoringServer)
+      mMonitoringServer->start();
+
+    toggleGenerationButton(true);
+  });
   connect(mPluginPipeline, &maki::PluginPipeline::pipelineFinished, this, [this](const QString& outputFolder) {
     if (!outputFolder.isEmpty())
       mFileMenu->setGenerationRoot(outputFolder);
+
+    if (mMonitoringServer)
+      mMonitoringServer->stop();
 
     toggleGenerationButton(false);
   });
@@ -628,6 +634,26 @@ void MainWindow::bind()
         section->setExpanded(library->filterNodes(query) || query.isEmpty());
   });
   connect(mLogTable, &LogTableWidget::nodeIdClicked, this, [this](const QString& nodeId) { focusOn(nodeId, {}, maki::FocusProperties::internal()); });
+
+  connect(mMonitoringServer, &maki::IExecutionReceiver::eventReceived, this, [this](const maki::ExecutionEvent& event) {
+    LOG_INFO("Execution event, domain: {} artifact: {} kind: {} id: {} type: {}", event.domain, event.artifactId, event.kind, event.id,
+             maki::toString(event.state));
+
+    if (!mTraceabilityService)
+      return;
+
+    if (event.state != maki::ExecutionState::Started)
+      return;
+
+    const auto elements = mTraceabilityService->resolveToMaki({event.domain, event.artifactId, event.kind, event.id});
+    for (const auto& element : elements)
+    {
+      LOG_INFO("Found match, node: {} flow: {} document: {}", element.id, element.flowId, element.documentId);
+      focusOn(QString::fromStdString(element.id), QString::fromStdString(element.flowId), maki::FocusProperties::fromInfoMessage(QString("%1").arg(event.id)));
+      break;
+    }
+  });
+  connect(mMonitoringServer, &maki::IExecutionReceiver::errorOccurred, this, [](const QString& message) { LOG_WARNING("Execution receiver: {}", message); });
 }
 
 void MainWindow::changeEvent(QEvent* event)

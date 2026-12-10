@@ -31,7 +31,7 @@ public:
    * @param menu Menu where plugin entries will be added.
    * @param parent Optional Qt parent object.
    */
-  explicit PluginTab(QMenu* menu, QObject* parent = nullptr);
+  explicit PluginTab(QMenu* menu, QMenu* toolsMenu, QObject* parent = nullptr);
 
   /**
    * @brief Updates the scene associated with a plugin tab.
@@ -80,6 +80,8 @@ public:
    * @param name Name of the plugin to be deregsitered.
    */
   void deregisterPlugin(const QString& name) override;
+
+  void registerTools(const QString& name, const QVector<maki::Tool>& tool) override;
 
   /**
    * @brief Notifies the tab that the application theme has changed.
@@ -141,8 +143,12 @@ private:
   /// Menu where plugin tabs are registered as actions.
   QMenu* mMenu;
 
+  /// Menu where toolsare registered as actions.
+  QMenu* mToolsMenu;
+
   /// Mapping between plugin names and their associated data.
   QMap<QString, PluginData> mTabs;
+  QMap<QString, maki::Tool> mTools;
 
   /**
    * @brief Converts a qlementine theme to the maki theme
@@ -151,4 +157,8 @@ private:
    * @return A maki::Theme corresponding to the qlementine theme
    */
   maki::Theme qlementineToMaki(const oclero::qlementine::Theme& theme) const;
+
+  VoidResult openTool(const QString& id) const;
+
+  QAction* findToolSection(const QString& name) const;
 };
