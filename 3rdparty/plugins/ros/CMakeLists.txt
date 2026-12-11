@@ -5,6 +5,7 @@ set(PLUGIN_NAME ros_plugin)
 project(${PLUGIN_NAME})
 
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -58,6 +59,13 @@ add_library(${PLUGIN_NAME} SHARED
   src/actions/ros_build.cpp
   src/actions/ros_copy.cpp
   src/actions/ros_launch.cpp
+  src/tools/ros_parameter_widget.cpp
+  src/tools/ros_parameter_widget.h
+  src/tools/ros_graph_widget.cpp
+  src/tools/ros_graph_widget.h
+  src/tools/ros_graph_model.cpp
+  src/tools/ros_graph_model.h
+  src/tools/ros_tools.qrc
 
   ${JSON_FILE}
 )
@@ -72,6 +80,35 @@ if(ament_index_cpp_FOUND)
 else()
   message(STATUS "ROS package discovery disabled")
 endif()
+
+# rclcpp is optional, just like ament_index_cpp. Native environments use a
+# persistent C++ backend when both ROS packages expose their imported targets.
+option(MAKI_ROS_WITH_RCLCPP "Use the optional native ROS tools backend" ON)
+if(MAKI_WITH_ROS AND MAKI_ROS_WITH_RCLCPP AND ament_index_cpp_FOUND)
+  find_package(rclcpp QUIET)
+  find_package(rcl_interfaces QUIET)
+  if(rclcpp_FOUND AND rcl_interfaces_FOUND AND TARGET rclcpp::rclcpp AND TARGET rcl_interfaces::rcl_interfaces__rosidl_typesupport_cpp)
+    target_sources(${PLUGIN_NAME} PRIVATE
+      src/tools/ros_cpp_graph.h
+      src/tools/ros_cpp_graph.cpp
+      src/tools/ros_cpp_parameter_backend.h
+      src/tools/ros_cpp_parameter_backend.cpp
+      src/tools/ros_cpp_parameter_values.h
+      src/tools/ros_cpp_parameter_values.cpp
+    )
+    target_compile_definitions(${PLUGIN_NAME} PRIVATE MAKI_HAS_RCLCPP=1)
+    target_link_libraries(${PLUGIN_NAME} PRIVATE
+      rclcpp::rclcpp
+      rcl_interfaces::rcl_interfaces__rosidl_typesupport_cpp
+    )
+    message(STATUS "ROS parameter backend: rclcpp (Python fallback available)")
+  else()
+    message(STATUS "ROS parameter backend: rclpy (rclcpp/rcl_interfaces unavailable)")
+  endif()
+else()
+  message(STATUS "ROS parameter backend: rclpy")
+endif()
+
 
 target_link_libraries(${PLUGIN_NAME} PRIVATE
   Qt6::Core

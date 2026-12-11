@@ -1,0 +1,5 @@
+<RCC>
+  <qresource prefix="/maki/ros">
+    <file>ros_parameter_backend.py</file>
+  </qresource>
+</RCC>

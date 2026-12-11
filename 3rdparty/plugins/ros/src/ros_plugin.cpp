@@ -15,6 +15,8 @@
 #include "pipeline_artifact.h"
 #include "result.h"
 #include "string_helpers.h"
+#include "tools/ros_graph_widget.h"
+#include "tools/ros_parameter_widget.h"
 #include "types.h"
 #include "typing/type_registry.h"
 
@@ -41,15 +43,46 @@ void ROSPlugin::setHostServices(maki::IHostServices* services)
     logger->registerPlugin(languageName(), logging::gLogToStream);
   }
 
-#ifdef RUN_NATIVE
   if (auto ui = mServices->ui())
-    ui->registerTools(languageName(), {maki::Tool{.id = "rviz",
-                                                  .name = "Rviz",
-                                                  .description = "Open the RVIZ tool in an external window",
-                                                  .implementation = maki::Tool::ExternalTool{
-                                                    [this]() { return launchRviz(); },
-                                                  }}});
+  {
+    QList<maki::Tool> tools{
+      maki::Tool{.id = "ros.parameters",
+                 .name = "Runtime Parameters",
+                 .description = "Inspect and change live ROS 2 node parameters",
+                 .implementation =
+                   maki::Tool::InternalTool{
+                     [](QWidget* parent = nullptr) -> QWidget* {
+#ifdef RUN_NATIVE
+                       return new RosParameterWidget(true, parent);
+#else
+                       return new RosParameterWidget(false, parent);
 #endif
+                     },
+                   }},
+      maki::Tool{.id = "ros.graph",
+                 .name = "ROS Graph Explorer",
+                 .description = "Inspect running ROS nodes, topics, services and actions",
+                 .implementation =
+                   maki::Tool::InternalTool{
+                     [](QWidget* parent = nullptr) -> QWidget* {
+#ifdef RUN_NATIVE
+                       return new RosGraphWidget(true, parent);
+#else
+                       return new RosGraphWidget(false, parent);
+#endif
+                     },
+                   }},
+    };
+#ifdef RUN_NATIVE
+    tools.append(maki::Tool{.id = "rviz",
+                            .name = "Rviz",
+                            .description = "Open the RVIZ tool in an external window",
+                            .implementation = maki::Tool::ExternalTool{
+                              [this]() { return launchRviz(); },
+                            }});
+#endif
+    ui->registerTools(languageName(), tools);
+  }
 
   buildSettings();
 }
@@ -133,19 +166,19 @@ Result<maki::PipelineArtifact> ROSPlugin::buildRosProject(const maki::PipelineAr
   generate->setProgram("docker");
 
   // clang-format off
-  generate->setArguments({
-    "run",
-    "--rm",
-    "-u", "felaze",
-    "-e", "TERM=xterm-256color",
-    "-e", "CLICOLOR_FORCE=1",
-    "-v", rosFolder + ":" + rosFolder,
-    "-v", projectDir + ":" + rosFolder + "/src/koda_ros",
-    "-w", rosFolder,
-    "ros2:v1.0.0",
-    "bash", "-ic", command,
-  });
-  // clang-format on
+    generate->setArguments({
+      "run",
+      "--rm",
+      "-u", "felaze",
+      "-e", "TERM=xterm-256color",
+      "-e", "CLICOLOR_FORCE=1",
+      "-v", rosFolder + ":" + rosFolder,
+      "-v", projectDir + ":" + rosFolder + "/src/koda_ros",
+      "-w", rosFolder,
+      "ros2:v1.0.0",
+      "bash", "-ic", command,
+    });
+// clang-format on
 #endif
 
   pipeline->add(generate, maki::OnFail::STOP);
@@ -228,6 +261,36 @@ Result<maki::PipelineArtifact> ROSPlugin::launchRosProject(const maki::PipelineA
   // y: -1.3395830392837524
   // z: 0.002471923828125
   // ---
+  // header:
+  // stamp:
+  // sec: 1987
+  // nanosec: 147000000
+  // frame_id: map
+  // point:
+  // x: 2.5276038646698
+  // y: -0.008622930385172367
+  // z: 0.004547119140625
+  // ---
+  // header:
+  // stamp:
+  // sec: 1993
+  // nanosec: 947000000
+  // frame_id: map
+  // point:
+  // x: 1.5498590469360352
+  // y: 2.3427536487579346
+  // z: 0.002471923828125
+  // ---
+  // header:
+  // stamp:
+  // sec: 1999
+  // nanosec: 647000000
+  // frame_id: map
+  // point:
+  // x: 3.732724189758301
+  // y: 1.0060153007507324
+  // z: 0.002471923828125
+  // ---
 
 #ifdef RUN_NATIVE
 
@@ -258,28 +321,28 @@ Result<maki::PipelineArtifact> ROSPlugin::launchRosProject(const maki::PipelineA
   generate->setProgram("docker");
 
   // clang-format off
-  generate->setArguments({
-    "run", "--rm", "--name", "maki_koda_runtime",
-    "--init", "--sig-proxy=true", "--stop-signal=SIGINT", "--stop-timeout=15",
-    "-u", "$(id -un)",
-    "-e", "DISPLAY=" + qEnvironmentVariable("DISPLAY"),
-    "-e", "QT_X11_NO_MITSHM=1",
-    "-e", "TURTLEBOT3_MODEL=waffle_pi",
-    "-e", "GAZEBO_MODEL_PATH=" + gazeboModelPath,
-    "--gpus", "all",
-    "-e", "NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display",
-    "-e", "__NV_PRIME_RENDER_OFFLOAD=1",
-    "-e", "__GLX_VENDOR_LIBRARY_NAME=nvidia",
-    "-v", "/tmp/.X11-unix:/tmp/.X11-unix:rw",
-    "-v", rosFolder + ":" + rosFolder + ":rw",
-    "-v", projectDir + ":" + rosFolder + "/src/koda_ros:rw",
-    "-w", rosFolder,
-    "ros2:v1.0.0",
-    "bash", "-ic", command,
-    "maki_ros",
-    packageName,
-    launchFile,
-  });
+    generate->setArguments({
+      "run", "--rm", "--name", "maki_koda_runtime",
+      "--init", "--sig-proxy=true", "--stop-signal=SIGINT", "--stop-timeout=15",
+      "-u", "$(id -un)",
+                           "-e", "DISPLAY=" + qEnvironmentVariable("DISPLAY"),
+                           "-e", "QT_X11_NO_MITSHM=1",
+                           "-e", "TURTLEBOT3_MODEL=waffle_pi",
+                           "-e", "GAZEBO_MODEL_PATH=" + gazeboModelPath,
+                           "--gpus", "all",
+                           "-e", "NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display",
+                           "-e", "__NV_PRIME_RENDER_OFFLOAD=1",
+                           "-e", "__GLX_VENDOR_LIBRARY_NAME=nvidia",
+                           "-v", "/tmp/.X11-unix:/tmp/.X11-unix:rw",
+                           "-v", rosFolder + ":" + rosFolder + ":rw",
+                           "-v", projectDir + ":" + rosFolder + "/src/koda_ros:rw",
+                           "-w", rosFolder,
+                           "ros2:v1.0.0",
+                           "bash", "-ic", command,
+                           "maki_ros",
+                           packageName,
+                           launchFile,
+    });
   // clang-format on
 
   pipeline->add(generate, maki::OnFail::EXECUTE, [this](int& exitCode, QProcess::ExitStatus& status) {
