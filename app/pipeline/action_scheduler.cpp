@@ -256,9 +256,10 @@ void ActionScheduler::startNode(const QString& id)
   if (!mRunning || mStopping || node.status != Status::Running)
     return;
 
-  auto args = node.definition.parameters;
-  if (args.empty())
-    args = node.action->defaultParameters();
+  auto args = node.action->defaultParameters();
+  for (const auto& [key, value] : node.definition.parameters)
+    if (value.isValid() || !args.contains(key))
+      args.insert_or_assign(key, value);
 
   // run() is synchronous on the UI thread, but the external processes run
   // asynchronously. The snapshot prevents actions from seeing half-commits.

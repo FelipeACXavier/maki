@@ -198,8 +198,8 @@ bool GeneratedFilesPanel::isLikelyTextFile(const QString& filePath) const
 {
   // Simple heuristic (you can expand this)
   const QString ext = QFileInfo(filePath).suffix().toLower();
-  static const QSet<QString> textExt{"txt", "md", "json", "yaml", "yml", "xml", "ini", "cfg", "conf", "cpp", "cc",
-                                     "c",   "h",  "hpp",  "hh",   "qml", "js",  "ts",  "py",  "sh",   "kd",  "dzn"};
+  static const QSet<QString> textExt{"txt", "md",  "json", "yaml", "yml", "xml", "ini", "cfg", "conf", "cpp", "cc", "c",
+                                     "h",   "hpp", "hh",   "qml",  "js",  "ts",  "py",  "sh",  "kd",   "dzn", "smv"};
 
   if (textExt.contains(ext))
     return true;

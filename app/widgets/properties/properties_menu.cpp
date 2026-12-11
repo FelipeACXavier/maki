@@ -534,12 +534,11 @@ VoidResult PropertiesMenu::loadComponentSelectProperty(const std::shared_ptr<IPa
                 const auto key = mode == Types::ControlTypes::FLOW_CALL ? ConfigKeys::FLOW : ConfigKeys::EVENT;
                 setRecordValue(valueRecord, key, maki::Value::createString(callName));
                 setRecordValue(valueRecord, ConfigKeys::CALL_ID, maki::Value::createString(callId.toString()));
-                setRecordValue(valueRecord, ConfigKeys::ARGUMENTS, maki::Value::createList({}));
+                const auto call = findCall(componentEditor->getData().toString(), callName);
+                setRecordValue(valueRecord, ConfigKeys::ARGUMENTS, maki::Value::createList(call ? call->defaultArguments() : maki::ListValue{}));
                 setNodeProperty(nodeInfo, propertyId, maki::Value::createRecord(valueRecord));
                 argumentsGroup->clear();
-                const auto call = findCall(componentEditor->getData().toString(), callName);
                 LOG_WARN_ON_FAILURE(loadCallArguments(call, propertyId, nodeId, argumentsGroup));
-
                 updateBlockName(nodeInfo, componentEditor->getValue(), callName);
               }
             });

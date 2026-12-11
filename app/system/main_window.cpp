@@ -424,6 +424,15 @@ void MainWindow::bind()
   mOpenInfoPanel->setShortcut(QKeySequence(Qt::Key_F8));
   mOpenPropertiesPanel->setShortcut(QKeySequence(Qt::Key_F9));
 
+  connect(mPluginTab, &PluginTab::openInternalToolRequested, this,
+          [this](const QString& id, const QIcon& icon, std::function<QWidget*(QWidget * parent)> create) {
+            if (!mEditorWorkspace || !create)
+              return;
+
+            auto* toolView = create(mEditorWorkspace);
+            mEditorWorkspace->addEditor(id, toolView, id, icon, true, true);
+            mEditorWorkspace->activateEditor(id);
+          });
   connect(mPluginTab, &PluginTab::openView, this, &MainWindow::addPluginTab);
   connect(mPluginTab, &PluginTab::closeView, this, &MainWindow::removePluginTab);
 
@@ -644,6 +653,10 @@ void MainWindow::bind()
              maki::toString(event.state));
 
     if (!mTraceabilityService)
+      return;
+
+    // Do not focus if we are currently focusing on an external editor
+    if (mEditorWorkspace && mEditorWorkspace->isCurrentEditorExternal())
       return;
 
     const auto elements = mTraceabilityService->resolveToMaki({event.domain, event.artifactId, event.kind, event.id});

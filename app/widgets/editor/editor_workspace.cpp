@@ -131,7 +131,7 @@ void EditorWorkspace::setActiveGroup(EditorTabGroup* group)
   }
 }
 
-QWidget* EditorWorkspace::addEditor(const QString& id, QWidget* editor, const QString& title, const QIcon& icon, bool closable)
+QWidget* EditorWorkspace::addEditor(const QString& id, QWidget* editor, const QString& title, const QIcon& icon, bool closable, bool external)
 {
   if (id.isEmpty() || !editor)
   {
@@ -152,7 +152,7 @@ QWidget* EditorWorkspace::addEditor(const QString& id, QWidget* editor, const QS
     return nullptr;
   }
 
-  mEntries.insert(id, {editor, title, icon, closable});
+  mEntries.insert(id, {editor, title, icon, closable, external});
   const int index = group->addTab(editor, icon, title);
   if (!closable)
     group->tabBar()->setTabButton(index, QTabBar::RightSide, nullptr);
@@ -395,6 +395,19 @@ void EditorWorkspace::setEditorIcon(const QString& id, const QIcon& icon)
   QWidget* editor = findEditor(id);
   if (auto* group = groupFor(editor))
     group->setTabIcon(group->indexOf(editor), icon);
+}
+
+bool EditorWorkspace::isCurrentEditorExternal() const
+{
+  const auto* current = activeEditor();
+  if (!current)
+    return false;
+
+  const auto id = editorId(current);
+  if (!mEntries.contains(id))
+    return false;
+
+  return mEntries[id].external;
 }
 
 bool EditorWorkspace::acceptsDrag(const QMimeData* data) const

@@ -106,6 +106,8 @@ signals:
    */
   void openView(const QString& name, PluginView* view);
 
+  void openInternalToolRequested(const QString& id, const QIcon& icon, std::function<QWidget*(QWidget* parent)> create) const;
+
   /**
    * @brief Signal emitted when a plugin view should be closed.
    *

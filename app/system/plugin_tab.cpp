@@ -273,7 +273,8 @@ VoidResult PluginTab::openTool(const QString& id) const
     if (!internal->create)
       return VoidResult::Failed("Tool '{}' has no factory", id);
 
-    // emit openInternalToolRequested(tool);
+    const QIcon icon = tool.icon.isNull() ? QIcon(":/icons/tool-tab.svg") : tool.icon;
+    emit openInternalToolRequested(tool.id, icon, internal->create);
 
     return VoidResult();
   }

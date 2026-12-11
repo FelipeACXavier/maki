@@ -17,10 +17,12 @@ QValidator::State IntegerOrVariableValidator::validate(QString& input, int& pos)
 {
   Q_UNUSED(pos);
 
-  if (input.isEmpty())
+  if (input.isEmpty() || input == "-")
     return Intermediate;
 
-  if (maki::isInt(input))
+  bool ok = false;
+  input.toInt(&ok);
+  if (ok)
     return Acceptable;
 
   if (mAcceptVariable)

@@ -85,6 +85,8 @@ public:
    */
   QVector<std::shared_ptr<IParameter>> getarguments() const override;
 
+  maki::ListValue defaultArguments() const;
+
   /**
    * @brief Gets the nodes of the flow.
    *

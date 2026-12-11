@@ -39,7 +39,7 @@ public:
   explicit EditorWorkspace(QWidget* parent = nullptr);
   virtual ~EditorWorkspace();
 
-  QWidget* addEditor(const QString& id, QWidget* editor, const QString& title, const QIcon& icon = {}, bool closable = true);
+  QWidget* addEditor(const QString& id, QWidget* editor, const QString& title, const QIcon& icon = {}, bool closable = true, bool external = false);
   QWidget* findEditor(const QString& id) const;
   QString editorId(const QWidget* editor) const;
   QList<QWidget*> editors() const;
@@ -62,6 +62,7 @@ public:
 
   void setEditorTitle(const QString& id, const QString& title);
   void setEditorIcon(const QString& id, const QIcon& icon);
+  bool isCurrentEditorExternal() const;
 
 signals:
   void activeEditorChanged(const QString& text, QWidget* editor);
@@ -80,6 +81,7 @@ private:
     QString title;
     QIcon icon;
     bool closable = true;
+    bool external = false;
   };
 
   QHash<QString, Entry> mEntries;

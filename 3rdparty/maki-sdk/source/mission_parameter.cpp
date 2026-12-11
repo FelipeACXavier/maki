@@ -278,7 +278,11 @@ Value Value::defaultValue(const koda::types::TypeReference& ref)
 
     if (definition->isRecord())
     {
-      out.data = RecordValue{};
+      RecordValue record;
+      for (const auto& field : TypeRegistry::instance().fieldsOf(definition->name))
+        record.emplace(field.name, Value::defaultValue(field.type));
+
+      out.data = std::move(record);
     }
     else if (definition->isAlias())
     {

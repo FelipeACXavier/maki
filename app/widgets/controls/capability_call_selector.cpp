@@ -316,7 +316,10 @@ void CapabilityCallSelector::confirmSelection()
   const auto* current = nodeInfo->getProperty(ConfigKeys::CAPABILITY);
   auto valueRecord = maki::parameterRecord(current);
   setRecordValue(valueRecord, ConfigKeys::COMPONENT, *maki::asValue(mSelectedCapability->getProperty(ConfigKeys::NAME)->getvalue()));
-  setRecordValue(valueRecord, ConfigKeys::ARGUMENTS, maki::Value::createList({}));
+
+  const auto event = SaveInfo::instance().getEventFromNode(mSelectedCapability->getid(), eventName);
+  setRecordValue(valueRecord, ConfigKeys::ARGUMENTS, maki::Value::createList(event ? event->defaultArguments() : maki::ListValue{}));
+
   setRecordValue(valueRecord, ConfigKeys::EVENT, maki::Value::createString(eventName));
   setRecordValue(valueRecord, ConfigKeys::COMPONENT_ID, maki::Value::createString(mSelectedCapability->getid()));
   setRecordValue(valueRecord, ConfigKeys::COMPONENT_TYPE, maki::Value::createString(mSelectedCapability->getnodeId()));

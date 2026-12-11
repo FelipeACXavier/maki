@@ -96,6 +96,21 @@ QVector<std::shared_ptr<IParameter>> FlowSaveInfo::getarguments() const
   return mArguments;
 }
 
+maki::ListValue FlowSaveInfo::defaultArguments() const
+{
+  maki::ListValue values;
+  for (const auto& argument : getarguments())
+  {
+    auto value = maki::parameterValue(argument.get());
+    if (argument && !value.isValid())
+      value = maki::Value::defaultValue(argument->gettype());
+
+    values.push_back(std::move(value));
+  }
+
+  return values;
+}
+
 QVector<std::shared_ptr<INode>> FlowSaveInfo::getnodes() const
 {
   QVector<std::shared_ptr<INode>> toReturn;
