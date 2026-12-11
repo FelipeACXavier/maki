@@ -288,6 +288,10 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
 
   modelsOutputFolder.mkpath(".");
 
+  auto rosOutputFolder = QDir(outputFolder.absolutePath() + "/ros");
+  if (rosOutputFolder.exists())
+    rosOutputFolder.removeRecursively();
+
   koda::DezyneEmitter emitter;
   koda::CompilerOptions options;
   if (parameters.contains("Simulate"))
@@ -305,7 +309,7 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
 
   if (const auto* mapping = options.mappingWriter->mapping())
   {
-    mapping->print();
+    // mapping->print();
     if (const auto* traceability = mServices->traceability())
       RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
   }
@@ -326,16 +330,15 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
   for (const auto& file : libOutputFolder.entryList(filters, QDir::Files))
     outputFiles << libOutputFolder.absoluteFilePath(file);
 
-  maki::PipelineArtifact output;
-  output.paths = {
+  mLastCreatedArtifact.paths = {
     {dezyne::MODEL_DIR, modelsOutputFolder.absolutePath()},
   };
-  output.metadata = {
+  mLastCreatedArtifact.metadata = {
     {dezyne::SOURCES, outputFiles},
     {dezyne::INCLUDES, includeFolders},
   };
 
-  return output;
+  return mLastCreatedArtifact;
 }
 
 Result<maki::PipelineArtifact> DezynePlugin::generateCpp(const maki::PipelineArtifact& artifact, const QDir& outputFolder, maki::IPipeline* pipeline)

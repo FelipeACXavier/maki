@@ -62,6 +62,7 @@ private:
   QJsonObject mLastUpdate;                           // Last update from the simulator
   std::unique_ptr<TraceSceneBuilder> mTraceBuilder;  // The scene that displays the current simulator state
   QVector<Candidate> mPreviousCandidates;
+  maki::PipelineArtifact mLastCreatedArtifact;
 
   bool startDaemon();
   bool stopDaemon();
