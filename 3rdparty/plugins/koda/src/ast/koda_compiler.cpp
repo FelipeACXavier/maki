@@ -7,6 +7,7 @@
 #include "emitters/dezyne/dezyne_emitter.h"
 #include "emitters/nuxmv/nuxmv_emitter.h"
 #include "emitters/tracer/tracer_emitter.h"
+#include "emitters/yasmin/yasmin_emitter.h"
 #include "ir_builder.h"
 #include "logging.h"
 #include "parser/KodaLexer.h"
@@ -23,6 +24,7 @@ Compiler::Compiler()
   mEmitters.push_back(std::make_shared<DezyneEmitter>());
   mEmitters.push_back(std::make_shared<NuXmvEmitter>());
   mEmitters.push_back(std::make_shared<TracerEmitter>());
+  mEmitters.push_back(std::make_shared<YasminEmitter>());
 }
 
 std::vector<Error> Compiler::getErrors() const

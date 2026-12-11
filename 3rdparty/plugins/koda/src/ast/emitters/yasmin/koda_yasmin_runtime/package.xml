@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>koda_yasmin_runtime</name>
+  <version>0.3.0</version>
+  <description>Compositional KODA operation lifecycle runtime for YASMIN C++</description>
+  <maintainer email="maintainer@example.org">MAKI developers</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>yasmin</depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

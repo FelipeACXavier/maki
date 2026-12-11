@@ -102,6 +102,9 @@ set(KODA_COMPILER_FILES
   src/ast/emitters/tracer/tracer_serializer.cpp
   src/ast/emitters/tracer/tracer_json.cpp
 
+  src/ast/emitters/yasmin/yasmin_emitter.cpp
+  src/ast/emitters/yasmin/yasmin_lowering.cpp
+
   src/parser/KodaParser.cpp
   src/parser/KodaLexer.cpp
   src/parser/KodaVisitor.cpp

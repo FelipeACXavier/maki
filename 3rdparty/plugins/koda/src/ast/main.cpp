@@ -107,7 +107,7 @@ void printHelp(const char* programName)
             << "  -h, --help             Show this help message\n"
             << "      --version          Show version information\n"
             << "  -v                     Enable verbose output (can repeat: -vv, -vvv)\n"
-            << "  -e  --emitter          Set the desired emitter. (dezyne, nuxmv, etc)\n";
+            << "  -e  --emitter          Set the desired emitter. (dezyne, nuxmv, tracer, yasmin)\n";
 }
 
 void printVersion()

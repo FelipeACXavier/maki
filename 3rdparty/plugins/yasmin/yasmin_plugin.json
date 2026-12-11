@@ -1,0 +1,9 @@
+{
+  "id": "com.maki.yasmin",
+  "name": "Yasmin",
+  "version": "0.0.1",
+  "author": "Felipe Xavier",
+  "entryPointDLL": "bin/yasmin_plugin.dll",
+  "entryPointSO": "bin/libyasmin_plugin.so",
+  "icon": "assets/icon.svg"
+}
