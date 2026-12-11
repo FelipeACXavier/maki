@@ -206,6 +206,22 @@ RUN wget -q "https://sourceforge.net/projects/doxygen/files/rel-${DOXYGEN_VERSIO
  && rm -rf /tmp/doxygen.tar.gz /tmp/doxygen-${DOXYGEN_VERSION} \
  && doxygen --version
 
+ARG NUXMV_VERSION=2.2.0
+# Install NuXmv
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    ca-certificates \
+    xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL \
+    "https://nuxmv.fbk.eu/downloads/${NUXMV_VERSION}/nuXmv-${NUXMV_VERSION}-linux64.tar.xz" \
+    -o /tmp/nuxmv.tar.xz \
+    && mkdir -p /opt/nuxmv \
+    && tar -xJf /tmp/nuxmv.tar.xz -C /opt/nuxmv \
+    && ln -s "$(find /opt/nuxmv -type f -name nuXmv -print -quit)" /usr/local/bin/nuXmv \
+    && rm /tmp/nuxmv.tar.xz
+
 USER ${USERNAME}
 # -----------------------------------------------------------------------------------------------------------
 # ROS Setup
