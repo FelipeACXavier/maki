@@ -92,6 +92,8 @@ private slots:
    */
   void onOpenFlow(std::shared_ptr<FlowSaveInfo> flow, const QString& nodeId, const maki::FocusProperties& properties);
 
+  void onOpenVerificationProperty(std::shared_ptr<FlowSaveInfo> flow, const QString& nodeId, const maki::FocusProperties& properties);
+
   /**
    * @brief Handles change events.
    *

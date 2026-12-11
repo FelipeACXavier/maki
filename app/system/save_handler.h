@@ -102,7 +102,7 @@ private:
   VoidResult saveManifest(const SaveInfo& project);
 
   Result<QString> saveNodeTree(const SaveInfo& project, const NodeSaveInfo& node, const QString& folder);
-  Result<QString> saveFlow(const QDir& root, const QString& nodeFolder, const FlowSaveInfo& task);
+  Result<QString> saveFlow(const QDir& root, const QString& base, const QString& nodeFolder, const FlowSaveInfo& task);
   Result<QString> savePipeline(const SaveInfo& project, const FlowSaveInfo& task);
   Result<QString> saveTypes(const QDir& root);
   Result<QString> saveMissionParameters(const QDir& root, const QVector<maki::MissionParameter>& parameters);

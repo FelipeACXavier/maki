@@ -2294,11 +2294,11 @@
                 "value": {
                   "component": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "event": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "control": {
                     "kind": "string",
@@ -2313,10 +2313,6 @@
                     "value": ""
                   },
                   "callId": {
-                    "kind": "string",
-                    "value": ""
-                  },
-                  "flow": {
                     "kind": "string",
                     "value": ""
                   }
@@ -2358,11 +2354,11 @@
                 "value": {
                   "component": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "event": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "control": {
                     "kind": "string",
@@ -2377,10 +2373,6 @@
                     "value": ""
                   },
                   "callId": {
-                    "kind": "string",
-                    "value": ""
-                  },
-                  "flow": {
                     "kind": "string",
                     "value": ""
                   }
@@ -2422,11 +2414,11 @@
                 "value": {
                   "component": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "event": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "control": {
                     "kind": "string",
@@ -2441,10 +2433,6 @@
                     "value": ""
                   },
                   "callId": {
-                    "kind": "string",
-                    "value": ""
-                  },
-                  "flow": {
                     "kind": "string",
                     "value": ""
                   }
@@ -2486,11 +2474,11 @@
                 "value": {
                   "component": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "event": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "control": {
                     "kind": "string",
@@ -2505,10 +2493,6 @@
                     "value": ""
                   },
                   "callId": {
-                    "kind": "string",
-                    "value": ""
-                  },
-                  "flow": {
                     "kind": "string",
                     "value": ""
                   }
@@ -2550,11 +2534,11 @@
                 "value": {
                   "component": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "event": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "control": {
                     "kind": "string",
@@ -2569,10 +2553,6 @@
                     "value": ""
                   },
                   "callId": {
-                    "kind": "string",
-                    "value": ""
-                  },
-                  "flow": {
                     "kind": "string",
                     "value": ""
                   }
@@ -2614,11 +2594,11 @@
                 "value": {
                   "component": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "event": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "control": {
                     "kind": "string",
@@ -2633,10 +2613,6 @@
                     "value": ""
                   },
                   "callId": {
-                    "kind": "string",
-                    "value": ""
-                  },
-                  "flow": {
                     "kind": "string",
                     "value": ""
                   }
@@ -2678,11 +2654,11 @@
                 "value": {
                   "component": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "event": {
                     "kind": "string",
-                    "value": ""
+                    "value": "-"
                   },
                   "control": {
                     "kind": "string",
@@ -2697,10 +2673,6 @@
                     "value": ""
                   },
                   "callId": {
-                    "kind": "string",
-                    "value": ""
-                  },
-                  "flow": {
                     "kind": "string",
                     "value": ""
                   }

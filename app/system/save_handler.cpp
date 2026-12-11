@@ -350,6 +350,7 @@ Result<QString> SaveHandler::saveNodeTree(const SaveInfo& project, const NodeSav
   const QString nodeFolder = QDir(folder).filePath(nodeName);
 
   QDir().mkpath(root.filePath(nodeFolder));
+  QDir().mkpath(root.filePath(QDir(nodeFolder).filePath("properties")));
   QDir().mkpath(root.filePath(QDir(nodeFolder).filePath("flows")));
   QDir().mkpath(root.filePath(QDir(nodeFolder).filePath("children")));
 
@@ -360,9 +361,19 @@ Result<QString> SaveHandler::saveNodeTree(const SaveInfo& project, const NodeSav
     auto flow = std::static_pointer_cast<FlowSaveInfo>(f);
 
     QString flowFile;
-    ASSIGN_OR_RETURN_ON_FAILURE(flowFile, saveFlow(root, nodeFolder, *flow));
+    ASSIGN_OR_RETURN_ON_FAILURE(flowFile, saveFlow(root, "flows", nodeFolder, *flow));
     LOG_DEBUG("Saving flow: {}", flowFile);
     flows.append(flowFile);
+  }
+
+  QJsonArray verificationProperties;
+  for (const auto& f : node.getverificationproperties())
+  {
+    auto property = std::static_pointer_cast<FlowSaveInfo>(f);
+    QString propertyFile;
+    ASSIGN_OR_RETURN_ON_FAILURE(propertyFile, saveFlow(root, "properties", nodeFolder, *property));
+    LOG_DEBUG("Saving property: {}", propertyFile);
+    verificationProperties.append(propertyFile);
   }
 
   QJsonArray children;
@@ -378,6 +389,7 @@ Result<QString> SaveHandler::saveNodeTree(const SaveInfo& project, const NodeSav
 
   toSave[ConfigKeys::FLOWS] = flows;
   toSave[ConfigKeys::CHILDREN] = children;
+  toSave[ConfigKeys::VERIFICATION] = verificationProperties;
 
   const QString nodeFile = QDir(nodeFolder).filePath("node.json");
   auto wrote = writeJsonFile(root.filePath(nodeFile), toSave);
@@ -387,9 +399,9 @@ Result<QString> SaveHandler::saveNodeTree(const SaveInfo& project, const NodeSav
   return nodeFile;
 }
 
-Result<QString> SaveHandler::saveFlow(const QDir& root, const QString& nodeFolder, const FlowSaveInfo& flow)
+Result<QString> SaveHandler::saveFlow(const QDir& root, const QString& base, const QString& nodeFolder, const FlowSaveInfo& flow)
 {
-  const QString filePath = QDir(nodeFolder).filePath(QString("flows/%1.json").arg(sanitizeFileName(flow.getname())));
+  const QString filePath = QDir(nodeFolder).filePath(QString("%1/%2.json").arg(base, sanitizeFileName(flow.getname())));
   auto wrote = writeJsonFile(root.filePath(filePath), flow.toJson());
   if (!wrote.IsSuccess())
     return Result<QString>::Failed(wrote.ErrorMessage());
@@ -664,6 +676,14 @@ Result<std::shared_ptr<NodeSaveInfo>> SaveHandler::loadNodeTree(const QString& p
     JSON contents;
     ASSIGN_OR_RETURN_ON_FAILURE_AS(contents, JSON::fromFile(flowPath), std::shared_ptr<NodeSaveInfo>);
     node->addFlow(std::make_shared<FlowSaveInfo>(FlowSaveInfo::fromJson(contents)), false);
+  }
+
+  for (const auto& property : json.value(ConfigKeys::VERIFICATION).toArray())
+  {
+    const QString flowPath = QDir(projectRoot).absoluteFilePath(property.toString());
+    JSON contents;
+    ASSIGN_OR_RETURN_ON_FAILURE_AS(contents, JSON::fromFile(flowPath), std::shared_ptr<NodeSaveInfo>);
+    node->addVerificationProperty(std::make_shared<FlowSaveInfo>(FlowSaveInfo::fromJson(contents)), false);
   }
 
   return node;

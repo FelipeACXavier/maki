@@ -186,13 +186,13 @@ public:
    * @param key The property key as a QString.
    * @param value The property value as a QVariant.
    */
-  void addVerificationProperty(std::shared_ptr<IFlow> property);
+  void addVerificationProperty(std::shared_ptr<IFlow> property, bool openCanvas);
 
   /**
    * @brief Removes a property from the node.
    * @param key The property key as a QString.
    */
-  void removeVerificationProperty(const QString& key);
+  bool removeVerificationProperty(const QString& key);
 
   /**
    * @brief Gets a field by key.

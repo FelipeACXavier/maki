@@ -139,10 +139,13 @@ private:
     Flows,
     PipelineRoot,
     Pipeline,
-    ComponentRole,  ///< Item represents a component category or container.
-    FlowRole,       ///< Item represents a flow.
-    NodeRole,       ///< Item represents a node within a flow.
-    PipelineRole    ///< Item represents a pipeline
+    ComponentRole,             ///< Item represents a component category or container.
+    FlowRole,                  ///< Item represents a flow.
+    NodeRole,                  ///< Item represents a node within a flow.
+    PipelineRole,              ///< Item represents a pipeline
+    VerificationProperty,      ///< Item represents a property root.
+    VerificationPropertyRole,  ///< Item represents a property.
+    VerificationPropertyNode   ///< Item represents a node within a property.
   };
 
   qreal mNameColumnRatio = 0.7;
@@ -219,4 +222,7 @@ private:
   inline QString cleanId(const QTreeWidgetItem* item, const int id, const Qt::ItemDataRole role = Qt::UserRole) const;
 
   void setSubtreeExpanded(QTreeWidgetItem* item, bool expanded);
+
+  bool isNodeType(Roles role) const;
+  bool isFlowType(Roles role) const;
 };

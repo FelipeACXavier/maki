@@ -220,6 +220,7 @@ public:
   void addTransitionToPipeline(const QString& flowId, std::shared_ptr<ITransition> transition);
 
   void addVerificationPropertyToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo> property, bool openProperty);
+  void removeVerificationPropertyFromNode(const QString& flowId, const QString& nodeId);
   std::shared_ptr<FlowSaveInfo> getVerificationPropertyWithId(const QString& flowId) const;
   void addNodeToVerificationProperty(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation);
   void addTransitionToVerificationProperty(const QString& flowId, std::shared_ptr<ITransition> transition);

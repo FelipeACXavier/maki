@@ -255,6 +255,8 @@ QIcon BreadcrumbWidget::libraryTypeToIcon(Types::LibraryTypes type, bool isBlock
     return isBlock ? QIcon(":/icons/flow_block.svg") : QIcon(":/icons/behaviour.svg");
   else if (type == Types::LibraryTypes::PIPELINE)
     return isBlock ? QIcon(":/icons/pipeline.svg") : QIcon(":/icons/pipeline.svg");
+  else if (type == Types::LibraryTypes::VERIFICATION)
+    return isBlock ? QIcon(":/icons/accept.svg") : QIcon(":/icons/verification.svg");
 
   return QIcon();
 }

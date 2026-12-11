@@ -257,14 +257,30 @@ std::shared_ptr<IFlow> NodeSaveInfo::getVerificationProperty(const QString& key)
   return nullptr;
 }
 
-void NodeSaveInfo::addVerificationProperty(std::shared_ptr<IFlow> property)
+void NodeSaveInfo::addVerificationProperty(std::shared_ptr<IFlow> property, bool openCanvas)
 {
   mVerificationProperties.append(property);
+  SaveInfo::instance().publish(DocumentEvent{.type = DocumentEvent::Type::FlowAdded,
+                                             .data = FlowEvent{
+                                               .id = property->getid(),
+                                               .ownerNodeId = getid(),
+                                               .openAssociatedCanvas = openCanvas,
+                                             }});
 }
 
-void NodeSaveInfo::removeVerificationProperty(const QString& key)
+bool NodeSaveInfo::removeVerificationProperty(const QString& key)
 {
-  maki::removeIf(mVerificationProperties, [key](std::shared_ptr<IFlow> property) { return property->getid() == key; });
+  auto oldFlow = maki::takeIf(mVerificationProperties, [&key](const auto& info) { return info->getid() == key; });
+  if (oldFlow)
+  {
+    SaveInfo::instance().publish(DocumentEvent{.type = DocumentEvent::Type::FlowRemoved,
+                                               .data = FlowEvent{
+                                                 .id = key,
+                                                 .ownerNodeId = getid(),
+                                               }});
+    return true;
+  }
+  return false;
 }
 
 PropertyInfo NodeSaveInfo::getField(const QString& key) const
@@ -414,6 +430,10 @@ QJsonObject NodeSaveInfo::toJson() const
   for (const auto& flow : getflows())
     flowArray.append(std::dynamic_pointer_cast<FlowSaveInfo>(flow)->toJson());
 
+  QJsonArray verificationPropertiesArray;
+  for (const auto& flow : getverificationproperties())
+    verificationPropertiesArray.append(std::dynamic_pointer_cast<FlowSaveInfo>(flow)->toJson());
+
   QJsonArray eventArray;
   for (const auto& event : getevents())
     eventArray.append(std::dynamic_pointer_cast<FlowSaveInfo>(event)->toJson());
@@ -438,6 +458,8 @@ QJsonObject NodeSaveInfo::toJson() const
     data[ConfigKeys::EVENTS] = eventArray;
   if (portArray.size() > 0)
     data[ConfigKeys::CONNECTORS] = portArray;
+  if (verificationPropertiesArray.size() > 0)
+    data[ConfigKeys::VERIFICATION] = verificationPropertiesArray;
 
   data[ConfigKeys::ICON_PATH] = getIcon();
 
@@ -560,6 +582,8 @@ QDataStream& operator<<(QDataStream& out, const NodeSaveInfo& info)
 
   out << info.getIcon();
 
+  out << info.getverificationproperties();
+
   return out;
 }
 
@@ -617,6 +641,10 @@ QDataStream& operator>>(QDataStream& in, NodeSaveInfo& info)
   QString iconPath;
   in >> iconPath;
   info.mIconPath = iconPath;
+
+  QVector<std::shared_ptr<IFlow>> verificationProperties;
+  in >> verificationProperties;
+  info.mVerificationProperties = verificationProperties;
 
   return in;
 }

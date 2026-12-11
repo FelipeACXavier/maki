@@ -59,6 +59,7 @@ SystemMenu::SystemMenu(QWidget* parent)
 VoidResult SystemMenu::start()
 {
   mDocumentSubscription = SaveInfo::instance().subscribe([this](const DocumentEvent& event) {
+    LOG_DEBUG("Event received: {}", maki::toString(event.type));
     switch (event.type)
     {
       case DocumentEvent::Type::DocumentReset:
@@ -81,6 +82,13 @@ VoidResult SystemMenu::start()
             onFlowAdded(flow->getid(), node->getid());
             for (const auto& child : flow->getnodes())
               onNodeAdded(flow->getid(), child->getid(), Types::LibraryTypes::BEHAVIOUR);
+          }
+
+          for (const auto& property : node->getverificationproperties())
+          {
+            onFlowAdded(property->getid(), node->getid());
+            for (const auto& child : property->getnodes())
+              onNodeAdded(property->getid(), child->getid(), Types::LibraryTypes::VERIFICATION);
           }
         }
 
@@ -108,7 +116,9 @@ VoidResult SystemMenu::start()
         if (!data)
           return;
 
-        onNodeRemoved(data->ownerFlowId, data->id, data->parentId);
+        auto ret = onNodeRemoved(data->ownerFlowId, data->id, data->parentId);
+        if (!ret.IsSuccess())
+          LOG_DEBUG(ret.ErrorMessage());
         break;
       }
       case DocumentEvent::Type::NodeModified:
@@ -193,9 +203,23 @@ VoidResult SystemMenu::onNodeAdded(const QString& flowId, const QString& nodeId,
   if (parent == nullptr)
     return VoidResult::Failed("Could not add node: {}. Could not find parent flow: {}", nodeInfo->getid(), flowId);
 
+  Roles nodeRole;
+  switch (canvasType)
+  {
+    case Types::LibraryTypes::PIPELINE:
+      nodeRole = Roles::PipelineRole;
+      break;
+    case Types::LibraryTypes::VERIFICATION:
+      nodeRole = Roles::VerificationPropertyNode;
+      break;
+    case Types::LibraryTypes::BEHAVIOUR:
+    default:
+      nodeRole = Roles::NodeRole;
+      break;
+  }
+
   QTreeWidgetItem* newNode = new QTreeWidgetItem(parent);
-  populateItem(newNode, QIcon(":/icons/flow_block.svg"), nodeInfo->getNodeName(), nodeInfo->getnodeId(), nodeInfo->getid(),
-               canvasType == Types::LibraryTypes::BEHAVIOUR ? Roles::NodeRole : Roles::PipelineRole, flowId);
+  populateItem(newNode, QIcon(":/icons/flow_block.svg"), nodeInfo->getNodeName(), nodeInfo->getnodeId(), nodeInfo->getid(), nodeRole, flowId);
 
   return VoidResult();
 }
@@ -235,7 +259,8 @@ VoidResult SystemMenu::onNodeRemoved(const QString& flowId, const QString& nodeI
     if (!component)
       return VoidResult::Failed("The node is not in the tree");
 
-    if (component->data(TYPE_DATA, Qt::UserRole) != Roles::NodeRole)
+    const auto role = (Roles)component->data(TYPE_DATA, Qt::UserRole).toInt();
+    if (!isNodeType(role))
       return VoidResult::Failed("Item is in the tree but it is not a node");
 
     flow->removeChild(component);
@@ -255,6 +280,10 @@ VoidResult SystemMenu::onNodeModified(const QString& flowId, const QString& node
   if (!nodeInfo)
     return VoidResult::Failed("Could not find node with id: {}", nodeId);
 
+  const auto role = (Roles)item->data(TYPE_DATA, Qt::UserRole).toInt();
+  if (!isNodeType(role))
+    return VoidResult::Failed("Item is in the tree but it is not a node");
+
   populateItem(item, item->icon(ICON_COLUMN), nodeInfo->getNodeName(), nodeInfo->getnodeId(), nodeInfo->getid(), Roles::NodeRole);
 
   return VoidResult();
@@ -262,35 +291,66 @@ VoidResult SystemMenu::onNodeModified(const QString& flowId, const QString& node
 
 VoidResult SystemMenu::onFlowAdded(const QString& flowId, const QString& nodeId)
 {
-  const auto flow = SaveInfo::instance().getFlowWithId(flowId);
-  if (!flow)
-    return VoidResult();
-
-  if (!flow->getmodifiable())
-    return VoidResult();
-
-  const auto* exists = getItemById(flow->getid());
-  if (exists)
-    return VoidResult();
-
-  LOG_TRACE("Adding flow: {} ({}) to {}", flow->getname(), flow->getid(), nodeId);
-
-  auto parent = getOrCreateChildGroup(nodeId, Roles::Flows);
-  if (!parent)
-    return VoidResult::Failed("Tried to add flow with no parent node");
-
-  QTreeWidgetItem* newFlow = new QTreeWidgetItem(parent);
-
-  // Assign the tree information
-  populateItem(newFlow, QIcon(":/icons/flow.svg"), flow->getname(), tr("Flow"), flow->getid(), Roles::FlowRole, flow->getid());
-
-  for (const auto& component : flow->getnodes())
+  if (const auto flow = SaveInfo::instance().getFlowWithId(flowId); flow)
   {
-    if (const auto& node = std::dynamic_pointer_cast<NodeSaveInfo>(component); node)
+    if (!flow->getmodifiable())
+      return VoidResult();
+
+    const auto* exists = getItemById(flow->getid());
+    if (exists)
+      return VoidResult();
+
+    LOG_TRACE("Adding flow: {} ({}) to {}", flow->getname(), flow->getid(), nodeId);
+
+    auto parent = getOrCreateChildGroup(nodeId, Roles::Flows);
+    if (!parent)
+      return VoidResult::Failed("Tried to add flow with no parent node");
+
+    QTreeWidgetItem* newFlow = new QTreeWidgetItem(parent);
+
+    // Assign the tree information
+    populateItem(newFlow, QIcon(":/icons/flow.svg"), flow->getname(), tr("Flow"), flow->getid(), Roles::FlowRole, flow->getid());
+
+    for (const auto& component : flow->getnodes())
     {
-      auto nodeName = node->getNodeName();
-      QTreeWidgetItem* newComponent = new QTreeWidgetItem(newFlow);
-      populateItem(newComponent, QIcon(":/icons/flow_block.svg"), nodeName, component->getnodeId(), component->getid(), Roles::NodeRole, flow->getid());
+      if (const auto& node = std::dynamic_pointer_cast<NodeSaveInfo>(component); node)
+      {
+        auto nodeName = node->getNodeName();
+        QTreeWidgetItem* newComponent = new QTreeWidgetItem(newFlow);
+        populateItem(newComponent, QIcon(":/icons/flow_block.svg"), nodeName, component->getnodeId(), component->getid(), Roles::NodeRole, flow->getid());
+      }
+    }
+  }
+  else if (const auto property = SaveInfo::instance().getVerificationPropertyWithId(flowId); property)
+  {
+    if (!property->getmodifiable())
+      return VoidResult();
+
+    const auto* exists = getItemById(property->getid());
+    if (exists)
+      return VoidResult();
+
+    LOG_TRACE("Adding property: {} ({}) to {}", property->getname(), property->getid(), nodeId);
+
+    auto parent = getOrCreateChildGroup(nodeId, Roles::VerificationProperty);
+    if (!parent)
+      return VoidResult::Failed("Tried to add property with no parent node");
+
+    QTreeWidgetItem* newProperty = new QTreeWidgetItem(parent);
+
+    // Assign the tree information
+    populateItem(newProperty, QIcon(":/icons/accept.svg"), property->getname(), tr("Property"), property->getid(), Roles::VerificationPropertyRole,
+                 property->getid());
+
+    for (const auto& component : property->getnodes())
+    {
+      if (const auto& node = std::dynamic_pointer_cast<NodeSaveInfo>(component); node)
+      {
+        auto nodeName = node->getNodeName();
+        QTreeWidgetItem* newComponent = new QTreeWidgetItem(newProperty);
+        populateItem(newComponent, QIcon(":/icons/check.svg"), nodeName, component->getnodeId(), component->getid(), Roles::VerificationPropertyNode,
+                     property->getid());
+      }
     }
   }
 
@@ -392,6 +452,9 @@ void SystemMenu::populateTaskItem(QTreeWidgetItem* item, const QString& nodeId)
 
   QTreeWidgetItem* flows = new QTreeWidgetItem(item);
   populateItem(flows, QIcon(":/icons/behaviour.svg"), tr("Flows"), "", nodeId, Roles::Flows);
+
+  QTreeWidgetItem* properties = new QTreeWidgetItem(item);
+  populateItem(properties, QIcon(":/icons/verification.svg"), tr("Properties"), "", nodeId, Roles::VerificationProperty);
 }
 
 VoidResult SystemMenu::addRootNode(PNodeSaveInfo nodeInfo)
@@ -450,6 +513,10 @@ QTreeWidgetItem* SystemMenu::getOrCreateGroup(const QString& id, Roles role, QTr
       populateItem(group, QIcon(":/icons/behaviour.svg"), tr("Flows"), "", id, Roles::Flows);
       break;
 
+    case Roles::VerificationProperty:
+      populateItem(group, QIcon(":/icons/verification.svg"), tr("Properties"), "", id, Roles::VerificationProperty);
+      break;
+
     case Roles::PipelineRoot:
       populateItem(group, QIcon(":/icons/pipeline.svg"), tr("Pipelines"), "", id, Roles::PipelineRoot);
       break;
@@ -486,6 +553,10 @@ QTreeWidgetItem* SystemMenu::getOrCreateChildGroup(const QString& parentId, Role
 
     case Roles::Flows:
       groupId = parentId + "::flows";
+      break;
+
+    case Roles::VerificationProperty:
+      groupId = parentId + "::properties";
       break;
 
     default:
@@ -537,6 +608,7 @@ void SystemMenu::removeGroupIfEmpty(QTreeWidgetItem* group)
     case Roles::Capabilities:
     case Roles::Flows:
     case Roles::PipelineRoot:
+    case Roles::VerificationProperty:
       break;
 
     default:
@@ -580,17 +652,33 @@ void SystemMenu::showContextMenu(const QPoint& pos)
 
   if (selectedItem)
   {
-    const auto role = selectedItem->data(TYPE_DATA, Qt::UserRole);
+    const auto role = (Roles)selectedItem->data(TYPE_DATA, Qt::UserRole).toInt();
     const auto dataId = selectedItem->data(ID_DATA, Qt::UserRole).toString();
-    if (role == Roles::NodeRole || role == Roles::PipelineRole)
+    if (isNodeType(role))
     {
       contextMenu.addAction(iconFromTheme("search"), tr("Focus"), this, [this, selectedItem]() {
         emit nodeFocused(selectedItem->data(CANVAS_DATA, Qt::UserRole).toString(), selectedItem->data(ID_DATA, Qt::UserRole).toString());
       });
 
-      contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [dataId]() { SaveInfo::instance().removeNode(dataId); });
+      if (role == Roles::SubTasks || role == Roles::Capabilities)
+        contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [dataId]() { SaveInfo::instance().removeNode(dataId); });
+      else if (role == Roles::NodeRole)
+        contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [dataId]() {
+          if (auto flow = SaveInfo::instance().getFlowWithNode(dataId); flow)
+            flow->removeNode(dataId);
+        });
+      else if (role == Roles::PipelineRole)
+        contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [dataId]() {
+          if (auto pipeline = SaveInfo::instance().getPipelineWithNode(dataId); pipeline)
+            pipeline->removeNode(dataId);
+        });
+      else if (role == Roles::VerificationPropertyNode)
+        contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [dataId]() {
+          if (auto property = SaveInfo::instance().getVerificationPropertyWithNode(dataId); property)
+            property->removeNode(dataId);
+        });
     }
-    else if (role == Roles::FlowRole)
+    else if (isFlowType(role))
     {
       contextMenu.addAction(iconFromTheme("document-edit"), tr("Edit"), this, [this, selectedItem]() { editFlow(selectedItem); });
       contextMenu.addAction(iconFromTheme("edit-delete"), tr("Delete"), this, [this, selectedItem]() { removeFlow(selectedItem); });
@@ -626,12 +714,12 @@ void SystemMenu::onItemClicked(QTreeWidgetItem* item, int /* column */)
   if (!item)
     return;
 
-  const auto role = item->data(TYPE_DATA, Qt::UserRole);
-  if (role == Roles::FlowRole)
+  const auto role = (Roles)item->data(TYPE_DATA, Qt::UserRole).toInt();
+  if (isFlowType(role))
     editFlow(item);
-  else if (role == Roles::NodeRole || role == Roles::PipelineRole)
+  else if (isNodeType(role))
     emit nodeFocused(item->data(CANVAS_DATA, Qt::UserRole).toString(), item->data(ID_DATA, Qt::UserRole).toString());
-  else if (item->data(TYPE_DATA, Qt::UserRole) == Roles::Pipeline)
+  else if (role == Roles::Pipeline)
     emit editPipeline(cleanId(item, ID_DATA));
 }
 
@@ -667,9 +755,15 @@ void SystemMenu::removeFlow(QTreeWidgetItem* item)
 
   auto nodeId = cleanId(node, ID_DATA);
   auto flowId = cleanId(item, ID_DATA);
+  const auto role = item->data(TYPE_DATA, Qt::UserRole);
 
   // Update the model and let the events handle the rest
-  SaveInfo::instance().removeFlowFromNode(flowId, nodeId);
+  if (role == Roles::FlowRole)
+    SaveInfo::instance().removeFlowFromNode(flowId, nodeId);
+  else if (role == Roles::VerificationPropertyRole)
+    SaveInfo::instance().removeVerificationPropertyFromNode(flowId, nodeId);
+  else
+    LOG_WARNING("Could not remove item ({}, {}) with role: {}", nodeId, flowId, role.toInt());
 }
 
 QString SystemMenu::cleanId(const QTreeWidgetItem* item, const int id, const Qt::ItemDataRole role) const
@@ -724,4 +818,15 @@ void SystemMenu::resizeColumns(int changedColumn, int requestedWidth)
   header()->resizeSection(TYPE_COLUMN, totalWidth - nameWidth);
 
   mAdjustingColumns.SetUnconditionally(false);
+}
+
+bool SystemMenu::isNodeType(Roles role) const
+{
+  return role == Roles::NodeRole || role == Roles::PipelineRole || role == Roles::VerificationPropertyNode || role == Roles::SubTasks ||
+         role == Roles::Capabilities;
+}
+
+bool SystemMenu::isFlowType(Roles role) const
+{
+  return role == Roles::FlowRole || role == Roles::VerificationPropertyRole;
 }

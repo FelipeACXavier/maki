@@ -235,7 +235,7 @@ void SaveInfo::addVerificationPropertyToNode(const QString& nodeId, std::shared_
     property->setModifiable(true);
     property->setReturnType(koda::types::TypeReference::createVoid());
 
-    node->addVerificationProperty(property);
+    node->addVerificationProperty(property, openProperty);
 
     // if (flow->getnodes().isEmpty())
     // {
@@ -249,6 +249,13 @@ void SaveInfo::addVerificationPropertyToNode(const QString& nodeId, std::shared_
     //   flow->addTransition(createTransition(src, dst));
     // }
   }
+}
+
+void SaveInfo::removeVerificationPropertyFromNode(const QString& flowId, const QString& nodeId)
+{
+  if (auto node = getNodeWithId(nodeId))
+    if (node->removeVerificationProperty(flowId))
+      removeCanvasInfo(flowId);
 }
 
 std::shared_ptr<FlowSaveInfo> SaveInfo::getVerificationPropertyWithId(const QString& flowId) const

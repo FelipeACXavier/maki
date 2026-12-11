@@ -717,15 +717,7 @@ void MainWindow::bindCanvas(Canvas* canvas)
     auto info = std::make_shared<FlowSaveInfo>();
     info->setName(name);
     SaveInfo::instance().addVerificationPropertyToNode(node->getid(), info, true);
-
-    CanvasView* newView = new CanvasView(mEditorWorkspace);
-    VerificationCanvas* verificationCanvas = new VerificationCanvas(info, node->getid(), mRouter, newView);
-    bindCanvas(verificationCanvas);
-    newView->setScene(verificationCanvas);
-
-    BreadcrumbWidget::createForEditor(newView, SaveInfo::instance().name);
-    mEditorWorkspace->addEditor(info->getid(), newView, info->getname(), QIcon(":/icons/verification.svg"), true);
-    mEditorWorkspace->activateEditor(info->getid());
+    onOpenVerificationProperty(info, node->getid(), maki::FocusProperties::internal());
   });
   connect(canvas, &Canvas::transitionSelected, mPropertiesMenu, &PropertiesMenu::onTransitionSelected);
 }
@@ -1583,6 +1575,39 @@ void MainWindow::onOpenFlow(std::shared_ptr<FlowSaveInfo> flow, const QString& n
   behaviourCanvas->centerOnNodes();
 }
 
+void MainWindow::onOpenVerificationProperty(std::shared_ptr<FlowSaveInfo> info, const QString& ownerId, const maki::FocusProperties& properties)
+{
+  if (!info)
+  {
+    LOG_INFO("No information provided, cannot open the verification property editor");
+    return;
+  }
+
+  // Check if the editor is already open
+  for (const auto* editor : mEditorWorkspace->editors())
+  {
+    auto editorId = mEditorWorkspace->editorId(editor);
+    if (editorId != info->getid())
+      continue;
+
+    mEditorWorkspace->activateEditor(editorId);
+    return;
+  }
+
+  // Otherwise just create it
+  CanvasView* newView = new CanvasView(mEditorWorkspace);
+  VerificationCanvas* verificationCanvas = new VerificationCanvas(info, ownerId, mRouter, newView);
+  bindCanvas(verificationCanvas);
+  newView->setScene(verificationCanvas);
+
+  BreadcrumbWidget::createForEditor(newView, SaveInfo::instance().name);
+  mEditorWorkspace->addEditor(info->getid(), newView, info->getname(), QIcon(":/icons/verification.svg"), true);
+  mEditorWorkspace->activateEditor(info->getid());
+
+  verificationCanvas->populate(*info);
+  verificationCanvas->centerOnNodes();
+}
+
 void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const maki::FocusProperties& properties)
 {
   LOG_DEBUG("focusOn with node: '{}' and flow: {}, reason: {}", nodeId, flowId, (int)properties.reason);
@@ -1597,6 +1622,13 @@ void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const mak
       // Synchronously open the pipeline
       onActionEditPipeline(pipeline->getid());
       tabId = pipeline->getid();
+    }
+    else if (auto flow = SaveInfo::instance().getVerificationPropertyWithId(flowId); flow)
+    {
+      // Open flow expects the node id of the flow owner but we want to focus on a flow child.
+      // These events (open and focus) must thus be separated
+      onOpenVerificationProperty(flow, flow->getowner(), properties);
+      tabId = flow->getid();
     }
     else if (auto flow = SaveInfo::instance().getFlowWithId(flowId); flow)
     {
