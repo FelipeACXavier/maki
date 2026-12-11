@@ -1,0 +1,9 @@
+{
+  "id": "com.maki.nuxmv",
+  "name": "Nuxmv",
+  "version": "0.0.1",
+  "author": "Felipe Xavier",
+  "entryPointDLL": "bin/nuxmv_plugin.dll",
+  "entryPointSO": "bin/libnuxmv_plugin.so",
+  "icon": "assets/icon.svg"
+}
