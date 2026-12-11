@@ -34,6 +34,7 @@
 #include "canvas/elements/node.h"
 #include "canvas/pipeline_canvas.h"
 #include "canvas/structure_canvas.h"
+#include "canvas/verification_canvas.h"
 #include "config.h"
 #include "config_table.h"
 #include "document/canvas_info.h"
@@ -693,6 +694,39 @@ void MainWindow::bindCanvas(Canvas* canvas)
     if (mEditorWorkspace)
       mEditorWorkspace->closeEditor(tabId);
   });
+  connect(canvas, &Canvas::createVerificationProperty, this, [this](const QString& nodeId) {
+    auto node = SaveInfo::instance().getNodeWithId(nodeId);
+    if (!node)
+      return;
+
+    // If we are dealing with an unknown or new pipeline, we must create it
+    auto name = maki::textPrompt(tr("Property name"), tr("Choose a propertty name"), this);
+    if (name.isEmpty())
+    {
+      NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}", tr("No name provided"));
+      return;
+    }
+
+    auto exists = maki::anyOf(node->getverificationproperties(), [&name](const auto& opt) { return opt->getname() == name; });
+    if (exists)
+    {
+      NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}: {}", tr("There is already a property named"), name);
+      return;
+    }
+
+    auto info = std::make_shared<FlowSaveInfo>();
+    info->setName(name);
+    SaveInfo::instance().addVerificationPropertyToNode(node->getid(), info, true);
+
+    CanvasView* newView = new CanvasView(mEditorWorkspace);
+    VerificationCanvas* verificationCanvas = new VerificationCanvas(info, node->getid(), mRouter, newView);
+    bindCanvas(verificationCanvas);
+    newView->setScene(verificationCanvas);
+
+    BreadcrumbWidget::createForEditor(newView, SaveInfo::instance().name);
+    mEditorWorkspace->addEditor(info->getid(), newView, info->getname(), QIcon(":/icons/verification.svg"), true);
+    mEditorWorkspace->activateEditor(info->getid());
+  });
   connect(canvas, &Canvas::transitionSelected, mPropertiesMenu, &PropertiesMenu::onTransitionSelected);
 }
 
@@ -960,6 +994,7 @@ VoidResult MainWindow::loadElements()
   dynamic_cast<QVBoxLayout*>(mStructureTab->layout())->addStretch();
   dynamic_cast<QVBoxLayout*>(mBehaviourTab->layout())->addStretch();
   dynamic_cast<QVBoxLayout*>(mPipelineTab->layout())->addStretch();
+  dynamic_cast<QVBoxLayout*>(mVerificationTab->layout())->addStretch();
 
   NOTIFY_INFO(Config::APPLICATION_NAME.toStdString(), "Loaded all libraries");
   return VoidResult();
@@ -1012,6 +1047,8 @@ VoidResult MainWindow::loadElementLibrary(const QString& name, const JSON& confi
     toolbox = mBehaviourTab;
   else if (type == ConfigKeys::PIPELINE)
     toolbox = mPipelineTab;
+  else if (type == ConfigKeys::VERIFICATION)
+    toolbox = mVerificationTab;
   else
     return VoidResult::Failed("Unknown library type: {}", type);
 
@@ -1049,6 +1086,8 @@ VoidResult MainWindow::loadElementLibrary(const QString& name, const JSON& confi
       nodeConfig->libraryType = Types::LibraryTypes::BEHAVIOUR;
     else if (type == ConfigKeys::PIPELINE)
       nodeConfig->libraryType = Types::LibraryTypes::PIPELINE;
+    else if (type == ConfigKeys::VERIFICATION)
+      nodeConfig->libraryType = Types::LibraryTypes::VERIFICATION;
 
     auto nodeId = QStringLiteral("%1::%2").arg(name, nodeConfig->type);
     nodeConfig->type = nodeId;
@@ -1662,6 +1701,8 @@ int MainWindow::libraryTypeToIndex(Types::LibraryTypes type) const
       return 1;
     case Types::LibraryTypes::PIPELINE:
       return 2;
+    case Types::LibraryTypes::VERIFICATION:
+      return 3;
     default:
       LOG_ERROR("Unknown library type");
       return 0;

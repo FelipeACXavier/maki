@@ -52,6 +52,7 @@ public:
   QPointF anchorScenePos() const;
   void setAnchorOverride(const QPointF& scenePos);
   void clearAnchorOverride();
+  void refreshPosition();
 
   bool isMarker() const;
   void setMarker(bool isMarker);

@@ -336,6 +336,13 @@ signals:
   void createEvent(const QString& nodeId);
 
   /**
+   * @brief Emitted when a property needs to be created.
+   *
+   * @param node Pointer to the node where the property is created.
+   */
+  void createVerificationProperty(const QString& nodeId);
+
+  /**
    * @brief Emitted when a flow is opened.
    *
    * @param flow Pointer to the opened flow.

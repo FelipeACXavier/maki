@@ -19,7 +19,7 @@
             "icon": "node_task.svg"
           },
           "help": {
-            "message": "Defines a task that coordinates capabilities to achieve a goal. Add the required capabilities, then define the task’s events and behavioural flows."
+            "message": "Represents a Task in a single system. Tasks must be populated with Capabilities."
           },
           "properties": [
             {
@@ -29,7 +29,7 @@
                 "kind": "string",
                 "value": "Task"
               },
-              "info": "Display name used to identify this node in the editor."
+              "info": "The name of the block"
             },
             {
               "id": "color",
@@ -39,7 +39,7 @@
                 "kind": "string",
                 "value": "#202020"
               },
-              "info": "Display color of this node in the editor."
+              "info": "The color of the block"
             }
           ],
           "controls": [
@@ -55,7 +55,7 @@
               "returnType": "void",
               "modifiable": true,
               "linksTo": 0,
-              "info": "Starts this task and its associated behavioural flow."
+              "info": "Called to start the task"
             },
             {
               "id": "abort",
@@ -63,7 +63,7 @@
               "returnType": "void",
               "modifiable": false,
               "linksTo": 0,
-              "info": "Requests that the running task stop."
+              "info": "Called to abort the task when it is running"
             },
             {
               "id": "done",
@@ -71,7 +71,7 @@
               "returnType": "void",
               "modifiable": false,
               "linksTo": 0,
-              "info": "Emitted when the task completes successfully."
+              "info": "Emitted when the task is completed successfully"
             },
             {
               "id": "failed",
@@ -79,7 +79,7 @@
               "returnType": "void",
               "modifiable": false,
               "linksTo": 0,
-              "info": "Emitted when the task ends in failure."
+              "info": "Emitted when the task is completed unsuccessfully"
             }
           ]
         }
@@ -108,8 +108,7 @@
               "default": {
                 "kind": "string",
                 "value": "Siren"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -117,66 +116,43 @@
               "default": {
                 "kind": "list",
                 "value": [
-{
-                    "kind": "record",
-                    "value": {
-                      "type": {
-                        "kind": "string",
-                        "value": "service"
-                      },
-                      "route": {
-                        "kind": "string",
-                        "value": "/siren_start"
-                      },
-                      "message": {
-                        "kind": "string",
-                        "value": ""
-                      }
-                    }
-                  },
                   {
                     "kind": "record",
                     "value": {
                       "type": {
                         "kind": "string",
-                        "value": "service"
+                        "value": "action"
                       },
                       "route": {
                         "kind": "string",
-                        "value": "/siren_stop"
+                        "value": "/siren"
                       },
                       "message": {
                         "kind": "string",
-                        "value": ""
+                        "value": "std_msgs::String"
                       }
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
             {
-              "id": "start_siren",
-              "type": "in",
+              "id": "start",
+              "type": "trigger",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Activates the siren."
+              "linksTo": 0
             },
             {
-              "id": "stop_siren",
-              "type": "in",
+              "id": "stop",
+              "type": "abort",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 1,
-              "info": "Stops the siren if it is active."
+              "linksTo": 0
             }
-          ],
-          "help": {
-            "message": "Controls an audible warning signal. Use the start event to activate the siren and stop to turn it off."
-          }
+          ]
         },
         {
           "type": "Grip",
@@ -197,8 +173,7 @@
               "default": {
                 "kind": "string",
                 "value": "Grip"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -207,8 +182,7 @@
               "default": {
                 "kind": "string",
                 "value": "#cc7a3d"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -234,8 +208,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -247,46 +220,37 @@
               "arguments": [
                 {
                   "id": "grip",
-                  "type": "bool",
-                  "info": "Whether to grasp (true) or release (false) the object."
+                  "type": "bool"
                 },
                 {
                   "id": "pose",
-                  "type": "robotics::ObjectPose",
-                  "info": "Pose of the object to grasp or release."
+                  "type": "robotics::ObjectPose"
                 }
               ],
-              "linksTo": 0,
-              "info": "Requests a grasp or release operation at @pose. Set @grip to true to grasp and false to release."
+              "linksTo": 0
             },
             {
               "id": "cancel",
               "type": "abort",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Requests cancellation of the current gripper operation."
+              "linksTo": 0
             },
             {
               "id": "handled",
               "type": "return",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted after the requested gripper operation completes successfully."
+              "linksTo": 0
             },
             {
               "id": "failed",
               "type": "error",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the requested gripper operation cannot be completed."
+              "linksTo": 0
             }
-          ],
-          "help": {
-            "message": "Controls a robot gripper for grasping or releasing an object at a specified pose. Reports whether the operation succeeds or fails."
-          }
+          ]
         },
         {
           "type": "Aruco Detection",
@@ -307,8 +271,7 @@
               "default": {
                 "kind": "string",
                 "value": "Aruco Detection"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -317,8 +280,7 @@
               "default": {
                 "kind": "string",
                 "value": "#e6c994"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -344,8 +306,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -354,16 +315,14 @@
               "type": "trigger",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Starts detection of an ArUco marker. A successful detection produces the $return event with the detected pose."
+              "linksTo": 0
             },
             {
               "id": "cancel",
               "type": "abort",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Cancels an ongoing marker detection operation."
+              "linksTo": 0
             },
             {
               "id": "found",
@@ -374,16 +333,11 @@
               "arguments": [
                 {
                   "id": "pose",
-                  "type": "robotics::ObjectPose",
-                  "info": "Detected pose of the ArUco marker or associated object."
+                  "type": "robotics::ObjectPose"
                 }
-              ],
-              "info": "Emitted when a marker is detected, providing the detected @pose."
+              ]
             }
-          ],
-          "help": {
-            "message": "Detects an ArUco marker and reports the pose of the detected object. Detection can be cancelled while it is running."
-          }
+          ]
         },
         {
           "type": "Drive",
@@ -404,8 +358,7 @@
               "default": {
                 "kind": "string",
                 "value": "Drive"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -414,8 +367,7 @@
               "default": {
                 "kind": "string",
                 "value": "#74a892"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -441,8 +393,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -454,20 +405,17 @@
               "arguments": [
                 {
                   "id": "pose",
-                  "type": "robotics::GoalPose",
-                  "info": "Target pose the robot should navigate to."
+                  "type": "robotics::GoalPose"
                 }
               ],
-              "linksTo": 0,
-              "info": "Starts navigation towards the requested @pose. On success, the $return event reports the robot pose."
+              "linksTo": 0
             },
             {
               "id": "abort",
               "type": "abort",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Requests cancellation of the current navigation operation."
+              "linksTo": 0
             },
             {
               "id": "in_position",
@@ -477,25 +425,19 @@
               "arguments": [
                 {
                   "id": "pose",
-                  "type": "robotics::RobotPose",
-                  "info": "Robot pose reported after reaching the destination."
+                  "type": "robotics::RobotPose"
                 }
               ],
-              "linksTo": 0,
-              "info": "Emitted when the destination is reached, providing the current @pose of the robot."
+              "linksTo": 0
             },
             {
               "id": "path_blocked",
               "type": "error",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the robot cannot continue because the planned route is blocked."
+              "linksTo": 0
             }
-          ],
-          "help": {
-            "message": "Moves a mobile robot towards a target pose. Reports the robot’s resulting pose on success or signals when the path is blocked."
-          }
+          ]
         },
         {
           "type": "Approach",
@@ -516,8 +458,7 @@
               "default": {
                 "kind": "string",
                 "value": "Approach"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -526,8 +467,7 @@
               "default": {
                 "kind": "string",
                 "value": "#fbf2c4"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -553,8 +493,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -566,25 +505,21 @@
               "arguments": [
                 {
                   "type": "robotics::ObjectPose",
-                  "id": "pose",
-                  "info": "Pose of the object used as the reference for the movement."
+                  "id": "pose"
                 },
                 {
                   "type": "bool",
-                  "id": "approach",
-                  "info": "True to approach the object; false to move away from it."
+                  "id": "approach"
                 }
               ],
-              "linksTo": 0,
-              "info": "Starts movement relative to @pose. Use @approach to choose whether the robot approaches or moves away."
+              "linksTo": 0
             },
             {
               "id": "abort",
               "type": "abort",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Requests cancellation of the current approach or retreat movement."
+              "linksTo": 0
             },
             {
               "id": "finished",
@@ -592,21 +527,16 @@
               "returnType": "void",
               "modifiable": false,
               "arguments": [],
-              "linksTo": 0,
-              "info": "Emitted when the requested movement completes successfully."
+              "linksTo": 0
             },
             {
               "id": "failed",
               "type": "error",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted if the requested movement cannot be completed."
+              "linksTo": 0
             }
-          ],
-          "help": {
-            "message": "Moves the robot towards or away from an object pose, depending on the selected direction. Reports completion or failure."
-          }
+          ]
         },
         {
           "type": "BatteryMonitoring",
@@ -627,8 +557,7 @@
               "default": {
                 "kind": "string",
                 "value": "BatteryMonitoring"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -637,8 +566,7 @@
               "default": {
                 "kind": "string",
                 "value": "#e6c994"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -681,8 +609,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             },
             {
               "id": "threshold",
@@ -692,7 +619,7 @@
                 "value": "0.25"
               },
               "help": {
-                "message": "Default battery threshold used by this capability. A value of 0.25 represents 25% of battery capacity."
+                "message": "Minimum level before the battery needs to be charged"
               }
             }
           ],
@@ -703,12 +630,10 @@
               "returnType": "void",
               "modifiable": false,
               "linksTo": 0,
-              "info": "Starts monitoring the battery level. When it falls below @threshold, the capability emits the $return event.",
               "arguments": [
                 {
                   "id": "threshold",
-                  "type": "real",
-                  "info": "Battery level below which the $return event is emitted. For example, 0.25 means 25%."
+                  "type": "real"
                 }
               ]
             },
@@ -717,16 +642,14 @@
               "type": "abort",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Stops the current battery-monitoring operation."
+              "linksTo": 0
             },
             {
               "id": "low_battery",
               "type": "return",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the monitored battery level falls below the configured threshold."
+              "linksTo": 0
             },
             {
               "id": "charge",
@@ -734,17 +657,14 @@
               "returnType": "void",
               "modifiable": false,
               "linksTo": 1,
-              "info": "Requests charging at @charger_pose, using @pose as the robot’s current pose. The operation can report success or failure.",
               "arguments": [
                 {
                   "id": "charger_pose",
-                  "type": "robotics::Pose",
-                  "info": "Location and orientation of the charging station in world coordinates."
+                  "type": "robotics::Pose"
                 },
                 {
                   "id": "pose",
-                  "type": "robotics::RobotPose",
-                  "info": "Current robot pose in world coordinates, used in relation to @charger_pose before charging."
+                  "type": "robotics::RobotPose"
                 }
               ]
             },
@@ -753,456 +673,24 @@
               "type": "abort",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 1,
-              "info": "Stops or cancels the current charging operation."
+              "linksTo": 1
             },
             {
               "id": "charged",
               "type": "return",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted when the charging operation completes successfully."
+              "linksTo": 1
             },
             {
               "id": "charging_failed",
               "type": "error",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted if the charging operation cannot be completed."
+              "linksTo": 1
             }
-          ],
-          "help": {
-            "message": "Monitors the robot’s battery level and controls charging. Start monitoring with a threshold, or request charging using the charger and robot poses."
-          }
-        },
-        {
-          "type": "ImageCapture",
-          "body": {
-            "shape": "Rectangle",
-            "textColor": "#FFFFFF",
-            "backgroundColor": "#e6c994",
-            "borderColor": "#FFFFFF",
-            "width": 500,
-            "height": 500,
-            "z-index": -2,
-            "icon": "capability_image_capture.svg"
-          },
-          "properties": [
-            {
-              "id": "name",
-              "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "ImageCapture"
-              },
-              "info": "Display name used to identify this node in the editor."
-            },
-            {
-              "id": "color",
-              "type": "void",
-              "control": "color",
-              "default": {
-                "kind": "string",
-                "value": "#e6c994"
-              },
-              "info": "Display color of this node in the editor."
-            },
-            {
-              "id": "calldef",
-              "type": "void",
-              "default": {
-                "kind": "list",
-                "value": [
-                  {
-                    "kind": "record",
-                    "value": {
-                      "type": {
-                        "kind": "string",
-                        "value": "action"
-                      },
-                      "route": {
-                        "kind": "string",
-                        "value": "/camera/initialize"
-                      },
-                      "message": {
-                        "kind": "string",
-                        "value": "std_msgs::String"
-                      }
-                    }
-                  },
-                  {
-                    "kind": "record",
-                    "value": {
-                      "type": {
-                        "kind": "string",
-                        "value": "action"
-                      },
-                      "route": {
-                        "kind": "string",
-                        "value": "/camera/process"
-                      },
-                      "message": {
-                        "kind": "string",
-                        "value": "std_msgs::String"
-                      }
-                    }
-                  }
-                ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
-            }
-          ],
-          "events": [
-            {
-              "id": "initialize",
-              "type": "trigger",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Starts the image capturing."
-            },
-            {
-              "id": "abort_initialization",
-              "type": "abort",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Stops the initialization operation."
-            },
-            {
-              "id": "initialized",
-              "type": "return",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the capability is ready to start processing."
-            },
-            {
-              "id": "initialization_failed",
-              "type": "error",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the capability initialization failed."
-            },
-            {
-              "id": "process",
-              "type": "trigger",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Starts processing a single image. The operation can report success or failure."
-            },
-            {
-              "id": "abort_process",
-              "type": "abort",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Stops or cancels the current process operation."
-            },
-            {
-              "id": "processed",
-              "type": "return",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted when the process completes successfully.",
-              "arguments": [
-                {
-                  "id": "imageData",
-                  "type": "robotics::Image",
-                  "info": "The processed image."
-                }
-              ]
-            },
-            {
-              "id": "process_failed",
-              "type": "error",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted if the process operation cannot be completed."
-            }
-          ],
-          "help": {
-            "message": "Captures and processes images from an attached hardware and provides them for further use."
-          }
-        },
-        {
-          "type": "SpectralAnalysis",
-          "body": {
-            "shape": "Rectangle",
-            "textColor": "#FFFFFF",
-            "backgroundColor": "#e6c994",
-            "borderColor": "#FFFFFF",
-            "width": 500,
-            "height": 500,
-            "z-index": -2,
-            "icon": "capability_spectrum.svg"
-          },
-          "properties": [
-            {
-              "id": "name",
-              "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "SpectralAnalysis"
-              },
-              "info": "Display name used to identify this node in the editor."
-            },
-            {
-              "id": "color",
-              "type": "void",
-              "control": "color",
-              "default": {
-                "kind": "string",
-                "value": "#e6c994"
-              },
-              "info": "Display color of this node in the editor."
-            },
-            {
-              "id": "calldef",
-              "type": "void",
-              "default": {
-                "kind": "list",
-                "value": [
-                  {
-                    "kind": "record",
-                    "value": {
-                      "type": {
-                        "kind": "string",
-                        "value": "action"
-                      },
-                      "route": {
-                        "kind": "string",
-                        "value": "/spectrometer/initialize"
-                      },
-                      "message": {
-                        "kind": "string",
-                        "value": "std_msgs::String"
-                      }
-                    }
-                  },
-                  {
-                    "kind": "record",
-                    "value": {
-                      "type": {
-                        "kind": "string",
-                        "value": "action"
-                      },
-                      "route": {
-                        "kind": "string",
-                        "value": "/spectrometer/process"
-                      },
-                      "message": {
-                        "kind": "string",
-                        "value": "std_msgs::String"
-                      }
-                    }
-                  }
-                ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
-            }
-          ],
-          "events": [
-            {
-              "id": "initialize",
-              "type": "trigger",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Starts the spectral analysis capability."
-            },
-            {
-              "id": "abort_initialization",
-              "type": "abort",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Stops the initialization operation."
-            },
-            {
-              "id": "initialized",
-              "type": "return",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the capability is ready to start processing."
-            },
-            {
-              "id": "initialization_failed",
-              "type": "error",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the capability initialization failed."
-            },
-            {
-              "id": "process",
-              "type": "trigger",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Starts processing a single sample. The operation can report success or failure."
-            },
-            {
-              "id": "abort_process",
-              "type": "abort",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Stops or cancels the current process operation."
-            },
-            {
-              "id": "processed",
-              "type": "return",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted when the process completes successfully.",
-              "arguments": [
-                {
-                  "id": "spectralData",
-                  "type": "robotics::Spectrum",
-                  "info": "The processed spectral data."
-                }
-              ]
-            },
-            {
-              "id": "process_failed",
-              "type": "error",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted if the process operation cannot be completed."
-            }
-          ],
-          "help": {
-            "message": "Captures and processes data from an spectrometer and provides it for further use."
-          }
-        },
-        {
-          "type": "GasDetector",
-          "body": {
-            "shape": "Rectangle",
-            "textColor": "#FFFFFF",
-            "backgroundColor": "#e6c994",
-            "borderColor": "#FFFFFF",
-            "width": 500,
-            "height": 500,
-            "z-index": -2,
-            "icon": "capability_envsensor.svg"
-          },
-          "properties": [
-            {
-              "id": "name",
-              "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "GasDetector"
-              },
-              "info": "Display name used to identify this node in the editor."
-            },
-            {
-              "id": "color",
-              "type": "void",
-              "control": "color",
-              "default": {
-                "kind": "string",
-                "value": "#e6c994"
-              },
-              "info": "Display color of this node in the editor."
-            },
-            {
-              "id": "calldef",
-              "type": "void",
-              "default": {
-                "kind": "list",
-                "value": [
-                  {
-                    "kind": "record",
-                    "value": {
-                      "type": {
-                        "kind": "string",
-                        "value": "topic"
-                      },
-                      "route": {
-                        "kind": "string",
-                        "value": "/detect_leak"
-                      },
-                      "message": {
-                        "kind": "string",
-                        "value": "std_msgs/msg/Float64"
-                      }
-                    }
-                  }
-                ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
-            }
-          ],
-          "events": [
-            {
-              "id": "detect_leak",
-              "type": "trigger",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Monitors gas concentration until it reaches or exceeds @threshold.",
-              "arguments": [
-                {
-                  "id": "lessThan",
-                  "type": "bool",
-                  "info": "Whether the value should be bigger or smaller than the @threshold "
-                },
-                {
-                  "id": "threshold",
-                  "type": "real",
-                  "info": "Detection threshold in simulated ppm."
-                }
-              ]
-            },
-            {
-              "id": "stop_monitor",
-              "type": "abort",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "Cancels the current monitoring operation."
-            },
-            {
-              "id": "leak_detected",
-              "type": "return",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "The detection threshold was reached.",
-              "arguments": [
-                {
-                  "id": "concentration",
-                  "type": "real",
-                  "info": "Gas concentration in ppm."
-                }
-              ]
-            },
-            {
-              "id": "sensor_failed",
-              "type": "error",
-              "returnType": "void",
-              "modifiable": false,
-              "linksTo": 0,
-              "info": "No valid sensor reading arrived before the timeout."
-            }
-          ],
-          "help": {
-            "message": "Measures gas concentration or monitors it until a threshold is reached. Concentration is expressed in ppm for the demonstration. One operation at a time."
-          }
+          ]
         }
-
       ]
     },
     {
@@ -1228,8 +716,7 @@
               "default": {
                 "kind": "string",
                 "value": "Co2Sensor"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -1238,8 +725,7 @@
               "default": {
                 "kind": "string",
                 "value": "#d73800"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -1282,8 +768,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -1292,21 +777,16 @@
               "type": "out",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the sensor reports a normal CO₂ level."
+              "linksTo": 0
             },
             {
               "id": "high",
               "type": "out",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted when the sensor reports a high CO₂ level."
+              "linksTo": 1
             }
-          ],
-          "help": {
-            "message": "Provides events indicating whether the measured CO₂ level is normal or high. Use these events to react to changes in air quality."
-          }
+          ]
         },
         {
           "type": "Occupancy Sensor",
@@ -1327,8 +807,7 @@
               "default": {
                 "kind": "string",
                 "value": "Occupancy Sensor"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -1337,8 +816,7 @@
               "default": {
                 "kind": "string",
                 "value": "#e5c185"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -1381,8 +859,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -1391,21 +868,16 @@
               "type": "out",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Emitted when the monitored area is reported as empty."
+              "linksTo": 0
             },
             {
               "id": "present",
               "type": "out",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 1,
-              "info": "Emitted when presence is detected in the monitored area."
+              "linksTo": 1
             }
-          ],
-          "help": {
-            "message": "Reports whether an area is empty or occupied. Use its events to control behaviour based on detected presence."
-          }
+          ]
         },
         {
           "type": "Lighting",
@@ -1426,8 +898,7 @@
               "default": {
                 "kind": "string",
                 "value": "Lighting"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -1436,8 +907,7 @@
               "default": {
                 "kind": "string",
                 "value": "#fbf2c4"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -1480,8 +950,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             },
             {
               "id": "arguments",
@@ -1491,8 +960,7 @@
                   "id": "scene",
                   "type": "string"
                 }
-              ],
-              "info": "Configured input values for the lighting operation, such as the scene identifier."
+              ]
             }
           ],
           "events": [
@@ -1505,16 +973,11 @@
               "arguments": [
                 {
                   "id": "scene",
-                  "type": "string",
-                  "info": "Name or identifier of the lighting scene to activate."
+                  "type": "string"
                 }
-              ],
-              "info": "Sets the lighting scene identified by @scene."
+              ]
             }
-          ],
-          "help": {
-            "message": "Controls a lighting scene. Send a scene identifier to select the desired lighting configuration."
-          }
+          ]
         },
         {
           "type": "Ventilation",
@@ -1535,8 +998,7 @@
               "default": {
                 "kind": "string",
                 "value": "Ventilation"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -1545,8 +1007,7 @@
               "default": {
                 "kind": "string",
                 "value": "#7ebb9c"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -1572,8 +1033,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             },
             {
               "id": "arguments",
@@ -1583,8 +1043,7 @@
                   "id": "up",
                   "type": "bool"
                 }
-              ],
-              "info": "Configured input values for the ventilation operation."
+              ]
             }
           ],
           "events": [
@@ -1597,40 +1056,32 @@
               "arguments": [
                 {
                   "id": "mode",
-                  "type": "string",
-                  "info": "Name of the requested ventilation mode."
+                  "type": "string"
                 }
-              ],
-              "info": "Starts a ventilation operation using the selected @mode."
+              ]
             },
             {
               "id": "done",
               "type": "return",
               "returnType": "void",
               "linksTo": 0,
-              "modifiable": false,
-              "info": "Emitted when the ventilation operation completes successfully."
+              "modifiable": false
             },
             {
               "id": "stop",
               "type": "abort",
               "returnType": "void",
               "linksTo": 0,
-              "modifiable": false,
-              "info": "Requests that the current ventilation operation stop."
+              "modifiable": false
             },
             {
               "id": "failed",
               "type": "error",
               "returnType": "void",
               "linksTo": 0,
-              "modifiable": false,
-              "info": "Emitted when the ventilation operation fails."
+              "modifiable": false
             }
-          ],
-          "help": {
-            "message": "Controls a ventilation operation using a selected mode. Reports completion or failure and supports stopping the operation."
-          }
+          ]
         },
         {
           "type": "Conveyor",
@@ -1651,8 +1102,7 @@
               "default": {
                 "kind": "string",
                 "value": "Conveyor"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -1661,8 +1111,7 @@
               "default": {
                 "kind": "string",
                 "value": "#7ebb9c"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -1697,8 +1146,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -1708,37 +1156,30 @@
               "returnType": "void",
               "modifiable": false,
               "linksTo": 0,
-              "arguments": [],
-              "info": "Starts moving the conveyor."
+              "arguments": []
             },
             {
               "id": "done",
               "type": "return",
               "returnType": "void",
               "linksTo": 0,
-              "modifiable": false,
-              "info": "Emitted when the conveyor movement completes successfully."
+              "modifiable": false
             },
             {
               "id": "stop",
               "type": "abort",
               "returnType": "void",
               "linksTo": 0,
-              "modifiable": false,
-              "info": "Requests that the conveyor stop moving."
+              "modifiable": false
             },
             {
               "id": "failed",
               "type": "error",
               "returnType": "void",
               "linksTo": 0,
-              "modifiable": false,
-              "info": "Emitted if the conveyor movement fails."
+              "modifiable": false
             }
-          ],
-          "help": {
-            "message": "Starts and stops a conveyor movement. Reports completion or failure of the movement operation."
-          }
+          ]
         },
         {
           "type": "Image Inspection",
@@ -1759,8 +1200,7 @@
               "default": {
                 "kind": "string",
                 "value": "Image Inspection"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -1769,8 +1209,7 @@
               "default": {
                 "kind": "string",
                 "value": "#d73800"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -1805,8 +1244,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -1815,29 +1253,23 @@
               "type": "in",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Starts inspecting images for invalid items."
+              "linksTo": 0
             },
             {
               "id": "stop",
               "type": "in",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 1,
-              "info": "Stops the image inspection operation."
+              "linksTo": 1
             },
             {
               "id": "invalid",
               "type": "out",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 2,
-              "info": "Emitted when an inspected item is classified as invalid."
+              "linksTo": 2
             }
-          ],
-          "help": {
-            "message": "Starts or stops image inspection and reports when an inspected item is invalid."
-          }
+          ]
         },
         {
           "type": "Ticket Creation",
@@ -1858,8 +1290,7 @@
               "default": {
                 "kind": "string",
                 "value": "Ticket Creation"
-              },
-              "info": "Display name used to identify this node in the editor."
+              }
             },
             {
               "id": "color",
@@ -1868,8 +1299,7 @@
               "default": {
                 "kind": "string",
                 "value": "#d73800"
-              },
-              "info": "Display color of this node in the editor."
+              }
             },
             {
               "id": "calldef",
@@ -1908,8 +1338,7 @@
                     }
                   }
                 ]
-              },
-              "info": "Communication bindings for this capability, including the underlying route and message type."
+              }
             }
           ],
           "events": [
@@ -1918,13 +1347,9 @@
               "type": "in",
               "returnType": "void",
               "modifiable": false,
-              "linksTo": 0,
-              "info": "Requests creation of a new ticket or record."
+              "linksTo": 0
             }
-          ],
-          "help": {
-            "message": "Creates a ticket or record when requested, for example to document an item requiring attention."
-          }
+          ]
         }
       ]
     },
@@ -1943,11 +1368,7 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Start"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Start" }
             },
             {
               "id": "mode",
@@ -1971,8 +1392,7 @@
                     ]
                   }
                 }
-              },
-              "info": "Choose whether the flow is activated by a signal or by a timed condition."
+              }
             }
           ],
           "connectors": [
@@ -1984,7 +1404,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Entry point of a behavioural flow. Select whether the flow starts in response to a signal or a timed condition."
+            "message": "Start of a behavioural flow. This can be a reaction to an event or a timed action"
           }
         },
         {
@@ -1999,11 +1419,7 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Success"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Success" }
             }
           ],
           "connectors": [
@@ -2015,7 +1431,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Marks the successful completion of a behavioural flow. Connect the successful execution path to this node."
+            "message": "End of a happy behavioural flow. This must always be present in a flow"
           }
         },
         {
@@ -2030,11 +1446,7 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Failure"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Failure" }
             }
           ],
           "connectors": [
@@ -2046,7 +1458,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Marks a failed execution path in a behavioural flow. Use it when the flow cannot complete successfully."
+            "message": "End of an errored behavioural flow. This indicates the flow of a bad behaviour."
           }
         },
         {
@@ -2061,11 +1473,7 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Continue"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Continue" }
             }
           ],
           "connectors": [
@@ -2077,7 +1485,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Returns from a signal-handling flow and allows the main behaviour to continue."
+            "message": "Used with signal handlers to indicate that the main behaviour should continue executing after the signal was handled."
           }
         },
         {
@@ -2092,11 +1500,7 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Terminate"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Terminate" }
             }
           ],
           "connectors": [
@@ -2108,7 +1512,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Terminates the current task, regardless of which behavioural flow reaches this node."
+            "message": "End of a task. This will end the current task, independent of where it is triggered."
           }
         },
         {
@@ -2123,21 +1527,13 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Call capability"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Call capability" }
             },
             {
               "id": "color",
               "type": "void",
               "control": "color",
-              "default": {
-                "kind": "string",
-                "value": "#202020"
-              },
-              "info": "Display color of this node in the editor."
+              "default": { "kind": "string", "value": "#202020" }
             },
             {
               "id": "capability",
@@ -2171,8 +1567,7 @@
                     "value": ""
                   }
                 }
-              },
-              "info": "Choose the capability and event to invoke at this point in the flow."
+              }
             }
           ],
           "connectors": [
@@ -2197,10 +1592,7 @@
               "position": "west"
             }
           ],
-          "controls": [],
-          "help": {
-            "message": "Invokes a selected event on a capability used by the task. Select the capability and event, then connect the desired outcomes."
-          }
+          "controls": []
         },
         {
           "type": "Flow call",
@@ -2214,21 +1606,13 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Flow call"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Flow call" }
             },
             {
               "id": "color",
               "type": "void",
               "control": "color",
-              "default": {
-                "kind": "string",
-                "value": "#202020"
-              },
-              "info": "Display color of this node in the editor."
+              "default": { "kind": "string", "value": "#202020" }
             },
             {
               "id": "task",
@@ -2258,8 +1642,7 @@
                     "value": ""
                   }
                 }
-              },
-              "info": "Choose the task and flow to invoke."
+              }
             }
           ],
           "connectors": [
@@ -2284,10 +1667,7 @@
               "position": "west"
             }
           ],
-          "controls": [],
-          "help": {
-            "message": "Invokes another flow belonging to a selected task. Use it to reuse a behavioural flow without duplicating its contents."
-          }
+          "controls": []
         },
         {
           "type": "Join",
@@ -2301,21 +1681,13 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Join"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Join" }
             },
             {
               "id": "color",
               "type": "void",
               "control": "color",
-              "default": {
-                "kind": "string",
-                "value": "#74a892"
-              },
-              "info": "Display color of this node in the editor."
+              "default": { "kind": "string", "value": "#74a892" }
             }
           ],
           "connectors": [
@@ -2330,10 +1702,7 @@
               "position": "west"
             }
           ],
-          "controls": [],
-          "help": {
-            "message": "Combines incoming execution paths into a single outgoing path. Use it where branches of a flow converge."
-          }
+          "controls": []
         },
         {
           "type": "Within",
@@ -2347,21 +1716,13 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Within"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Within" }
             },
             {
               "id": "color",
               "type": "void",
               "control": "color",
-              "default": {
-                "kind": "string",
-                "value": "#202020"
-              },
-              "info": "Display color of this node in the editor."
+              "default": { "kind": "string", "value": "#202020" }
             },
             {
               "id": "timeout",
@@ -2369,8 +1730,7 @@
               "default": {
                 "kind": "int",
                 "value": "0"
-              },
-              "info": "Maximum duration allowed for the contained behaviour before taking the timeout branch. Check the editor’s expected time unit."
+              }
             }
           ],
           "transitions": [],
@@ -2398,7 +1758,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Executes a contained behaviour within a configured time limit. If the limit is exceeded, execution follows the alternative flow."
+            "message": "Performs the \"do\" strategy and if it does not conclude within the set time, it will trigger the \"else\" strategy."
           }
         },
         {
@@ -2413,11 +1773,37 @@
             {
               "id": "name",
               "type": "string",
+              "default": { "kind": "string", "value": "Repeat" }
+            },
+            {
+              "id": "task",
+              "type": "void",
+              "control": "component_select",
               "default": {
-                "kind": "string",
-                "value": "Repeat"
-              },
-              "info": "Display name used to identify this node in the editor."
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": "-"
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": "-"
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "user_call"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
             },
             {
               "id": "iterations",
@@ -2426,7 +1812,7 @@
                 "kind": "int",
                 "value": 0
               },
-              "info": "Number of repetitions. Set to 0 to repeat indefinitely until execution is stopped or aborted."
+              "info": "Number of times the loop will execute. A value of 0 repeats indefinitely until the flow is stopped or aborted."
             },
             {
               "id": "rate",
@@ -2435,7 +1821,7 @@
                 "kind": "int",
                 "value": 0
               },
-              "info": "Delay in milliseconds between consecutive iterations. For example, 1000 waits one second."
+              "info": "Delay in milliseconds between consecutive iterations. For example, a value of 1000 executes the loop once per second."
             }
           ],
           "connectors": [
@@ -2462,7 +1848,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Executes a contained behaviour repeatedly. Configure how many times it runs and the delay between iterations."
+            "message": "Executes the contained strategy repeatedly. Configure the number of iterations and the interval between executions using the block properties."
           }
         },
         {
@@ -2477,11 +1863,7 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Link in"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Link in" }
             }
           ],
           "connectors": [
@@ -2493,7 +1875,7 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Defines a named destination within a behavioural flow. A Link out node can redirect execution to it."
+            "message": "Entry point for a linked piece of flow. Other Link out nodes in the same flow can jump here."
           }
         },
         {
@@ -2508,11 +1890,7 @@
             {
               "id": "name",
               "type": "string",
-              "default": {
-                "kind": "string",
-                "value": "Link out"
-              },
-              "info": "Display name used to identify this node in the editor."
+              "default": { "kind": "string", "value": "Link out" }
             },
             {
               "id": "target",
@@ -2530,8 +1908,7 @@
                     "value": "-"
                   }
                 }
-              },
-              "info": "Select the Link in node to which execution should jump."
+              }
             }
           ],
           "connectors": [
@@ -2543,8 +1920,888 @@
           ],
           "behaviour": {},
           "help": {
-            "message": "Redirects execution to a selected Link in node in the same behavioural flow."
+            "message": "Entry point for a linked piece of flow. Other Link out nodes in the same flow can jump here."
           }
+        }
+      ]
+    },
+    {
+      "type": "verification",
+      "nodes": [
+        {
+          "type": "And",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "And"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "left",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "right",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Or",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Or"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "left",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "right",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Implies",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Implies"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "premise",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "consequence",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Until",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Until"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "condition",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "until",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Unless",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Unless"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "condition",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "unless",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Not",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Not"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "operand",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Eventually",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Eventually"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "operand",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Immediately after",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Immediately after"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "operand",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "If",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "If"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "condition",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "consequence",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Between",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 135
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Between"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "start",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "end",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "condition",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Started",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_start.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Started"
+              }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "event": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "event_select"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "componentType": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Stopped",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_terminate.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Stopped"
+              }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "event": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "event_select"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "componentType": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Running",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_repeat.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Running"
+              }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "event": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "event_select"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "componentType": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Rejected",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_failure.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Rejected"
+              }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "event": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "event_select"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "componentType": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Aborted",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_abort.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Aborted"
+              }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "event": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "event_select"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "componentType": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Succeeded",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_success.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Succeeded"
+              }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "event": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "event_select"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "componentType": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Failed",
+          "body": {
+            "shape": "Ellipse",
+            "width": 100,
+            "height": 100,
+            "icon": "node_failure.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Failed"
+              }
+            },
+            {
+              "id": "capability",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "event": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "event_select"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "componentType": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Always",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 100,
+            "height": 100,
+            "icon": "node_repeat.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Always"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "body",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Never",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 100,
+            "height": 100,
+            "icon": "node_repeat.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Never"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "body",
+              "position": "west",
+              "type": "in"
+            },
+            {
+              "id": "output",
+              "position": "east",
+              "type": "out"
+            }
+          ]
+        },
+        {
+          "type": "Result",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 170,
+            "height": 100
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Result"
+              }
+            }
+          ],
+          "connectors": [
+            {
+              "id": "input",
+              "position": "west",
+              "type": "in"
+            }
+          ]
         }
       ]
     }

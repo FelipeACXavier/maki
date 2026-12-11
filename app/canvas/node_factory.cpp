@@ -1,5 +1,15 @@
 #include "node_factory.h"
 
+// General
+#include "document/node_info.h"
+#include "keys.h"
+#include "logging.h"
+
+// Structure
+#include "canvas/structure/capability_node.h"
+#include "canvas/structure/task_node.h"
+
+// Behaviour
 #include "canvas/behaviour/capability_call_node.h"
 #include "canvas/behaviour/continue_node.h"
 #include "canvas/behaviour/failure_node.h"
@@ -13,11 +23,28 @@
 #include "canvas/behaviour/terminate_node.h"
 #include "canvas/behaviour/within_node.h"
 #include "canvas/pipeline/pipeline_node.h"
-#include "canvas/structure/capability_node.h"
-#include "canvas/structure/task_node.h"
-#include "document/node_info.h"
-#include "keys.h"
-#include "logging.h"
+
+// Verification nodes
+#include "canvas/verification/aborted_node.h"
+#include "canvas/verification/always_node.h"
+#include "canvas/verification/and_node.h"
+#include "canvas/verification/between_node.h"
+#include "canvas/verification/eventually_node.h"
+#include "canvas/verification/failed_node.h"
+#include "canvas/verification/if_node.h"
+#include "canvas/verification/immediately_node.h"
+#include "canvas/verification/implies_node.h"
+#include "canvas/verification/never_node.h"
+#include "canvas/verification/not_node.h"
+#include "canvas/verification/or_node.h"
+#include "canvas/verification/rejected_node.h"
+#include "canvas/verification/result_node.h"
+#include "canvas/verification/running_node.h"
+#include "canvas/verification/started_node.h"
+#include "canvas/verification/stopped_node.h"
+#include "canvas/verification/succeeded_node.h"
+#include "canvas/verification/unless_node.h"
+#include "canvas/verification/until_node.h"
 
 NodeItem* NodeFactory::create(const QString& id, std::shared_ptr<NodeSaveInfo> info, const QPointF& initialPosition, std::shared_ptr<NodeConfig> nodeConfig,
                               Types::LibraryTypes canvasType, QGraphicsItem* parent)
@@ -55,6 +82,48 @@ NodeItem* NodeFactory::create(const QString& id, std::shared_ptr<NodeSaveInfo> i
     return new TerminateNode(id, info, initialPosition, nodeConfig, parent);
   else if (info->getnodeId() == ConfigKeys::FAILURE_NODE)
     return new FailureNode(id, info, initialPosition, nodeConfig, parent);
+  // Failure
+  else if (info->getnodeId() == ConfigKeys::AND_VERIFICATION_NODE)
+    return new AndNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::OR_VERIFICATION_NODE)
+    return new OrNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::IMPLIES_VERIFICATION_NODE)
+    return new ImpliesNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::UNTIL_VERIFICATION_NODE)
+    return new UntilNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::UNLESS_VERIFICATION_NODE)
+    return new UnlessNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::NOT_VERIFICATION_NODE)
+    return new NotNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::EVENTUALLY_VERIFICATION_NODE)
+    return new EventuallyNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::IMMEDIATELY_VERIFICATION_NODE)
+    return new ImmediatelyNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::IF_VERIFICATION_NODE)
+    return new IfNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::BETWEEN_VERIFICATION_NODE)
+    return new BetweenNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::STARTED_VERIFICATION_NODE)
+    return new StartedNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::STOPPED_VERIFICATION_NODE)
+    return new StoppedNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::RUNNING_VERIFICATION_NODE)
+    return new RunningNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::REJECTED_VERIFICATION_NODE)
+    return new RejectedNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::ABORTED_VERIFICATION_NODE)
+    return new AbortedNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::SUCCEEDED_VERIFICATION_NODE)
+    return new SucceededNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::FAILED_VERIFICATION_NODE)
+    return new FailedNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::ALWAYS_VERIFICATION_NODE)
+    return new AlwaysNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::NEVER_VERIFICATION_NODE)
+    return new NeverNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::RESULT_VERIFICATION_NODE)
+    return new ResultNode(id, info, initialPosition, nodeConfig, parent);
+
   // Structure
   else if (info->getnodeId() == ConfigKeys::TASK_NODE)
     return new TaskNode(id, info, initialPosition, nodeConfig, parent);

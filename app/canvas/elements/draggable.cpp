@@ -75,7 +75,7 @@ void DraggableItem::paint(QPainter* painter, const QStyleOptionGraphicsItem* sty
     NodeBase::paintNode(rect, config()->body.backgroundColor, isSelected() ? selectPen : textPen, painter);
     return;
   }
-  else if (config()->libraryType == Types::LibraryTypes::BEHAVIOUR)
+  else if (config()->libraryType == Types::LibraryTypes::BEHAVIOUR || config()->libraryType == Types::LibraryTypes::VERIFICATION)
   {
     NodeBase::paintNode(rect, config()->body.backgroundColor, isSelected() ? selectPen : textPen, painter);
     paintSelectionOutline(painter, textPen, rect);

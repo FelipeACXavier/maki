@@ -212,9 +212,14 @@ void PortItem::clearAnchorOverride()
   updatePosition();
 }
 
+void PortItem::refreshPosition()
+{
+  updatePosition();
+}
+
 void PortItem::updatePosition()
 {
-  if (isMarker() && mAnchorOverride)
+  if (mAnchorOverride)
   {
     const QPointF localCenter = parentItem()->mapFromScene(*mAnchorOverride);
     setPos(localCenter - boundingRect().center());

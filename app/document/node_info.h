@@ -172,6 +172,28 @@ public:
    */
   void removeProperty(const QString& key);
 
+  QVector<std::shared_ptr<IFlow>> getverificationproperties() const override;
+
+  /**
+   * @brief Gets a property by key.
+   * @param key The property key as a QString.
+   * @return The property.
+   */
+  std::shared_ptr<IFlow> getVerificationProperty(const QString& key) const;
+
+  /**
+   * @brief Sets a property to the node.
+   * @param key The property key as a QString.
+   * @param value The property value as a QVariant.
+   */
+  void addVerificationProperty(std::shared_ptr<IFlow> property);
+
+  /**
+   * @brief Removes a property from the node.
+   * @param key The property key as a QString.
+   */
+  void removeVerificationProperty(const QString& key);
+
   /**
    * @brief Gets a field by key.
    * @param key The field key as a QString.
@@ -274,13 +296,14 @@ private:
 
   QString mIconPath;  /// The icon path of the node.
 
-  QVector<std::shared_ptr<IParameter>> mProperties;    /// A vector of properties for the node.
-  QVector<std::shared_ptr<INode>> mChildren;           /// A vector of children nodes.
-  QVector<std::shared_ptr<IFlow>> mFlows;              /// A vector of flows associated with the node.
-  QVector<std::shared_ptr<IFlow>> mEvents;             /// A vector of flows associated with the node.
-  QVector<std::shared_ptr<ITransition>> mTransitions;  /// A vector of transitions for the node.
-  QVector<std::shared_ptr<IParameter>> mFields;        /// A vector of fields for the node.
-  QVector<PortConfig> mPorts;                          /// A vector of ports for the node.
+  QVector<std::shared_ptr<IParameter>> mProperties;         /// A vector of properties for the node.
+  QVector<std::shared_ptr<INode>> mChildren;                /// A vector of children nodes.
+  QVector<std::shared_ptr<IFlow>> mFlows;                   /// A vector of flows associated with the node.
+  QVector<std::shared_ptr<IFlow>> mEvents;                  /// A vector of flows associated with the node.
+  QVector<std::shared_ptr<IFlow>> mVerificationProperties;  /// A vector of flows associated with the node.
+  QVector<std::shared_ptr<ITransition>> mTransitions;       /// A vector of transitions for the node.
+  QVector<std::shared_ptr<IParameter>> mFields;             /// A vector of fields for the node.
+  QVector<PortConfig> mPorts;                               /// A vector of ports for the node.
 };
 
 /**

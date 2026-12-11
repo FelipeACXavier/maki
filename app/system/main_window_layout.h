@@ -66,6 +66,9 @@ protected:
   StyledFrame* mPipelineTab;         /// Pointer to the pipeline tab frame.
   QScrollArea* mPipelineScrollArea;  /// Pointer to the pipeline scroll area.
 
+  StyledFrame* mVerificationTab;         /// Pointer to the vreification tab frame.
+  QScrollArea* mVerificationScrollArea;  /// Pointer to the verification scroll area.
+
   maki::SearchWidget* mPaletteSearch;  /// Pointer to the palette search widget.
   QSplitter* mLeftPanel;               /// Pointer to the left panel splitter.
 

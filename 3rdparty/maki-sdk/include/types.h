@@ -105,7 +105,8 @@ enum class LibraryTypes
   STRUCTURAL,
   BEHAVIOUR,
   PIPELINE,
-  DATA
+  DATA,
+  VERIFICATION
 };
 
 Types::LibraryTypes LibraryTypeFromString(const QString& type);

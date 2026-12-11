@@ -84,6 +84,7 @@ static const QString CANVAS = "canvas";
 static const QString STRUCTURAL = "structural";
 static const QString BEHAVIOURAL = "behavioural";
 static const QString PIPELINE = "pipeline";
+static const QString VERIFICATION = "verification";
 static const QString TRANSITIONS = "transitions";
 static const QString NODES = "nodes";
 static const QString EDGES = "edges";
@@ -106,5 +107,26 @@ static const QString SUCCESS_NODE = KODA_NAMESPACE + "Success";
 static const QString TERMINATE_NODE = KODA_NAMESPACE + "Terminate";
 static const QString FAILURE_NODE = KODA_NAMESPACE + "Failure";
 static const QString TASK_NODE = KODA_NAMESPACE + "Task";
+
+static const QString AND_VERIFICATION_NODE = KODA_NAMESPACE + "And";
+static const QString OR_VERIFICATION_NODE = KODA_NAMESPACE + "Or";
+static const QString IMPLIES_VERIFICATION_NODE = KODA_NAMESPACE + "Implies";
+static const QString UNTIL_VERIFICATION_NODE = KODA_NAMESPACE + "Until";
+static const QString UNLESS_VERIFICATION_NODE = KODA_NAMESPACE + "Unless";
+static const QString NOT_VERIFICATION_NODE = KODA_NAMESPACE + "Not";
+static const QString EVENTUALLY_VERIFICATION_NODE = KODA_NAMESPACE + "Eventually";
+static const QString IMMEDIATELY_VERIFICATION_NODE = KODA_NAMESPACE + "Immediately after";
+static const QString IF_VERIFICATION_NODE = KODA_NAMESPACE + "If";
+static const QString BETWEEN_VERIFICATION_NODE = KODA_NAMESPACE + "Between";
+static const QString STARTED_VERIFICATION_NODE = KODA_NAMESPACE + "Started";
+static const QString STOPPED_VERIFICATION_NODE = KODA_NAMESPACE + "Stopped";
+static const QString RUNNING_VERIFICATION_NODE = KODA_NAMESPACE + "Running";
+static const QString REJECTED_VERIFICATION_NODE = KODA_NAMESPACE + "Rejected";
+static const QString ABORTED_VERIFICATION_NODE = KODA_NAMESPACE + "Aborted";
+static const QString SUCCEEDED_VERIFICATION_NODE = KODA_NAMESPACE + "Succeeded";
+static const QString FAILED_VERIFICATION_NODE = KODA_NAMESPACE + "Failed";
+static const QString ALWAYS_VERIFICATION_NODE = KODA_NAMESPACE + "Always";
+static const QString NEVER_VERIFICATION_NODE = KODA_NAMESPACE + "Never";
+static const QString RESULT_VERIFICATION_NODE = KODA_NAMESPACE + "Result";
 
 }  // namespace ConfigKeys

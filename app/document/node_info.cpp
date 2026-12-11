@@ -243,6 +243,30 @@ void NodeSaveInfo::removeProperty(const QString& key)
                                              }});
 }
 
+QVector<std::shared_ptr<IFlow>> NodeSaveInfo::getverificationproperties() const
+{
+  return mVerificationProperties;
+}
+
+std::shared_ptr<IFlow> NodeSaveInfo::getVerificationProperty(const QString& key) const
+{
+  for (const auto& property : mVerificationProperties)
+    if (property->getid() == key)
+      return property;
+
+  return nullptr;
+}
+
+void NodeSaveInfo::addVerificationProperty(std::shared_ptr<IFlow> property)
+{
+  mVerificationProperties.append(property);
+}
+
+void NodeSaveInfo::removeVerificationProperty(const QString& key)
+{
+  maki::removeIf(mVerificationProperties, [key](std::shared_ptr<IFlow> property) { return property->getid() == key; });
+}
+
 PropertyInfo NodeSaveInfo::getField(const QString& key) const
 {
   for (const auto& field : getfields())

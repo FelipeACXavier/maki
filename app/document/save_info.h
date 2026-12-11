@@ -172,6 +172,7 @@ public:
 
   std::shared_ptr<FlowSaveInfo> getFlowFromNode(const QString& nodeId, const QString& flowName) const;
   std::shared_ptr<FlowSaveInfo> getFlowWithNode(const QString& nodeId) const;
+  std::shared_ptr<FlowSaveInfo> getVerificationPropertyWithNode(const QString& nodeId) const;
 
   /**
    * @brief Get a node by ID.
@@ -217,6 +218,11 @@ public:
 
   void addNodeToPipeline(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation);
   void addTransitionToPipeline(const QString& flowId, std::shared_ptr<ITransition> transition);
+
+  void addVerificationPropertyToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo> property, bool openProperty);
+  std::shared_ptr<FlowSaveInfo> getVerificationPropertyWithId(const QString& flowId) const;
+  void addNodeToVerificationProperty(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation);
+  void addTransitionToVerificationProperty(const QString& flowId, std::shared_ptr<ITransition> transition);
 
   void removeFlowFromNode(const QString& flowId, const QString& nodeId);
 

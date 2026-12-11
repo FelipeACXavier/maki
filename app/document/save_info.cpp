@@ -221,6 +221,78 @@ void SaveInfo::addTransitionToPipeline(const QString& flowId, std::shared_ptr<IT
   }
 }
 
+void SaveInfo::addVerificationPropertyToNode(const QString& nodeId, std::shared_ptr<FlowSaveInfo> property, bool openProperty)
+{
+  if (auto node = getNodeWithId(nodeId))
+  {
+    // Do not add the flow if it already exists
+    if (maki::anyOf(node->getverificationproperties(), [property](const auto& f) { return f->getid() == property->getid(); }))
+      return;
+
+    property->setId(QUuid::createUuid().toString());
+    property->setOwner(nodeId);
+    property->setType(Types::CallType::USER);
+    property->setModifiable(true);
+    property->setReturnType(koda::types::TypeReference::createVoid());
+
+    node->addVerificationProperty(property);
+
+    // if (flow->getnodes().isEmpty())
+    // {
+    //   auto src = createNode(ConfigKeys::START_NODE, Config::INITIAL_NODE_POSITIONS.at(0));
+    //   auto dst = createNode(ConfigKeys::SUCCESS_NODE, Config::INITIAL_NODE_POSITIONS.at(1));
+    //   if (!src || !dst)
+    //     return;
+    //
+    //   flow->addNode(src, Config::NodeCreation::Populating);
+    //   flow->addNode(dst, Config::NodeCreation::Populating);
+    //   flow->addTransition(createTransition(src, dst));
+    // }
+  }
+}
+
+std::shared_ptr<FlowSaveInfo> SaveInfo::getVerificationPropertyWithId(const QString& flowId) const
+{
+  for (const auto& node : getnodes())
+  {
+    auto pnode = std::dynamic_pointer_cast<NodeSaveInfo>(node);
+    if (!pnode)
+      continue;
+
+    auto property = pnode->getVerificationProperty(flowId);
+    if (property)
+      return std::dynamic_pointer_cast<FlowSaveInfo>(property);
+  }
+
+  return nullptr;
+}
+
+void SaveInfo::addNodeToVerificationProperty(const QString& flowId, std::shared_ptr<INode> node, Config::NodeCreation creation)
+{
+  if (auto property = getVerificationPropertyWithId(flowId))
+  {
+    if (maki::anyOf(property->getnodes(), [node](const auto& n) { return n->getid() == node->getid(); }))
+      return;
+
+    property->addNode(node, creation);
+  }
+  else
+  {
+    LOG_WARNING("Could not find property: {}", flowId);
+  }
+}
+
+void SaveInfo::addTransitionToVerificationProperty(const QString& flowId, std::shared_ptr<ITransition> transition)
+{
+  if (auto property = getVerificationPropertyWithId(flowId))
+  {
+    if (maki::anyOf(property->getnodes(), [transition](const auto& t) { return t->getid() == transition->getid(); }))
+      return;
+
+    property->addTransition(transition);
+  }
+}
+
 void SaveInfo::addNode(std::shared_ptr<NodeSaveInfo> node, Config::NodeCreation creation)
 {
   // If this is a child, we must add it to the parent
@@ -352,7 +424,7 @@ QVector<std::shared_ptr<NodeSaveInfo>> SaveInfo::findFamilyOfFlowNode(const QStr
 {
   for (const auto& node : nodes)
   {
-    LOG_TRACE("Looking into: {} {}", node->getid(), node->getnodeId());
+    LOG_DEBUG("Looking into: {} {}", node->getid(), node->getnodeId());
 
     // Find the task which owns the given behaviour node
     // If the task is found, then we start building the family
@@ -394,13 +466,23 @@ std::shared_ptr<NodeSaveInfo> SaveInfo::findOwnerTaskOfFlowNode(const QString& n
   if (!node)
     return nullptr;
 
-  LOG_TRACE("Node info: {} {} {}", node->getnodeId(), node->getchildren().size(), node->getflows().size());
+  LOG_DEBUG("Node info: {} {} {} {}", node->getnodeId(), node->getchildren().size(), node->getflows().size(), node->getverificationproperties().size());
 
   const auto& flow = getFlowWithNode(nodeId);
-  if (!flow)
-    return nullptr;
+  if (flow)
+  {
+    LOG_DEBUG("Found flow: {} owner: {}", flow->getname(), flow->getowner());
+    return getNodeWithId(flow->getowner());
+  }
 
-  return getNodeWithId(flow->getowner());
+  const auto& property = getVerificationPropertyWithNode(nodeId);
+  if (property)
+  {
+    LOG_DEBUG("Found property: {} owner: {}", property->getname(), property->getowner());
+    return getNodeWithId(property->getowner());
+  }
+
+  return nullptr;
 }
 
 QVector<std::shared_ptr<IParameter>> SaveInfo::getPossibleStates(const QString& nodeId) const
@@ -522,6 +604,16 @@ std::shared_ptr<FlowSaveInfo> SaveInfo::getFlowWithNode(const QString& nodeId) c
   return nullptr;
 }
 
+std::shared_ptr<FlowSaveInfo> SaveInfo::getVerificationPropertyWithNode(const QString& nodeId) const
+{
+  for (const auto& node : getnodes())
+    for (const auto& property : node->getverificationproperties())
+      if (getNodeWithId(nodeId, property->getnodes()) != nullptr)
+        return std::static_pointer_cast<FlowSaveInfo>(property);
+
+  return nullptr;
+}
+
 std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId) const
 {
   auto node = getNodeWithId(nodeId, getnodes());
@@ -547,6 +639,14 @@ std::shared_ptr<NodeSaveInfo> SaveInfo::getNodeWithId(const QString& nodeId, con
     {
       // LOG_DEBUG("Trying to find node: {} in flow: {}", nodeId, flow->getname());
       found = getNodeWithId(nodeId, flow->getnodes());
+      if (found != nullptr)
+        return found;
+    }
+
+    for (const auto& property : node->getverificationproperties())
+    {
+      // LOG_DEBUG("Trying to find node: {} in flow: {}", nodeId, flow->getname());
+      found = getNodeWithId(nodeId, property->getnodes());
       if (found != nullptr)
         return found;
     }
@@ -588,10 +688,17 @@ std::shared_ptr<TransitionSaveInfo> SaveInfo::getTransitionWithId(const QString&
 std::shared_ptr<TransitionSaveInfo> SaveInfo::getTransitionWithId(const QString& transitionId, const QVector<std::shared_ptr<INode>>& nodes) const
 {
   for (const auto& node : nodes)
+  {
     for (const auto& flow : node->getflows())
       for (const auto& transition : flow->gettransitions())
         if (transition->getid() == transitionId)
           return std::static_pointer_cast<TransitionSaveInfo>(transition);
+
+    for (const auto& property : node->getverificationproperties())
+      for (const auto& transition : property->gettransitions())
+        if (transition->getid() == transitionId)
+          return std::static_pointer_cast<TransitionSaveInfo>(transition);
+  }
 
   return nullptr;
 }

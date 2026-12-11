@@ -202,6 +202,8 @@ QString Types::LibraryTypeToString(Types::LibraryTypes type)
     return "pipeline";
   else if (type == Types::LibraryTypes::DATA)
     return "data";
+  else if (type == Types::LibraryTypes::VERIFICATION)
+    return "verification";
 
   return "unknown";
 }
@@ -216,6 +218,8 @@ Types::LibraryTypes Types::LibraryTypeFromString(const QString& type)
     return Types::LibraryTypes::PIPELINE;
   else if (type == "data")
     return Types::LibraryTypes::DATA;
+  else if (type == "verification")
+    return Types::LibraryTypes::VERIFICATION;
 
   return Types::LibraryTypes::UNKNOWN;
 }

@@ -47,6 +47,7 @@ signals:
   void openMainFlowRequested();
   void addFlowRequested();
   void addSubtaskRequested();
+  void addVerificationProperty();
 
 private:
   QTreeWidget* mTree = nullptr;

@@ -87,4 +87,4 @@ docker run -it --rm \
 
 # To remember
 # ./scripts/linux/build.sh --docker --ros humble --no-tests
-# ./build/docker/debug/app/maki 2>&1 | grep --line-buffered -v "Sensor origin" | grep --line-buffered -v rviz | grep --line-buffered -v "frame does not exist"
+# ASAN_OPTIONS=detect_leaks=0 ./build/docker/debug/app/maki 2>&1 | grep --line-buffered -v "Sensor origin" | grep --line-buffered -v rviz | grep --line-buffered -v "frame does not exist"
