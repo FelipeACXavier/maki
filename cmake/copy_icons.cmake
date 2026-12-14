@@ -2,6 +2,7 @@
 
 set(FALLBACK_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/fallback")
 set(MISSION_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/mission")
+set(VERIFICATION_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/verification")
 set(FONT_AWESOME_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/fontawesome/svgs/solid")
 set(ICON_BUILD_DIR "${BUILD_ASSET_DIR}/icons")
 
@@ -56,6 +57,7 @@ file(GLOB APP_ICON_FILES
   ${FONT_AWESOME_PATH}/angles-right.svg
   ${MISSION_PATH}/*.svg
   ${FALLBACK_PATH}/*.svg
+  ${VERIFICATION_PATH}/*.svg
 )
 
 add_custom_target(copy_icons ALL

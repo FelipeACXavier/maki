@@ -307,8 +307,137 @@ VoidResult KodaEmitter::emitStatement(const koda::Statement& statement, std::str
   ELSE_IF_ALT(PActionDef, statement.node, emitActionDef, ss, format)
   ELSE_IF_ALT(PRosDef, statement.node, emitRosDef, ss, format)
   ELSE_IF_ALT(PVarsBlock, statement.node, emitVarsBlock, ss, format)
+  ELSE_IF_ALT(PPropertiesBlock, statement.node, emitPropertiesBlock, ss, format)
 
   return VoidResult();
+}
+
+VoidResult KodaEmitter::emitPropertiesBlock(const koda::PropertiesBlock& block, std::stringstream& ss, const std::string& format)
+{
+  ss << format << "properties {\n";
+  for (const auto& property : block.properties)
+  {
+    if (!property || property->name.empty())
+      return VoidResult::Failed("Invalid property statement");
+
+    ss << format << INDENT << property->name << ": ";
+    RETURN_ON_FAILURE(emitPropertyExpr(property->property, ss));
+    ss << ";\n";
+  }
+  ss << format << "}\n";
+  return VoidResult();
+}
+
+VoidResult KodaEmitter::emitPropertyExpr(const koda::PPropertyExpr& expr, std::stringstream& ss)
+{
+  if (!expr)
+    return VoidResult::Failed("Missing property expression");
+
+  using UnaryOp = koda::PropertyExpr::UnaryOp;
+  using BinOp = koda::PropertyExpr::BinOp;
+  using ObservationOp = koda::PropertyExpr::ObservationOp;
+
+  // Explicit grouping preserves the graph's expression tree, regardless
+  // of KODA's precedence/associativity rules.
+  const auto emitGrouped = [&](const koda::PPropertyExpr& child) -> VoidResult {
+    ss << "(";
+    RETURN_ON_FAILURE(emitPropertyExpr(child, ss));
+    ss << ")";
+    return VoidResult();
+  };
+
+  if (const auto* p = std::get_if<koda::PPropertyParen>(&expr->value); p && *p)
+    return emitGrouped((*p)->value);
+
+  if (const auto* p = std::get_if<koda::PPropertyRef>(&expr->value); p && *p)
+  {
+    if ((*p)->capability.empty())
+      return VoidResult::Failed("Missing property reference");
+
+    ss << (*p)->capability;
+    if (!(*p)->event.empty())
+      ss << "." << (*p)->event;
+
+    return VoidResult();
+  }
+
+  if (const auto* p = std::get_if<koda::PPropertyObservation>(&expr->value); p && *p)
+  {
+    const char* operation = nullptr;
+    switch ((*p)->operation)
+    {
+      case ObservationOp::IS_RUNNING: operation = "is running"; break;
+      case ObservationOp::STARTED: operation = "started"; break;
+      case ObservationOp::STOPPED: operation = "stopped"; break;
+      case ObservationOp::WAS_REJECTED: operation = "was rejected"; break;
+      case ObservationOp::WAS_ABORTED: operation = "was aborted"; break;
+      case ObservationOp::SUCCEEDED: operation = "succeeded"; break;
+      case ObservationOp::FAILED: operation = "failed"; break;
+      default: return VoidResult::Failed("Unknown property observation");
+    }
+
+    if (!(*p)->lhs || !std::holds_alternative<koda::PPropertyRef>((*p)->lhs->value))
+      return VoidResult::Failed("Observation requires a capability reference");
+
+    RETURN_ON_FAILURE(emitPropertyExpr((*p)->lhs, ss));
+    ss << " " << operation;
+    return VoidResult();
+  }
+
+  if (const auto* p = std::get_if<koda::PPropertyUnary>(&expr->value); p && *p)
+  {
+    const char* operation = nullptr;
+    switch ((*p)->operation)
+    {
+      case UnaryOp::ALWAYS: operation = "always"; break;
+      case UnaryOp::EVENTUALLY: operation = "eventually"; break;
+      case UnaryOp::NEVER: operation = "never"; break;
+      case UnaryOp::NEXT: operation = "next"; break;
+      case UnaryOp::NEGATION: operation = "not"; break;
+      default: return VoidResult::Failed("Unknown unary property operation");
+    }
+
+    ss << operation << " ";
+    return emitGrouped((*p)->lhs);
+  }
+
+  if (const auto* p = std::get_if<koda::PPropertyBinary>(&expr->value); p && *p)
+  {
+    const char* operation = nullptr;
+    switch ((*p)->operation)
+    {
+      case BinOp::IMPLICATION: operation = "implies"; break;
+      case BinOp::CONJUNCTION: operation = "and"; break;
+      case BinOp::DISJUNCTION: operation = "or"; break;
+      case BinOp::WHILE: operation = "while"; break;
+      case BinOp::UNTIL: operation = "until"; break;
+      default: return VoidResult::Failed("Unknown binary property operation");
+    }
+
+    RETURN_ON_FAILURE(emitGrouped((*p)->lhs));
+    ss << " " << operation << " ";
+    return emitGrouped((*p)->rhs);
+  }
+
+  if (const auto* p = std::get_if<koda::PPropertyIf>(&expr->value); p && *p)
+  {
+    ss << "if ";
+    RETURN_ON_FAILURE(emitGrouped((*p)->condition));
+    ss << " ";
+    return emitGrouped((*p)->consequence);
+  }
+
+  if (const auto* p = std::get_if<koda::PPropertyBetween>(&expr->value); p && *p)
+  {
+    ss << "between ";
+    RETURN_ON_FAILURE(emitGrouped((*p)->lhs));
+    ss << " and ";
+    RETURN_ON_FAILURE(emitGrouped((*p)->rhs));
+    ss << " ";
+    return emitGrouped((*p)->consequence);
+  }
+
+  return VoidResult::Failed("Unsupported property expression");
 }
 
 VoidResult KodaEmitter::emitStrategyBlock(const koda::StrategyBlock& node, std::stringstream& ss, const std::string& format)

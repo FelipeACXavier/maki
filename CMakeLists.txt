@@ -86,7 +86,7 @@ if(MAKI_VERBOSE_DIAGNOSTICS)
       -fmessage-length=0
 
       # C++ only
-      $<$<COMPILE_LANGUAGE:CXX>:-fno-immediate-escalation>
+      # $<$<COMPILE_LANGUAGE:CXX>:-fno-immediate-escalation>
       $<$<COMPILE_LANGUAGE:CXX>:-fdiagnostics-show-template-tree>
       $<$<COMPILE_LANGUAGE:CXX>:-ftemplate-backtrace-limit=5>
     )

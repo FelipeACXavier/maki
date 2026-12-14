@@ -124,6 +124,19 @@ enum Port
 Types::Port PortFromString(const QString& type);
 QString PortToString(Port type);
 
+enum class VerificationStatus
+{
+  Unknown = 0,
+  NotVerified,
+  Satisfied,
+  Violated,
+  Inconclusive,
+  Error
+};
+
+VerificationStatus VerificationStatusFromString(const QString& type);
+QString VerificationStatusToString(VerificationStatus type);
+
 static const QString INFERRED = "Inferred";
 static const std::string KODA_INFERRED = "_";
 }  // namespace Types

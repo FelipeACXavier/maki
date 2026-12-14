@@ -256,3 +256,41 @@ QString Types::PortToString(Port type)
       return "unknown";
   }
 }
+
+// =====================================================================================
+// VerificationStatus
+Types::VerificationStatus Types::VerificationStatusFromString(const QString& type)
+{
+  if (type == "NotVerified")
+    return Types::VerificationStatus::NotVerified;
+  else if (type == "Satisfied")
+    return Types::VerificationStatus::Satisfied;
+  else if (type == "Violated")
+    return Types::VerificationStatus::Violated;
+  else if (type == "Inconclusive")
+    return Types::VerificationStatus::Inconclusive;
+  else if (type == "Error")
+    return Types::VerificationStatus::Error;
+
+  return Types::VerificationStatus::Unknown;
+}
+
+QString Types::VerificationStatusToString(Types::VerificationStatus type)
+{
+  switch (type)
+  {
+    case Types::VerificationStatus::NotVerified:
+      return "NotVerified";
+    case Types::VerificationStatus::Satisfied:
+      return "Satisfied";
+    case Types::VerificationStatus::Violated:
+      return "Violated";
+    case Types::VerificationStatus::Inconclusive:
+      return "Inconclusive";
+    case Types::VerificationStatus::Error:
+      return "Error";
+    default:
+    case Types::VerificationStatus::Unknown:
+      return "Unknown";
+  }
+}

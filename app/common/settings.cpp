@@ -21,7 +21,8 @@ bool AppearanceSettings::operator!=(const AppearanceSettings& s) const
 
 bool GenerationSettings::operator!=(const GenerationSettings& s) const
 {
-  return generationDir != s.generationDir || pluginSearchPaths != s.pluginSearchPaths;
+  return generationDir != s.generationDir || pluginSearchPaths != s.pluginSearchPaths || focusOnVerification != s.focusOnVerification ||
+         focusOnSimulation != s.focusOnSimulation || focusOnError != s.focusOnError || focusOnMonitoring != s.focusOnMonitoring;
 }
 
 bool PluginInfo::operator==(const PluginInfo& s) const

@@ -1,6 +1,7 @@
 #include "style_helpers.h"
 
 #include <QApplication>
+#include <QFile>
 #include <QLabel>
 #include <QMenu>
 #include <QPainter>
@@ -584,6 +585,19 @@ void clearLayout(QLayout* layout, int start)
 
     delete item;  // spacer etc.
   }
+}
+
+QByteArray colorSvg(const QString& iconPath, const QString& color)
+{
+  QFile file(iconPath);
+  if (file.open(QIODevice::ReadOnly))
+  {
+    QByteArray svg = file.readAll();
+    svg.replace("<svg ", QByteArray("<svg fill=\"") + color.toUtf8() + "\" ");
+    return svg;
+  }
+
+  return QByteArray{};
 }
 
 void paintSvg(QSvgRenderer* renderer, QPainter* painter, const QPointF& center, qreal width, qreal height)

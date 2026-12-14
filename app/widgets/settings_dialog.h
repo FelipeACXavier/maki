@@ -105,6 +105,10 @@ private:
   // Generation
   maki::StringWidget* mGenerationDirEdit = nullptr;    /// Widget for editing generation directory.
   maki::ButtonWidget* mGenerationBrowseBtn = nullptr;  /// Button widget for browsing generation directory.
+  maki::BooleanWidget* mFocusOnVerification = nullptr;
+  maki::BooleanWidget* mFocusOnSimulation = nullptr;
+  maki::BooleanWidget* mFocusOnError = nullptr;
+  maki::BooleanWidget* mFocusOnMonitoring = nullptr;
 
   // Plugins
   PluginSettings mPluginSettings;                  /// Vector of plugin settings.

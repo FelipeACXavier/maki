@@ -3,6 +3,7 @@
 #include <QWidget>
 
 #include "control_widget.h"
+#include "types.h"
 
 class IDocument;
 
@@ -33,6 +34,7 @@ public:
   virtual ILogging* logger() const = 0;
   virtual ITraceabilityService* traceability() const = 0;
 
+  virtual void verificationOnNode(const QString& nodeId, const QString& flowId, Types::VerificationStatus status, const QString& message) = 0;
   virtual void errorOnNode(const QString& nodeId, const QString& flowId, const QString& message) = 0;
   virtual void simulateOnNode(const QString& nodeId, const QString& flowId, SimulationProperties options) = 0;
 };

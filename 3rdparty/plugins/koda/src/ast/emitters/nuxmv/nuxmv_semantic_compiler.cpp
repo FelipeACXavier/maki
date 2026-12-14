@@ -489,8 +489,7 @@ VoidResult SemanticCompiler::compileAbortCall(const ir::PStrategy& strategy, con
       // Idempotent cancellation or successful active cancellation.  Factoring
       // these branches keeps equivalent RESULT_DONE semantics while avoiding
       // one copy of the target-active guard in each synchronous abort chain.
-      {allOf({invoked, anyOf({logicalNot(targetActive), equal(abortResult, constants::resultSuccess())})}),
-       constants::resultDone()},
+      {allOf({invoked, anyOf({logicalNot(targetActive), equal(abortResult, constants::resultSuccess())})}), constants::resultDone()},
 
       // Actual cancellation failed.
       {allOf({invoked, targetActive, equal(abortResult, constants::resultFailure())}), constants::resultFailure()},
@@ -775,8 +774,7 @@ VoidResult SemanticCompiler::compileSequence(const ir::PStrategy& strategy, cons
         waysToTrigger.push_back(logicalAnd(precedingTrigger, equal(predecessor.triggerReply, constants::resultDone())));
 
       if (persistent[i - 1] && predecessor.mayEmitSuccess)
-        waysToTrigger.push_back(allOf({equal(state, reference("Child" + std::to_string(i - 1))),
-                                       equal(predecessor.outcome, constants::eventSuccess())}));
+        waysToTrigger.push_back(allOf({equal(state, reference("Child" + std::to_string(i - 1))), equal(predecessor.outcome, constants::eventSuccess())}));
 
       childTrigger = anyOf(waysToTrigger);
     }
@@ -839,11 +837,9 @@ VoidResult SemanticCompiler::compileSequence(const ir::PStrategy& strategy, cons
   {
     const auto childTriggered = reference(id + "_child" + std::to_string(i) + "_trigger");
     if (persistent[i])
-      nextCases.push_back({logicalAnd(childTriggered, equal(children[i].triggerReply, constants::resultSuccess())),
-                           reference("Child" + std::to_string(i))});
+      nextCases.push_back({logicalAnd(childTriggered, equal(children[i].triggerReply, constants::resultSuccess())), reference("Child" + std::to_string(i))});
     if (children[i].mayReject)
-      nextCases.push_back({logicalAnd(childTriggered, equal(children[i].triggerReply, constants::resultFailure())),
-                           reference("Error")});
+      nextCases.push_back({logicalAnd(childTriggered, equal(children[i].triggerReply, constants::resultFailure())), reference("Error")});
   }
 
   // A persistent child can complete without selecting a new persistent child:
@@ -868,11 +864,9 @@ VoidResult SemanticCompiler::compileSequence(const ir::PStrategy& strategy, cons
       continue;
     }
 
-    const bool suffixMayFinish = std::all_of(children.begin() + i + 1, children.end(),
-                                            [](const Behaviour& child) { return child.mayReturnDone; });
+    const bool suffixMayFinish = std::all_of(children.begin() + i + 1, children.end(), [](const Behaviour& child) { return child.mayReturnDone; });
     if (suffixMayFinish)
-      nextCases.push_back({allOf({active, childSuccess, equal(suffixReply[i + 1], constants::resultDone())}),
-                           reference("Idle")});
+      nextCases.push_back({allOf({active, childSuccess, equal(suffixReply[i + 1], constants::resultDone())}), reference("Idle")});
   }
 #else
   // Persistent sequence-state transitions.
@@ -1080,12 +1074,8 @@ VoidResult SemanticCompiler::compileSequence(const ir::PStrategy& strategy, cons
     if (i + 1 == children.size())
     {
       if (children[i].mayEmitSuccess)
-        contracts::nextState(
-          behaviour,
-          "last_child_succeeded",
-          logicalAnd(active, succeeded),
-                             idle);
-        continue;
+        contracts::nextState(behaviour, "last_child_succeeded", logicalAnd(active, succeeded), idle);
+      continue;
     }
 
     const auto successorTriggered = reference(id + "_child" + std::to_string(i + 1) + "_trigger");
@@ -2497,8 +2487,13 @@ VoidResult SemanticCompiler::compileProperties(const ir::Component& component, M
     auto expression = compilePropertyExpr(property.expression);
     RETURN_ON_FAILURE(expression);
 
+    const auto propertyName = sanitize(property.name);
+    const auto name = sanitize(property.name);
+    if (std::ranges::any_of(model.properties(), [&name](const Property& existing) { return existing.name == name; }))
+      return VoidResult::Failed("Duplicate sanitized nuXmv property name '{}' in model '{}'", name, model.name());
+
     model.addProperty({
-      .name = sanitize(property.name),
+      .name = propertyName,
       .expression = expression.Value(),
       .origin =
         {
@@ -2506,6 +2501,9 @@ VoidResult SemanticCompiler::compileProperties(const ir::Component& component, M
           .sourceSpan = property.span,
         },
     });
+
+    if (mOptions.mappingWriter)
+      mOptions.mappingWriter->link("property", property.name, "property", name, "generated_as", component.name, model.name());
   }
 
   return VoidResult();

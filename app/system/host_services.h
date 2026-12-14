@@ -85,6 +85,7 @@ public:
 
   maki::ITraceabilityService* traceability() const override;
 
+  void verificationOnNode(const QString& nodeId, const QString& flowId, Types::VerificationStatus status, const QString& message) override;
   void errorOnNode(const QString& nodeId, const QString& flowId, const QString& message) override;
   void simulateOnNode(const QString& nodeId, const QString& flowId, maki::SimulationProperties properties) override;
 

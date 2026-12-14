@@ -60,6 +60,10 @@ struct GenerationSettings
 {
   QString generationDir = QCoreApplication::applicationDirPath() + "/generation";  /// Directory for generated files.
   QStringList pluginSearchPaths = {AppPaths::pluginSearchPaths()};                 /// Paths to search for plugins.
+  bool focusOnVerification = true;
+  bool focusOnSimulation = true;
+  bool focusOnError = true;
+  bool focusOnMonitoring = true;
 
   bool operator!=(const GenerationSettings& s) const;
 };

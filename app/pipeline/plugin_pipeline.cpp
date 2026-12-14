@@ -16,6 +16,7 @@
 #include "logging.h"
 #include "notifications.h"
 #include "plugin_action_registry.h"
+#include "style_helpers.h"
 #include "widgets/clickable_label.h"
 #include "widgets/progress_bar.h"
 
@@ -239,8 +240,10 @@ QWidget* PluginPipeline::progressWidget() const
     panelLayout->setSpacing(theme.spacing / 2);
 
     const auto iconPath = QString(failed ? ERROR_ICON : succeeded ? SUCCESS_ICON : RUNNING_ICON);
-    auto* icon = new QSvgWidget(iconPath, container);
+    const auto iconColor = failed ? theme.statusColorError : succeeded ? theme.statusColorSuccess : theme.primaryColorForeground;
+    auto* icon = new QSvgWidget(container);
     icon->setFixedSize(Config::SMALL_BUTTON_SIZE - QSize{iconPadding, iconPadding});
+    icon->load(colorSvg(iconPath, iconColor.name()));
 
     auto* heading = new maki::ClickableLabel(panel);
     heading->setText(QString("%1 - %2").arg(nodeIndex++).arg(mNodeNames.value(id, id)));

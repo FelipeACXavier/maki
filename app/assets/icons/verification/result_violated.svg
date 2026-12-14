@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <title>Result Violated</title>
+  <circle cx="64" cy="64" r="49" fill="#d1615d"/><path d="M45 45 L83 83 M83 45 L45 83" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

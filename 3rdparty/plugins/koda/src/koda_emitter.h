@@ -34,6 +34,8 @@ private:
   VoidResult emitActionDef(const koda::ActionDef& node, std::stringstream& ss, const std::string& format);
   VoidResult emitRosDef(const koda::RosDef& node, std::stringstream& ss, const std::string& format);
   VoidResult emitVarsBlock(const koda::VarsBlock& node, std::stringstream& ss, const std::string& format);
+  VoidResult emitPropertiesBlock(const koda::PropertiesBlock& block, std::stringstream& ss, const std::string& format);
+  VoidResult emitPropertyExpr(const koda::PPropertyExpr& expr, std::stringstream& ss);
 
   VoidResult emitVarDef(const koda::VarDef& varDef, std::stringstream& ss, const std::string& format);
 

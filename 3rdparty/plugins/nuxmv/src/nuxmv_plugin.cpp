@@ -21,6 +21,7 @@
 #include "isettings.h"
 #include "logging.h"
 #include "trace/itraceability_service.h"
+#include "types.h"
 
 namespace maki
 {
@@ -95,7 +96,7 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
 
   const auto sources = artifact.metadata.value("sources").toStringList();
   if (sources.isEmpty())
-    return VoidResult::Failed("Nothing to verify, no NuXMV models provided");
+    return VoidResult::Failed("Nothing to verify, no Nuxmv models provided");
 
   if (options.bmc && options.bound < 0)
     return VoidResult::Failed("BMC bound must be non-negative");
@@ -120,58 +121,136 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
     return VoidResult::Failed("nuXmv executable not found in PATH");
 
   // Validate all inputs before adding any processes to the pipeline.
-  struct Model
+  struct Job
   {
     QFileInfo file;
-    std::size_t properties;
+    QString propertyName;
+    qsizetype index;
+    std::optional<MakiElementRef> target;
   };
 
-  QList<Model> models;
+  QList<Job> jobs;
+  // Generated KODA models have one named LTLSPEC per line. In a homogeneous
+  // property database the zero-based declaration index selects that property.
+  static const QRegularExpression declaration(R"(^\s*(LTLSPEC|CTLSPEC|INVARSPEC|SPEC)\s+NAME\s+([A-Za-z_][A-Za-z0-9_]*)\s*:=)");
   for (const auto& source : sources)
   {
     const QFileInfo file(source);
     if (!file.isFile() || file.suffix().compare("smv", Qt::CaseInsensitive) != 0)
-      return VoidResult::Failed("verify, invalid NuXMV model: {}", source);
+      return VoidResult::Failed("verify, invalid Nuxmv model: {}", source);
 
     QFile input(file.absoluteFilePath());
     if (!input.open(QIODevice::ReadOnly | QIODevice::Text))
       return VoidResult::Failed("verify, could not read model: {}", source);
 
-    std::size_t properties = 0;
+    qsizetype index = 0;
+    QString kind;
+    QSet<QString> propertyNames;
+
     while (!input.atEnd())
     {
       const auto line = input.readLine();
-      if (nuxmv::isPropertyDeclaration({line.constData(), static_cast<std::size_t>(line.size())}))
+      if (!nuxmv::isPropertyDeclaration({line.constData(), static_cast<std::size_t>(line.size())}))
       {
-        ++properties;
-        // The current KODA properties are LTL. Do not silently skip CTL or
-        // invariant properties if a different generator is used in BMC mode.
-        if (options.bmc && !line.trimmed().startsWith("LTLSPEC"))
-          return VoidResult::Failed("BMC mode supports LTL properties only; use full verification for {}", source);
+        // The current emitter never generates these kinds. Do not ignore a
+        // declaration that could change the property database's numbering.
+        const auto trimmed = line.trimmed();
+        if (trimmed.startsWith("PSLSPEC ") || trimmed.startsWith("COMPUTE "))
+          return VoidResult::Failed("Unsupported property declaration in {}", source);
+
+        continue;
       }
+
+      const auto match = declaration.match(QString::fromUtf8(line));
+      if (!match.hasMatch())
+        return VoidResult::Failed("Expected a named Nuxmv property in {}", source);
+
+      auto propertyKind = match.captured(1);
+      if (propertyKind == "SPEC")
+        propertyKind = "CTLSPEC";
+
+      if (options.bmc && propertyKind != "LTLSPEC")
+        return VoidResult::Failed("BMC mode supports LTL properties only; use full verification for {}", source);
+
+      if (!kind.isEmpty() && kind != propertyKind)
+        return VoidResult::Failed("Per-property verification requires one property kind per model: {}", source);
+      kind = propertyKind;
+
+      const auto name = match.captured(2);
+      if (propertyNames.contains(name))
+        return VoidResult::Failed("Duplicate Nuxmv property '{}' in {}", name, source);
+      propertyNames.insert(name);
+
+      // Scope matches SemanticCompiler::compileProperties: model.name()
+      // is exactly the basename of the written .smv file.
+      const trace::Reference reference{
+        .domain = "Nuxmv",
+        .artifactId = "Nuxmv",
+        .kind = "property",
+        .id = name.toStdString(),
+        .scope = file.completeBaseName().toStdString(),
+      };
+
+      std::optional<MakiElementRef> target;
+      if (const auto* traceability = mServices ? mServices->traceability() : nullptr)
+      {
+        const auto refs = traceability->resolveToMaki(reference);
+        for (const auto& ref : refs)
+        {
+          if (ref.kind != MakiElementKind::Node || ref.id.empty() || ref.flowId.empty())
+            continue;
+          if (!target)
+            target = ref;
+          else if (*target != ref)
+            return VoidResult::Failed("Ambiguous MAKI result node for property '{}' in {}", name, source);
+        }
+      }
+
+      if (!target)
+        LOG_WARNING("No MAKI result node mapping for {}::{}; verdict will still be logged", file.completeBaseName(), name);
+
+      jobs.append(Job{file, name, index++, target});
     }
+
     if (input.error() != QFileDevice::NoError)
       return VoidResult::Failed("verify, could not read model: {}", source);
 
-    models.append(Model{file, properties});
+    if (index == 0)
+      LOG_WARNING("Nuxmv model {} contains no properties to verify", file.fileName());
   }
 
-  const auto verbose = getSetting("verbose");
-  pipeline->startGroup("NuXMV Verification");
-  for (const auto& model : models)
-  {
-    LOG_INFO("Verifying NuXMV model: {}", model.file.absoluteFilePath());
+  if (jobs.isEmpty())
+    return {};
 
-    // Full batch mode checks all properties; BMC searches up to the configured bound.
-    // Cone-of-influence reduction avoids unrelated state variables.
-    QStringList arguments;
+  struct BatchResult
+  {
+    bool violated = false;
+    bool incomplete = false;
+  };
+
+  const auto batch = std::make_shared<BatchResult>();
+  const auto verbose = getSetting("verbose");
+  pipeline->startGroup("Nuxmv Verification");
+  for (qsizetype i = 0; i < jobs.size(); ++i)
+  {
+    const auto& job = jobs.at(i);
+    const auto label = job.file.completeBaseName() + "::" + job.propertyName;
+    const auto publish = [this, target = job.target](Types::VerificationStatus status, const QString& detail) {
+      if (target && mServices)
+        mServices->verificationOnNode(QString::fromStdString(target->id), QString::fromStdString(target->flowId), status, detail);
+    };
+
+    // Reset earlier results, including jobs not reached after a cancellation.
+    publish(Types::VerificationStatus::NotVerified, {});
+
+    QStringList arguments{"-n", QString::number(job.index), "-dcx"};
     if (options.coneOfInfluence)
       arguments << "-coi";
     if (options.bmc)
       arguments << "-bmc" << "-bmc_length" << QString::number(options.bound);
     if (verbose && verbose->getValue().toBool())
       arguments << "-v" << "3";
-    arguments << model.file.absoluteFilePath();
+    arguments << job.file.absoluteFilePath();
 
     auto* process = new QProcess(this);
     if (limitMemory)
@@ -191,48 +270,62 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
       process->setProgram(executable);
       process->setArguments(arguments);
     }
-    process->setWorkingDirectory(model.file.absolutePath());
+    process->setWorkingDirectory(job.file.absolutePath());
     process->setReadChannel(QProcess::StandardOutput);
 
     const auto output = std::make_shared<nuxmv::VerificationOutput>();
-    // Register before pipeline->add(): the pipeline reads stdout in its own
-    // directly connected readyReadStandardOutput slot. Peek, don't consume,
-    // so the normal log still shows the entire counterexample.
+    // Register before the pipeline's stdout consumer, as before.
     connect(process, &QProcess::readyReadStandardOutput, process, [process, output] {
       const auto chunk = process->peek(process->bytesAvailable());
       output->append({chunk.constData(), static_cast<std::size_t>(chunk.size())});
     });
 
+    connect(process, &QProcess::started, process, [label] { LOG_INFO("Verifying Nuxmv property {}", label); });
+    connect(process, &QProcess::errorOccurred, process, [publish, process](QProcess::ProcessError error) {
+      // The pipeline does not get a finished callback on FailedToStart.
+      if (error == QProcess::FailedToStart)
+        publish(Types::VerificationStatus::Error, process->errorString());
+    });
     const auto added = pipeline->add(process, maki::OnFail::ALWAYS_EXECUTE,
-                                     [output, expected = model.properties, file = model.file.fileName(), options](int& exitCode, QProcess::ExitStatus& status) {
+                                     [output, publish, batch, label, options, last = (i + 1 == jobs.size())](int& exitCode, QProcess::ExitStatus& status) {
                                        output->finish();
                                        if (status != QProcess::NormalExit || exitCode != 0)
-                                         return;  // Preserve process failures and aborts.
+                                       {
+                                         publish(Types::VerificationStatus::Error, QString("nuXmv process failed (exit code %1)").arg(exitCode));
+                                         return;  // Real process failures preserve the pipeline's stop behaviour.
+                                       }
 
-                                       if (output->failed() > 0)
+                                       const auto passed = output->passed();
+                                       const auto failed = output->failed();
+                                       if (passed == 0 && failed == 1)
                                        {
-                                         LOG_ERROR("NuXMV verification failed for {}: {} false properties", file, output->failed());
-                                         exitCode = 1;
+                                         publish(Types::VerificationStatus::Violated, "Property is false");
+                                         LOG_ERROR("Nuxmv property violated: {}", label);
+                                         batch->violated = true;
                                        }
-                                       else if (options.bmc)
+                                       else if (options.bmc && failed == 0 && passed <= 1)
                                        {
-                                         if (expected == 0)
-                                           LOG_WARNING("NuXMV model {} contains no properties to verify", file);
-                                         else
-                                           LOG_INFO("NuXMV bounded check finished for {} (bound {}); no false verdict reported, not an unbounded proof", file,
-                                                    options.bound);
+                                         publish(Types::VerificationStatus::Inconclusive,
+                                                 QString("No violation reported up to bound %1; not an unbounded proof").arg(options.bound));
+                                         LOG_INFO("Nuxmv bounded check finished for {} (bound {})", label, options.bound);
                                        }
-                                       else if (output->passed() != expected)
+                                       else if (passed == 1 && failed == 0)
                                        {
-                                         LOG_ERROR("NuXMV verification incomplete for {}: {} of {} property verdicts", file, output->passed(), expected);
-                                         exitCode = 1;
+                                         publish(Types::VerificationStatus::Satisfied, "Property is true");
+                                         LOG_INFO("Nuxmv property satisfied: {}", label);
                                        }
-                                       else if (expected == 0)
-                                         LOG_WARNING("NuXMV model {} contains no properties to verify", file);
                                        else
-                                         LOG_INFO("NuXMV verification passed for {}: {} properties", file, output->passed());
-                                     });
+                                       {
+                                         publish(Types::VerificationStatus::Error, "Missing or ambiguous verification verdict");
+                                         LOG_ERROR("Nuxmv verification incomplete for {}: {} true, {} false verdicts", label, passed, failed);
+                                         batch->incomplete = true;
+                                       }
 
+                                       // A false property is not a failed process. Let all property checks
+                                       // finish, then retain the original pipeline failure gate as a whole.
+                                       if (last && (batch->violated || batch->incomplete))
+                                         exitCode = 1;
+                                     });
     if (!added)
     {
       delete process;
@@ -240,6 +333,7 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
       return added;
     }
   }
+
   pipeline->endGroup();
   return {};
 }
@@ -291,9 +385,15 @@ Result<maki::PipelineArtifact> NuxmvPlugin::generate(const maki::PipelineArtifac
   for (const auto& file : modelsOutputFolder.entryList(filters, QDir::Files))
     outputFiles << modelsOutputFolder.absoluteFilePath(file);
 
+  // Count the propoerties
+  int propertyCount = 0;
+  for (const auto& c : archive.program.components)
+    propertyCount += c.properties.size();
+
   maki::PipelineArtifact output;
   output.metadata = {
     {"sources", outputFiles},
+    {"property_count", propertyCount},
   };
 
   return output;

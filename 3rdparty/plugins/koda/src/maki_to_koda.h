@@ -60,6 +60,21 @@ private:
   Result<koda::PComponent> buildTask(const INode& task, QVector<const IParameter*> missionParameters);
   Result<koda::PComponent> buildCapability(const INode& capability);
 
+  // Property canvases are expression graphs, independent of behaviour flows.
+  struct PropertyGraph
+  {
+    QHash<QString, const INode*> nodes;
+    QHash<QString, QList<std::shared_ptr<ITransition>>> incoming;
+    QHash<QString, koda::PPropertyExpr> expressions;
+    QSet<QString> active;
+  };
+
+  Result<koda::PPropertiesBlock> buildProperties(const INode& task, const std::string& taskName);
+  Result<koda::PPropertyStatement> buildPropertyAst(const IFlow& flow, const std::string& taskName);
+  Result<koda::PPropertyExpr> buildPropertyExpr(const IFlow& flow, const INode& node, PropertyGraph& graph);
+  Result<koda::PPropertyExpr> buildPropertyOperand(const IFlow& flow, const INode& node, const QString& port, PropertyGraph& graph);
+  Result<koda::PPropertyObservation> buildPropertyObservation(const IFlow& flow, const INode& node, koda::PropertyExpr::ObservationOp operation);
+
   Result<koda::PFlow> buildFlowAst(const IFlow& flow);
 
   std::any buildSequenceFrom(const IFlow& flow, const INode* start, const INode* stop, const INode* scopeOwner = nullptr);

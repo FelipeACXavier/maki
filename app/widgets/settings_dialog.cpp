@@ -411,11 +411,24 @@ VoidResult SettingsDialog::createGenerationPage()
       mGenerationDirEdit->setValue(dir);
   });
 
-  auto group = new maki::WidgetGroup(tr("General"), page);
-  group->addWidget(pathRow);
+  auto generalGroup = new maki::WidgetGroup(tr("General"), page);
+  generalGroup->addWidget(pathRow);
+
+  auto alignment = maki::WidgetAlignment::Inline();
+  mFocusOnVerification = new maki::BooleanWidget(tr("Focus on result node after verification"), generation.focusOnVerification, alignment, page);
+  mFocusOnSimulation = new maki::BooleanWidget(tr("Focus on node during simulation"), generation.focusOnSimulation, alignment, page);
+  mFocusOnError = new maki::BooleanWidget(tr("Focus on node when an error occurs"), generation.focusOnError, alignment, page);
+  mFocusOnMonitoring = new maki::BooleanWidget(tr("Focus on node while monitoring"), generation.focusOnMonitoring, alignment, page);
+
+  auto focusGroup = new maki::WidgetGroup(tr("Pipeline focus settings"), page);
+  focusGroup->addWidget(mFocusOnVerification);
+  focusGroup->addWidget(mFocusOnSimulation);
+  focusGroup->addWidget(mFocusOnError);
+  focusGroup->addWidget(mFocusOnMonitoring);
 
   QVBoxLayout* layout = page->findChild<QVBoxLayout*>("ContentArea");
-  layout->addWidget(group);
+  layout->addWidget(generalGroup);
+  layout->addWidget(focusGroup);
   layout->addStretch();
 
   return VoidResult();
@@ -630,6 +643,10 @@ void SettingsDialog::saveToSettings()
 
   GenerationSettings generation;
   generation.generationDir = mGenerationDirEdit->getValue();
+  generation.focusOnVerification = mFocusOnVerification->getValue();
+  generation.focusOnSimulation = mFocusOnSimulation->getValue();
+  generation.focusOnError = mFocusOnError->getValue();
+  generation.focusOnMonitoring = mFocusOnMonitoring->getValue();
 
   mPluginSettings.defaultPlugin = mDefaultPlugin->getValue();
   mPluginSettings.showCombinedLogs = mMergeLogs->getValue();

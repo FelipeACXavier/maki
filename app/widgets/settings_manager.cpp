@@ -138,6 +138,10 @@ void SettingsManager::load()
   mSettings.beginGroup("Generation");
   LOAD_SETTING(mGeneration, generationDir, String);
   LOAD_SETTING(mGeneration, pluginSearchPaths, StringList);
+  LOAD_SETTING(mGeneration, focusOnVerification, Bool);
+  LOAD_SETTING(mGeneration, focusOnSimulation, Bool);
+  LOAD_SETTING(mGeneration, focusOnError, Bool);
+  LOAD_SETTING(mGeneration, focusOnMonitoring, Bool);
   mSettings.endGroup();
 
   mSettings.beginGroup("Plugins");
@@ -238,6 +242,10 @@ void SettingsManager::save()
   mSettings.beginGroup("Generation");
   SAVE_SETTING(mGeneration, generationDir);
   SAVE_SETTING(mGeneration, pluginSearchPaths);
+  SAVE_SETTING(mGeneration, focusOnVerification);
+  SAVE_SETTING(mGeneration, focusOnSimulation);
+  SAVE_SETTING(mGeneration, focusOnError);
+  SAVE_SETTING(mGeneration, focusOnMonitoring);
   mSettings.endGroup();
 
   mSettings.beginGroup("Plugins");

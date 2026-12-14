@@ -171,6 +171,10 @@ Result<ir::Component> IRBuilder::buildComponent(const PComponent& component) con
           return Result<ir::Component>::Failed(built.ErrorMessage());
 
         out.properties.push_back(built.Value());
+
+        // The property name is only unique within its owning task.
+        if (mMappingWriter)
+          mMappingWriter->link("property", property->name, "property", built.Value().name, "lowered_to", out.name, out.name);
       }
     }
   }

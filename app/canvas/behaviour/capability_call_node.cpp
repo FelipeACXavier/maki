@@ -89,6 +89,7 @@ bool CapabilityCallNode::ensureRenderer()
   if (auto* value = maki::asValue(capability->getvalue()); value->isRecord())
   {
     auto componentType = maki::recordString(value->toRecord(), ConfigKeys::COMPONENT_TYPE);
+    auto eventName = maki::recordString(value->toRecord(), ConfigKeys::EVENT);
     auto config = ConfigurationTable::instance().get(componentType);
     if (config && !config->body.iconPath.isEmpty())
     {
@@ -98,11 +99,18 @@ bool CapabilityCallNode::ensureRenderer()
       else
         mCapabilityRenderer->load(iconPathFromTheme(config->body.iconPath));
 
+      setProperty("name", maki::Value::createString(QString("%1 %2").arg(nameFromNodeId(componentType), eventName)));
       return true;
     }
     else
     {
       LOG_DEBUG("No configuration for node: {}", componentType);
+      for (const auto& prop : this->config()->properties)
+        if (prop.id == "name")
+        {
+          setProperty("name", prop.defaultValue);
+          break;
+        }
     }
   }
 

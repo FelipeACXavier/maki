@@ -3015,39 +3015,46 @@ VoidResult RosEmitter::collectGasDetector(Capability& cap)
 
   // Only collect actions actually used by the mission: the IR may contain
   // either Measure, DetectLeak, or both. The capability is single-operation.
-  if (cap.actions.size() != 1)
+  if (cap.actions.size() != 2)
     return VoidResult();
 
-  const auto* trigger = cap.actions.front().trigger;
-  const auto* onReturn = cap.actions.front().onReturn;
-  const auto* onError = cap.actions.front().onError;
-  const auto* onAbort = cap.actions.front().onAbort;
+  for (const auto& action : cap.actions)
+  {
+    const auto* trigger = action.trigger;
+    const auto* onAbort = action.onAbort;
+    const auto* onReturn = action.onReturn;
+    const auto* onError = action.onError;
+    if (!trigger || !onAbort || !onReturn || !onError)
+      continue;
 
-  cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, trigger->name, argDecls(trigger->arguments)));
-  cap.supervisorMethods.push_back("{\n");
-  cap.supervisorMethods.push_back("  if (gas_sub_)");
-  cap.supervisorMethods.push_back("    return Result::Failure;\n");
-  cap.supervisorMethods.push_back(
-    "  gas_sub_ = create_subscription<std_msgs::msg::Float64>(\"/gas_sensor/concentration\", rclcpp::SensorDataQoS(),\n"
-    "                                                         [this, lessThan, threshold](std_msgs::msg::Float64::SharedPtr msg) {\n"
-    "                                                           RCLCPP_INFO(get_logger(), \"Gas concentration %.4lf vs %.4lf\", msg->data, threshold);\n"
-    "                                                           if ((!lessThan && msg->data >= threshold) || (lessThan && msg->data < threshold))\n"
-    "                                                           {\n"
-    "                                                             auto tmp = gas_sub_;\n"
-    "                                                             gas_sub_.reset();\n");
-  cap.supervisorMethods.push_back(std::format("                                                             if ({}_{})", cap.name, onReturn->name));
-  cap.supervisorMethods.push_back(std::format("                                                               {}_{}(msg->data);", cap.name, onReturn->name));
-  cap.supervisorMethods.push_back("                                                           }");
-  cap.supervisorMethods.push_back("                                                         });");
-  cap.supervisorMethods.push_back("  return Result::Success;");
-  cap.supervisorMethods.push_back("}\n");
+    cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, trigger->name, argDecls(trigger->arguments)));
+    cap.supervisorMethods.push_back("{\n");
+    cap.supervisorMethods.push_back("  if (gas_sub_)");
+    cap.supervisorMethods.push_back("    return Result::Failure;\n");
 
-  cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, onAbort->name, argDecls(onAbort->arguments)));
-  cap.supervisorMethods.push_back("{");
-  cap.supervisorMethods.push_back("  std::lock_guard<std::mutex> lock(gas_mutex_);");
-  cap.supervisorMethods.push_back("  gas_sub_.reset();");
-  cap.supervisorMethods.push_back("  return Result::Success;");
-  cap.supervisorMethods.push_back("}\n");
+    cap.supervisorMethods.push_back("  gas_sub_ = create_subscription<std_msgs::msg::Float64>(\"/gas_sensor/concentration\", rclcpp::SensorDataQoS(),");
+    cap.supervisorMethods.push_back("    [this, threshold](std_msgs::msg::Float64::SharedPtr msg) {");
+    cap.supervisorMethods.push_back(
+      std::format("    RCLCPP_INFO(get_logger(), \"{} - Gas concentration %.4lf vs %.4lf\", msg->data, threshold);\n", trigger->name));
+    cap.supervisorMethods.push_back(std::format("    if (msg->data {} threshold)", trigger->name == "detect_leak" ? ">=" : "<="));
+    cap.supervisorMethods.push_back("    {\n");
+    cap.supervisorMethods.push_back("      auto tmp = gas_sub_;");
+    cap.supervisorMethods.push_back("      gas_sub_.reset();");
+    cap.supervisorMethods.push_back(std::format("      if ({}_{})", cap.name, onReturn->name));
+    cap.supervisorMethods.push_back(std::format("        {}_{}(msg->data);", cap.name, onReturn->name));
+    cap.supervisorMethods.push_back("    }");
+    cap.supervisorMethods.push_back("  });\n");
+
+    cap.supervisorMethods.push_back("  return Result::Success;");
+    cap.supervisorMethods.push_back("}\n");
+
+    cap.supervisorMethods.push_back(std::format("Result {}::{}{}({})", mOptions.supervisorClass, cap.name, onAbort->name, argDecls(onAbort->arguments)));
+    cap.supervisorMethods.push_back("{");
+    cap.supervisorMethods.push_back("  std::lock_guard<std::mutex> lock(gas_mutex_);");
+    cap.supervisorMethods.push_back("  gas_sub_.reset();");
+    cap.supervisorMethods.push_back("  return Result::Success;");
+    cap.supervisorMethods.push_back("}\n");
+  }
 
   return VoidResult();
 }

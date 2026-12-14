@@ -270,6 +270,11 @@ QString typeFromLink(const QUrl& url);
 QString createDefaultMessage();
 
 /**
+ * @brief Fills icon in iconPath with desired color
+ */
+QByteArray colorSvg(const QString& iconPath, const QString& color);
+
+/**
  * @brief Uses a QSvgRenderer to paint an SVG
  *
  * @param iconPath Path of the SVG

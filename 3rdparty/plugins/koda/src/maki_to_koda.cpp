@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QQueue>
+#include <QRegularExpression>
 #include <QStringList>
 #include <QVariant>
 #include <algorithm>
@@ -156,7 +157,335 @@ Result<koda::PComponent> MakiToKoda::buildTask(const INode& task, QVector<const 
   strategyStatement->node = strategyBlock;
   c->statements.push_back(strategyStatement);
 
+  // Each verification canvas contributes a named property to this task.
+  if (!task.getverificationproperties().isEmpty())
+  {
+    auto properties = buildProperties(task, c->name);
+    RETURN_ON_FAILURE_AS(properties, koda::PComponent);
+
+    auto statement = std::make_shared<koda::Statement>();
+    statement->node = properties.Value();
+    c->statements.push_back(statement);
+  }
+
   return c;
+}
+
+Result<koda::PPropertiesBlock> MakiToKoda::buildProperties(const INode& task, const std::string& taskName)
+{
+  auto block = std::make_shared<koda::PropertiesBlock>();
+  QSet<QString> names;
+
+  // Each property canvas produces one named statement in the task's properties block.
+  for (const auto& flow : task.getverificationproperties())
+  {
+    if (!flow)
+      RETURN_FAIL(task.getid(), QString(), Result<koda::PPropertiesBlock>, "Invalid verification property");
+
+    auto property = buildPropertyAst(*flow, taskName);
+    RETURN_ON_FAILURE_AS(property, koda::PPropertiesBlock);
+
+    const auto name = QString::fromStdString(property.Value()->name);
+    if (names.contains(name))
+      RETURN_FAIL(task.getid(), flow->getid(), Result<koda::PPropertiesBlock>, "Duplicate property name '{}'", name);
+
+    names.insert(name);
+    block->properties.push_back(property.Value());
+  }
+
+  return block;
+}
+
+Result<koda::PPropertyStatement> MakiToKoda::buildPropertyAst(const IFlow& flow, const std::string& taskName)
+{
+  PropertyGraph graph;
+  // Unlike behaviour traversal, a property is an expression graph with a
+  // single sink. Index incoming edges once, including those inside scopes.
+  graph.nodes = indexFlowNodes(flow);
+  for (const auto& transition : flow.gettransitions())
+    if (transition)
+      graph.incoming[transition->getdstId()].append(transition);
+
+  const INode* result = nullptr;
+  for (const auto* node : graph.nodes)
+  {
+    if (node->getnodeId() != ConfigKeys::RESULT_VERIFICATION_NODE)
+      continue;
+
+    if (result)
+      RETURN_FAIL(node->getid(), flow.getid(), Result<koda::PPropertyStatement>, "Property has more than one Result node");
+
+    result = node;
+  }
+
+  if (!result)
+    RETURN_FAIL(flow.getowner(), flow.getid(), Result<koda::PPropertyStatement>, "Property has no Result node");
+
+  const auto name = format(flow.getname().trimmed(), "_");
+  static const QRegularExpression identifier("^[a-zA-Z_][a-zA-Z0-9_-]*$");
+  if (!identifier.match(QString::fromStdString(name)).hasMatch())
+    RETURN_FAIL(result->getid(), flow.getid(), Result<koda::PPropertyStatement>, "Invalid property name '{}'", flow.getname());
+
+  if (graph.incoming.value(result->getid()).size() != 1)
+    RETURN_FAIL(result->getid(), flow.getid(), Result<koda::PPropertyStatement>, "Result must have exactly one input");
+
+  // Result is the canvas sink, not a KODA expression.
+  auto expression = buildPropertyOperand(flow, *result, "body", graph);
+  RETURN_ON_FAILURE_AS(expression, koda::PPropertyStatement);
+
+  auto statement = std::make_shared<koda::PropertyStatement>();
+  statement->name = name;
+  statement->property = expression.Value();
+
+  // The result node is the MAKI source of this property verdict, not its
+  // root operand. Use the exact task name already assigned to the AST.
+  if (mTraceMapper)
+    mTraceMapper->link("node", result->getid().toStdString(), "property", statement->name, "generated_as", flow.getid().toStdString(), taskName);
+
+  return statement;
+}
+
+Result<koda::PPropertyExpr> MakiToKoda::buildPropertyOperand(const IFlow& flow, const INode& node, const QString& port, PropertyGraph& graph)
+{
+  const auto incoming = graph.incoming.value(node.getid());
+  const ITransition* edge = nullptr;
+
+  // Do not infer operands from the position of nodes or the order of edges.
+  for (const auto& transition : incoming)
+  {
+    if (transition->dstPortSubFlow() != port)
+      continue;
+
+    if (edge)
+      RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyExpr>, "Multiple expressions connected to property input '{}'", port);
+
+    edge = transition.get();
+  }
+
+  if (!edge)
+    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyExpr>, "Missing property input '{}'", port);
+
+  const auto* source = graph.nodes.value(edge->getsrcId(), nullptr);
+  if (!source)
+    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyExpr>, "Property input '{}' refers to a missing source node", port);
+
+  // The main output of every property expression is named "body".
+  if (edge->srcPortSubFlow() != "body")
+    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyExpr>, "Invalid source port '{}' for property input '{}'", edge->srcPortSubFlow(), port);
+
+  const auto type = node.getnodeId();
+  if (type == ConfigKeys::ALWAYS_VERIFICATION_NODE || type == ConfigKeys::NEVER_VERIFICATION_NODE)
+  {
+    // The scope body must be supplied by a direct child in its SubFlow.
+    const auto children = node.getchildren();
+    if (std::none_of(children.begin(), children.end(), [source](const auto& child) { return child && child->getid() == source->getid(); }))
+      RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyExpr>, "Scope body must be connected to an expression inside the scope");
+  }
+  else if (source->getparentId() != node.getparentId())
+  {
+    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyExpr>, "Property input '{}' crosses a scope boundary", port);
+  }
+
+  return buildPropertyExpr(flow, *source, graph);
+}
+
+Result<koda::PPropertyExpr> MakiToKoda::buildPropertyExpr(const IFlow& flow, const INode& node, PropertyGraph& graph)
+{
+  using UnaryOp = koda::PropertyExpr::UnaryOp;
+  using BinOp = koda::PropertyExpr::BinOp;
+  using ObservationOp = koda::PropertyExpr::ObservationOp;
+
+  const auto id = node.getid();
+  const auto type = node.getnodeId();
+
+  // Active (not just visited) detects cycles but permits sharing an expression
+  // between multiple operators. Completed expressions are memoized per canvas.
+  if (graph.active.contains(id))
+    RETURN_FAIL(id, flow.getid(), Result<koda::PPropertyExpr>, "Cycle in property expression");
+
+  if (graph.expressions.contains(id))
+    return graph.expressions.value(id);
+
+  graph.active.insert(id);
+
+  struct Guard
+  {
+    QSet<QString>& active;
+    QString id;
+
+    ~Guard()
+    {
+      active.remove(id);
+    }
+  } guard{graph.active, id};
+
+  auto expression = std::make_shared<koda::PropertyExpr>();
+  expression->id = id.toStdString();
+
+  const auto operand = [&](const QString& name) { return buildPropertyOperand(flow, node, name, graph); };
+  const auto checkArity = [&](qsizetype expected) -> VoidResult {
+    if (graph.incoming.value(id).size() > expected)
+      RETURN_FAIL(id, flow.getid(), VoidResult, "Too many inputs for property node '{}'", type);
+
+    return VoidResult();
+  };
+
+  static const QHash<QString, UnaryOp> unaryOps{
+    {ConfigKeys::ALWAYS_VERIFICATION_NODE, UnaryOp::ALWAYS},         {ConfigKeys::NEVER_VERIFICATION_NODE, UnaryOp::NEVER},
+    {ConfigKeys::EVENTUALLY_VERIFICATION_NODE, UnaryOp::EVENTUALLY}, {ConfigKeys::IMMEDIATELY_VERIFICATION_NODE, UnaryOp::NEXT},
+    {ConfigKeys::NOT_VERIFICATION_NODE, UnaryOp::NEGATION},
+  };
+
+  struct BinaryConfig
+  {
+    BinOp operation;
+    QString lhs;
+    QString rhs;
+  };
+
+  static const QHash<QString, BinaryConfig> binaryOps{
+    {ConfigKeys::AND_VERIFICATION_NODE, {BinOp::CONJUNCTION, "left", "right"}},
+    {ConfigKeys::OR_VERIFICATION_NODE, {BinOp::DISJUNCTION, "left", "right"}},
+    {ConfigKeys::IMPLIES_VERIFICATION_NODE, {BinOp::IMPLICATION, "premise", "consequence"}},
+    {ConfigKeys::UNTIL_VERIFICATION_NODE, {BinOp::UNTIL, "condition", "until"}},
+    // Unless is weak until, expanded below just as in CST2AST.
+    {ConfigKeys::UNLESS_VERIFICATION_NODE, {BinOp::UNTIL, "condition", "unless"}},
+  };
+
+  static const QHash<QString, ObservationOp> observationOps{
+    {ConfigKeys::STARTED_VERIFICATION_NODE, ObservationOp::STARTED},     {ConfigKeys::STOPPED_VERIFICATION_NODE, ObservationOp::STOPPED},
+    {ConfigKeys::RUNNING_VERIFICATION_NODE, ObservationOp::IS_RUNNING},  {ConfigKeys::REJECTED_VERIFICATION_NODE, ObservationOp::WAS_REJECTED},
+    {ConfigKeys::ABORTED_VERIFICATION_NODE, ObservationOp::WAS_ABORTED}, {ConfigKeys::SUCCEEDED_VERIFICATION_NODE, ObservationOp::SUCCEEDED},
+    {ConfigKeys::FAILED_VERIFICATION_NODE, ObservationOp::FAILED},
+  };
+
+  if (const auto it = unaryOps.constFind(type); it != unaryOps.constEnd())
+  {
+    RETURN_ON_FAILURE_AS(checkArity(1), koda::PPropertyExpr);
+    const auto operation = it.value();
+    const auto port = operation == UnaryOp::ALWAYS || operation == UnaryOp::NEVER ? "body" : "operand";
+    auto lhs = operand(port);
+    RETURN_ON_FAILURE(lhs);
+
+    auto unary = std::make_shared<koda::PropertyExpr::Unary>();
+    unary->operation = operation;
+    unary->lhs = lhs.Value();
+    expression->value = unary;
+  }
+  else if (const auto it = binaryOps.constFind(type); it != binaryOps.constEnd())
+  {
+    RETURN_ON_FAILURE_AS(checkArity(2), koda::PPropertyExpr);
+    const auto& config = it.value();
+    auto lhs = operand(config.lhs);
+    RETURN_ON_FAILURE(lhs);
+    auto rhs = operand(config.rhs);
+    RETURN_ON_FAILURE(rhs);
+
+    auto binary = std::make_shared<koda::PropertyExpr::Binary>();
+    binary->operation = config.operation;
+    binary->lhs = lhs.Value();
+    binary->rhs = rhs.Value();
+
+    if (type == ConfigKeys::UNLESS_VERIFICATION_NODE)
+    {
+      // P unless Q = (P until Q) or always(P).
+      auto until = std::make_shared<koda::PropertyExpr>();
+      until->id = expression->id + ":until";
+      until->value = binary;
+
+      auto unary = std::make_shared<koda::PropertyExpr::Unary>();
+      unary->operation = UnaryOp::ALWAYS;
+      unary->lhs = lhs.Value();
+      auto always = std::make_shared<koda::PropertyExpr>();
+      always->id = expression->id + ":always";
+      always->value = unary;
+
+      auto disjunction = std::make_shared<koda::PropertyExpr::Binary>();
+      disjunction->operation = BinOp::DISJUNCTION;
+      disjunction->lhs = until;
+      disjunction->rhs = always;
+      expression->value = disjunction;
+    }
+    else
+    {
+      expression->value = binary;
+    }
+  }
+  else if (type == ConfigKeys::IF_VERIFICATION_NODE)
+  {
+    RETURN_ON_FAILURE_AS(checkArity(2), koda::PPropertyExpr);
+    auto condition = operand("condition");
+    RETURN_ON_FAILURE(condition);
+    auto consequence = operand("consequence");
+    RETURN_ON_FAILURE(consequence);
+
+    auto conditional = std::make_shared<koda::PropertyExpr::If>();
+    conditional->condition = condition.Value();
+    conditional->consequence = consequence.Value();
+    expression->value = conditional;
+  }
+  else if (type == ConfigKeys::BETWEEN_VERIFICATION_NODE)
+  {
+    RETURN_ON_FAILURE_AS(checkArity(3), koda::PPropertyExpr);
+    auto start = operand("start");
+    RETURN_ON_FAILURE(start);
+    auto end = operand("end");
+    RETURN_ON_FAILURE(end);
+    auto condition = operand("condition");
+    RETURN_ON_FAILURE(condition);
+
+    auto between = std::make_shared<koda::PropertyExpr::Between>();
+    between->lhs = start.Value();
+    between->rhs = end.Value();
+    between->consequence = condition.Value();
+    expression->value = between;
+  }
+  else if (const auto it = observationOps.constFind(type); it != observationOps.constEnd())
+  {
+    RETURN_ON_FAILURE_AS(checkArity(0), koda::PPropertyExpr);
+    auto observation = buildPropertyObservation(flow, node, it.value());
+    RETURN_ON_FAILURE_AS(observation, koda::PPropertyExpr);
+    expression->value = observation.Value();
+  }
+  else
+    RETURN_FAIL(id, flow.getid(), Result<koda::PPropertyExpr>, "Unsupported property node '{}'", type);
+
+  graph.expressions.insert(id, expression);
+  return expression;
+}
+
+Result<koda::PPropertyObservation> MakiToKoda::buildPropertyObservation(const IFlow& flow, const INode& node, koda::PropertyExpr::ObservationOp operation)
+{
+  const auto* capability = maki::getProperty(ConfigKeys::CAPABILITY, node);
+  if (!capability || !capability->isRecord())
+    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyObservation>, "Observation has no selected capability");
+
+  const auto record = capability->toRecord();
+  const auto component = maki::recordString(record, ConfigKeys::COMPONENT).trimmed();
+  const auto event = maki::recordString(record, ConfigKeys::EVENT).trimmed();
+
+  if (component.isEmpty() || component == "-")
+    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyObservation>, "Observation has no selected capability");
+
+  if (!maki::recordString(record, ConfigKeys::FLOW).isEmpty())
+    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyObservation>, "Observations of behaviour flows are not supported by the KODA property AST");
+
+  // Use precisely the same receiver naming convention as buildSyncExpr and
+  // buildTask. Call arguments and selector IDs are not part of a property ref.
+  auto reference = std::make_shared<koda::PropertyExpr::Ref>();
+  reference->capability = format(component);
+  reference->capability = ToLowerCase(reference->capability, 0, reference->capability.size());
+  if (!event.isEmpty() && event != "-")
+    reference->event = event.toStdString();
+
+  auto refExpr = std::make_shared<koda::PropertyExpr>();
+  refExpr->id = node.getid().toStdString() + ":ref";
+  refExpr->value = reference;
+
+  auto observation = std::make_shared<koda::PropertyExpr::Observation>();
+  observation->operation = operation;
+  observation->lhs = refExpr;
+  return observation;
 }
 
 Result<koda::PComponent> MakiToKoda::buildCapability(const INode& capability)

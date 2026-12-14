@@ -66,6 +66,11 @@ maki::ITraceabilityService* HostServices::traceability() const
   return mTraceability;
 }
 
+void HostServices::verificationOnNode(const QString& nodeId, const QString& flowId, Types::VerificationStatus status, const QString& message)
+{
+  emit onFocusOnNode(nodeId, flowId, maki::FocusProperties::fromVerificationResult(status, message));
+}
+
 void HostServices::errorOnNode(const QString& nodeId, const QString& flowId, const QString& message)
 {
   emit onFocusOnNode(nodeId, flowId, maki::FocusProperties::fromErrorMessage(message));

@@ -111,13 +111,7 @@ QWidget* PipelineDataWidget::createGroup(const QString& title, const QStringList
 
     // Apply the color to all paths that inherit the default fill.
     // This is very hacky (or maybe genius...), but since we are replacing the icons, it is more than enough
-    QFile file(iconPath);
-    if (file.open(QIODevice::ReadOnly))
-    {
-      QByteArray svg = file.readAll();
-      svg.replace("<svg ", QByteArray("<svg fill=\"") + healthToColor(healthStatus).toUtf8() + "\" ");
-      icon->load(svg);
-    }
+    icon->load(colorSvg(iconPath, healthToColor(healthStatus)));
 
     labelLayout->addWidget(icon);
 

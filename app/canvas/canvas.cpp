@@ -137,6 +137,7 @@ QList<NodeItem*> Canvas::availableNodes()
 
 void Canvas::onDocumentChanged(const DocumentEvent& event)
 {
+  LOG_DEBUG("Event received: {}", maki::toString(event.type));
   switch (event.type)
   {
     case DocumentEvent::Type::NodeAdded:
@@ -2374,6 +2375,12 @@ void Canvas::focusOnNode(const QString& nodeId, const maki::FocusProperties& pro
         nodeItem->hideControl();
         nodeItem->dismissHighlight();
       }
+  }
+  else if (properties.reason == maki::FocusReason::VERIFICATION)
+  {
+    auto verificationValue = maki::Value::createString(Types::VerificationStatusToString(properties.verificationStatus));
+    if (auto nodeInfo = SaveInfo::instance().getNodeWithId(nodeId))
+      nodeInfo->setProperty("status", verificationValue);
   }
   else if (properties.reason != maki::FocusReason::UNKNOWN)
   {

@@ -60,10 +60,14 @@ SubFlow* PropertyScopeNode::subFlow() const
 
 void PropertyScopeNode::createPorts()
 {
-  auto* body = new PortItem(Types::Port::IN, BODY_OPERAND, false, this);
-  body->setToolTip("Expression result");
-  mPorts[{BODY_OPERAND, Types::Port::IN}] = body;
-  mPorts[{Constants::MAIN_SUB_FLOW, Types::Port::OUT}] = new PortItem(Types::Port::OUT, this);
+  // auto* body = new PortItem(Types::Port::IN, BODY_OPERAND, false, this);
+  // body->setToolTip("Expression result");
+
+  // mPorts[{Constants::MAIN_SUB_FLOW, port.type}] = new PortItem(port.type, Constants::MAIN_SUB_FLOW, true, this);
+  // mPorts[{BODY_OPERAND, Types::Port::IN}] = body;
+  // mPorts[{Constants::MAIN_SUB_FLOW, Types::Port::OUT}] = new PortItem(Types::Port::OUT, this);
+  mPorts[{Constants::MAIN_SUB_FLOW, Types::Port::IN}] = new PortItem(Types::Port::IN, Constants::MAIN_SUB_FLOW, true, this);
+  mPorts[{Constants::MAIN_SUB_FLOW, Types::Port::OUT}] = new PortItem(Types::Port::OUT, Constants::MAIN_SUB_FLOW, true, this);
 
   layoutSubFlow();
 }
@@ -233,20 +237,25 @@ void PropertyScopeNode::layoutSubFlowMarkers()
   if (!flow)
     return;
 
-  auto* body = getPort(Types::Port::IN, BODY_OPERAND);
+  // auto* body = getPort(Types::Port::IN, BODY_OPERAND);
+  auto* body = getPort(Types::Port::IN);
   auto* output = getPort(Types::Port::OUT);
   if (!body || !output)
     return;
 
-  body->setVisible(!flow->isCollapsed());
   if (flow->isCollapsed())
   {
-    output->clearAnchorOverride();
+    for (auto* port : mPorts)
+      if (port)
+        port->clearAnchorOverride();
+
     return;
   }
+
   const auto rect = flow->boundingRect();
   const auto y = rect.center().y();
-  body->setAnchorOverride(flow->mapToScene(QPointF(rect.right() - 14, y)));
+  // body->setAnchorOverride(flow->mapToScene(QPointF(rect.right() - 14, y)));
+  body->setAnchorOverride(flow->mapToScene(QPointF(rect.left() - 5, y)));
   output->setAnchorOverride(flow->mapToScene(QPointF(rect.right() + 5, y)));
 }
 
@@ -257,6 +266,10 @@ void PropertyScopeNode::toggleCollapsed(SubFlow* flow, bool collapsed)
 
   if (flow->isCollapsed() == collapsed)
     return;
+
+  for (auto* port : mPorts)
+    if (port)
+      port->setMarker(!collapsed);
 
   const auto previousRect = sceneAlignRect();
 
@@ -270,6 +283,7 @@ void PropertyScopeNode::toggleCollapsed(SubFlow* flow, bool collapsed)
     {
       if (!child)
         continue;
+
       child->setVisible(visible);
       const auto* scope = dynamic_cast<PropertyScopeNode*>(child);
       applyVisibility(child, visible && (!scope || !scope->isCollapsed()));
@@ -346,5 +360,7 @@ void PropertyScopeNode::paint(QPainter* painter, const QStyleOptionGraphicsItem*
   // Keep the icon exactly where the actual PropertyScopeNode is.
   paintNodeBody(nodeRect(), painter);
 
-  // Expanded scope already has a title; its contents need no extra label.
+  const QRectF flowRect = mapRectFromItem(subFlow(), subFlow()->boundingRect());
+  const auto rect = QRectF(flowRect.left() - 8, flowRect.bottom() + 2, flowRect.width() + 2 * 8, 40);
+  paintLabel(painter, rect, pen);
 }

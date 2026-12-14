@@ -1611,6 +1611,20 @@ void MainWindow::onOpenVerificationProperty(std::shared_ptr<FlowSaveInfo> info, 
 void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const maki::FocusProperties& properties)
 {
   LOG_DEBUG("focusOn with node: '{}' and flow: {}, reason: {}", nodeId, flowId, (int)properties.reason);
+  // TODO: This is a temporary fix, we should probably handle it elsewhere
+  if (properties.reason == maki::FocusReason::VERIFICATION)
+  {
+    if (mSettingsManager && !mSettingsManager->generation().focusOnVerification)
+    {
+      if (auto nodeInfo = SaveInfo::instance().getNodeWithId(nodeId); nodeInfo)
+      {
+        auto verificationValue = maki::Value::createString(Types::VerificationStatusToString(properties.verificationStatus));
+        nodeInfo->setProperty("status", verificationValue);
+        return;
+      }
+    }
+  }
+
   // If we are focusing on a behaviour node
   if (!nodeId.isEmpty() && !flowId.isEmpty())
   {

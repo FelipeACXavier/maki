@@ -82,8 +82,11 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
     return Result<maki::PipelineArtifact>::Failed(generated.ErrorMessage());
 
   if (const auto* mapping = makiAstWriter->mapping())
+  {
+    mapping->print();
     if (const auto* traceability = mServices->traceability())
       RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
+  }
 
   QString fileName = outputFolder.filePath("task.kd");
   QFile file(fileName);

@@ -45,6 +45,11 @@ FocusProperties FocusProperties::fromErrorMessage(const QString& message)
     return FocusProperties{.message = message, .reason = FocusReason::MESSAGE};
 }
 
+FocusProperties FocusProperties::fromVerificationResult(Types::VerificationStatus status, const QString& message)
+{
+  return FocusProperties{.message = message, .reason = FocusReason::VERIFICATION, .verificationStatus = status};
+}
+
 FocusProperties FocusProperties::fromSimulation(const maki::SimulationProperties& properties)
 {
   return FocusProperties{.widget = properties.widget, .color = properties.highlight, .reason = FocusReason::SIMULATION};
