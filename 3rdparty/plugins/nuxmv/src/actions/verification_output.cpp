@@ -40,12 +40,14 @@ void VerificationOutput::finish()
 void VerificationOutput::parseLine(std::string_view line)
 {
   line = trim(line);
-  if (!line.starts_with("-- specification ") && !line.starts_with("-- invariant "))
+  if (!line.starts_with("-- specification ") && !line.starts_with("-- invariant ") && !line.starts_with("-- as demonstrated by"))
     return;
 
   if (line.ends_with(" is true"))
     ++mPassed;
   else if (line.ends_with(" is false"))
+    ++mFailed;
+  else if (line.starts_with("-- as demonstrated by"))
     ++mFailed;
 }
 

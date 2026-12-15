@@ -1189,6 +1189,7 @@ VoidResult SemanticCompiler::compileRepeat(const ir::PStrategy& strategy, const 
 
   const auto success = equal(child.outcome, constants::eventSuccess());
   const auto failure = equal(child.outcome, constants::eventFailure());
+  const auto aborted = equal(child.outcome, constants::eventAborted());
 
   // Initial trigger only schedules the first iteration.  The Retrigger
   // state represents a deferred dispatch (also used for later iterations).
@@ -1198,7 +1199,12 @@ VoidResult SemanticCompiler::compileRepeat(const ir::PStrategy& strategy, const 
   behaviour.definitions.push_back({childResetName, allOf({error, reset, child.error}), behaviour.origin});
   behaviour.triggerReply = cases({{logicalAnd(idle, trigger), constants::resultSuccess()}}, constants::resultNone());
 
-  behaviour.abortReply = cases({{logicalAnd(retrigger, abort), constants::resultSuccess()}, {running, child.abortReply}, {error, constants::resultError()}},
+  // behaviour.abortReply = cases({{logicalAnd(retrigger, abort), constants::resultSuccess()}, {running, child.abortReply}, {error, constants::resultError()}},
+  //                              constants::resultNone());
+  behaviour.abortReply = cases({{allOf({idle, trigger, abort}), constants::resultSuccess()},
+                                {logicalAnd(retrigger, abort), constants::resultSuccess()},
+                                {running, child.abortReply},
+                                {error, constants::resultError()}},
                                constants::resultNone());
 
   const auto childResetSucceeded = logicalOr(logicalNot(child.error), equal(child.resetReply, constants::resultSuccess()));
@@ -1214,6 +1220,8 @@ VoidResult SemanticCompiler::compileRepeat(const ir::PStrategy& strategy, const 
       // Failure of an asynchronously running iteration.
       {logicalAnd(running, failure), constants::eventFailure()},
 
+      {logicalAnd(running, aborted), constants::eventAborted()},
+
       // Result of starting the next iteration.
       {logicalAnd(retrigger, equal(child.triggerReply, constants::resultFailure())), constants::eventFailure()},
 
@@ -1227,7 +1235,11 @@ VoidResult SemanticCompiler::compileRepeat(const ir::PStrategy& strategy, const 
     {id + "_state",
      {
        // Initial invocation queues, but does not invoke, iteration 1.
+       {allOf({idle, trigger, abort}), reference("Idle")},
        {logicalAnd(idle, trigger), reference("Retrigger")},
+
+       {logicalAnd(running, aborted), reference("Idle")},
+
        // Async completion schedules another iteration.
        // Do NOT retrigger combinationally here.
        {logicalAnd(running, success), reference("Retrigger")},
@@ -1257,7 +1269,8 @@ VoidResult SemanticCompiler::compileRepeat(const ir::PStrategy& strategy, const 
   // the first body attempt runs in a later macrostep.
   contracts::always(behaviour, "repeat_trigger_is_accepted",
                     contracts::implies(allOf({idle, trigger}), equal(behaviour.triggerReply, constants::resultSuccess())));
-  contracts::nextState(behaviour, "initial_trigger_schedules_iteration", allOf({idle, trigger}), retrigger);
+  contracts::nextState(behaviour, "initial_trigger_schedules_iteration", allOf({idle, trigger, logicalNot(abort)}), retrigger);
+  contracts::nextState(behaviour, "initial_trigger_cancelled", allOf({idle, trigger, abort}), idle);
   contracts::always(behaviour, "initial_body_trigger_is_deferred", contracts::implies(allOf({idle, trigger}), logicalNot(reference(childTriggerName))));
   if (child.mayAccept)
     contracts::nextState(behaviour, "accepted_body_running", allOf({retrigger, equal(child.triggerReply, constants::resultSuccess())}), running);
@@ -1275,6 +1288,12 @@ VoidResult SemanticCompiler::compileRepeat(const ir::PStrategy& strategy, const 
     contracts::nextState(behaviour, "retrigger_rejected_error", rejected, error);
     contracts::always(behaviour, "retrigger_rejection_emits_failure", contracts::implies(rejected, equal(behaviour.outcome, constants::eventFailure())));
   }
+  if (child.mayEmitAborted)
+  {
+    contracts::always(behaviour, "aborted_iteration_terminates_repeat",
+                      contracts::implies(logicalAnd(running, aborted), allOf({equal(behaviour.outcome, constants::eventAborted()), unary("X", idle)})));
+  }
+
   contracts::nextState(behaviour, "deferred_abort_cancels_iteration", allOf({retrigger, abort}), idle);
   if (child.mayReturnDone && repeat.iterations == 0)
     contracts::always(behaviour, "unbounded_sync_done_defers_next_iteration",
@@ -1548,7 +1567,7 @@ VoidResult SemanticCompiler::compileJoin(const ir::PStrategy& strategy, const ir
   behaviour.mayReject = std::any_of(children.begin(), children.end(), [](const Behaviour& child) { return child.mayReject; });
   behaviour.mayEmitSuccess = behaviour.mayAccept;
   behaviour.mayEmitFailure = behaviour.mayAccept;
-  behaviour.mayEmitAborted = false;  // current Join outcome has no EVENT_ABORTED branch
+  behaviour.mayEmitAborted = std::any_of(children.begin(), children.end(), [](const Behaviour& child) { return child.mayEmitAborted; });
 
   const auto idle = equal(state, reference("Idle"));
   const auto running = equal(state, reference("Running"));
@@ -1637,12 +1656,33 @@ VoidResult SemanticCompiler::compileJoin(const ir::PStrategy& strategy, const ir
 
   const auto anyFailure = anyOf(failedEvents);
 
+  std::vector<PExpression> finishedNow;
+  std::vector<PExpression> succeededNow;
+  std::vector<PExpression> abortedNow;
   std::vector<PExpression> doneNow;
 
   for (std::size_t i = 0; i < children.size(); ++i)
-    doneNow.push_back(logicalOr(completed[i], equal(children[i].outcome, constants::eventSuccess())));
+  {
+    const auto succeeded = allOf({logicalNot(completed[i]), equal(children[i].outcome, constants::eventSuccess())});
+    const auto aborted = allOf({logicalNot(completed[i]), equal(children[i].outcome, constants::eventAborted())});
+    succeededNow.push_back(succeeded);
+    abortedNow.push_back(aborted);
+    finishedNow.push_back(logicalOr(succeeded, aborted));
+    doneNow.push_back(logicalOr(completed[i], finishedNow.back()));
+  }
 
   const auto allDoneNow = allOf(doneNow);
+  const auto anySucceededNow = anyOf(succeededNow);
+  const auto anyAbortedNow = anyOf(abortedNow);
+
+  const auto normalCompletion = allOf({running, logicalNot(abort), logicalNot(anyFailure), allDoneNow});
+
+  // Match Dezyne's behaviour: if the last completion is an
+  // abortion, the Join reports abortion. Otherwise it succeeds.
+  //
+  // If synchronous abortion and successful completion happen
+  // together, successful completion takes precedence.
+  const auto abortedCompletion = allOf({normalCompletion, anyAbortedNow, logicalNot(anySucceededNow)});
 
   std::vector<PExpression> abortSucceeded;
   std::vector<PExpression> abortFailed;
@@ -1698,13 +1738,10 @@ VoidResult SemanticCompiler::compileJoin(const ir::PStrategy& strategy, const ir
   //
   // Failure is exposed after entering Aborting. This ensures sibling cleanup
   // is no longer combinationally connected to the failing child.
-  behaviour.outcome = cases(
-    {
-      // {logicalAnd(aborting, failureAbort), constants::eventFailure()},
-      {allOf({aborting, failureAbort, logicalOr(allAbortSucceeded, anyAbortFailed)}), constants::eventFailure()},
-      {logicalAnd(running, allDoneNow), constants::eventSuccess()},
-    },
-    constants::eventNone());
+  behaviour.outcome = cases({{allOf({aborting, failureAbort, cleanupComplete}), constants::eventFailure()},
+                             {abortedCompletion, constants::eventAborted()},
+                             {normalCompletion, constants::eventSuccess()}},
+                            constants::eventNone());
 
   // -------------------------------------------------------------------------
   // Join state
@@ -1736,7 +1773,7 @@ VoidResult SemanticCompiler::compileJoin(const ir::PStrategy& strategy, const ir
                                          {allOf({running, abort, anyAbortFailed}), reference("Error")},
 
                                          // Normal successful completion.
-                                         {logicalAnd(running, allDoneNow), reference("Idle")},
+                                         {normalCompletion, reference("Idle")},
 
                                          // Cleanup caused by failure finishes in Error.
                                          {allOf({aborting, failureAbort, cleanupComplete}), reference("Error")},
@@ -1759,33 +1796,47 @@ VoidResult SemanticCompiler::compileJoin(const ir::PStrategy& strategy, const ir
   // -------------------------------------------------------------------------
   // Child completion bookkeeping
   // -------------------------------------------------------------------------
-
   for (std::size_t i = 0; i < children.size(); ++i)
   {
     const auto name = id + "_child" + std::to_string(i) + "_completed";
 
+    const auto startupAborted = children[i].synchronousAbortCompleted
+                                  ? allOf({trigger, equal(children[i].triggerReply, constants::resultSuccess()), children[i].synchronousAbortCompleted})
+                                  : boolean(false);
+
     behaviour.nextAssignments.push_back({name,
-                                         {
-                                           // Child completed synchronously during startup.
-                                           {idle, equal(children[i].triggerReply, constants::resultDone())},
+                                         {{normalCompletion, boolean(false)},
 
-                                           // Child completed asynchronously.
-                                           {logicalAnd(running, equal(children[i].outcome, constants::eventSuccess())), boolean(true)},
+                                          // Child completed or was independently
+                                          // aborted during startup.
+                                          {idle, logicalOr(equal(children[i].triggerReply, constants::resultDone()), startupAborted)},
 
-                                           // Clear bookkeeping after cleanup.
-                                           {aborting, boolean(false)},
+                                          // Child succeeded or was independently aborted.
+                                          {allOf({running, logicalNot(abort), finishedNow[i]}), boolean(true)},
 
-                                           {error, boolean(false)},
-
-                                           // Normal Join completion.
-                                           {logicalAnd(running, allDoneNow), boolean(false)},
-                                         },
+                                          {aborting, boolean(false)},
+                                          {error, boolean(false)}},
                                          completed[i],
                                          behaviour.origin});
   }
 
   // At most one asynchronous child event is processed per transition.
-  behaviour.constraints.push_back({exactlyOneEvent(children), behaviour.origin});
+  std::vector<Behaviour> asynchronousEvents;
+  asynchronousEvents.reserve(children.size());
+
+  for (const auto& child : children)
+  {
+    Behaviour event;
+    event.outcome = child.outcome;
+
+    if (child.synchronousAbortCompleted)
+      event.outcome = cases({{allOf({child.synchronousAbortCompleted, equal(child.outcome, constants::eventAborted())}), constants::eventNone()}},
+                            child.outcome);
+
+    asynchronousEvents.push_back(std::move(event));
+  }
+
+  behaviour.constraints.push_back({exactlyOneEvent(asynchronousEvents), behaviour.origin});
 
   // Every child is invoked, regardless of synchronous rejection elsewhere.
   for (std::size_t i = 0; i < children.size(); ++i)
@@ -1806,9 +1857,12 @@ VoidResult SemanticCompiler::compileJoin(const ir::PStrategy& strategy, const ir
   {
     contracts::nextState(behaviour, "startup_accepted_runs", allOf({idle, trigger, allStartupNonFailure, logicalNot(allStartupDone)}), running);
     contracts::nextState(behaviour, "runtime_failure_starts_cleanup", logicalAnd(running, anyFailure), aborting);
-    contracts::always(behaviour, "all_children_succeed",
-                      contracts::implies(allOf({running, allDoneNow, logicalNot(anyFailure)}),
+    contracts::always(behaviour, "join_successful_completion",
+                      contracts::implies(allOf({normalCompletion, logicalNot(abortedCompletion)}),
                                          allOf({equal(behaviour.outcome, constants::eventSuccess()), unary("X", idle)})));
+
+    contracts::always(behaviour, "join_aborted_completion",
+                      contracts::implies(abortedCompletion, allOf({equal(behaviour.outcome, constants::eventAborted()), unary("X", idle)})));
     contracts::nextState(behaviour, "failure_cleanup_enters_error", allOf({aborting, failureAbort, cleanupComplete}), error);
   }
   contracts::nextState(behaviour, "failed_reset_preserves_error", allOf({error, reset, equal(behaviour.resetReply, constants::resultFailure())}), error);
@@ -2361,6 +2415,7 @@ VoidResult SemanticCompiler::compileFlowCall(const ir::PStrategy& strategy, cons
                                              const PExpression& reset, Behaviour& behaviour)
 {
   const ir::Flow* target = nullptr;
+
   for (const auto& component : mProgram.components)
   {
     for (const auto& flow : component.flows)
@@ -2384,15 +2439,17 @@ VoidResult SemanticCompiler::compileFlowCall(const ir::PStrategy& strategy, cons
 
   auto flowResult = findFlow(call.target);
   RETURN_ON_FAILURE(flowResult);
+
   auto& flow = *flowResult.Value();
 
-  // A flow can be aborted either by its normal parent or by an explicit
-  // flow.abort() call elsewhere in the task.
   const auto externallyAbortable = mExternallyAbortedFlows.contains(call.target);
-  const auto effectiveAbort = externallyAbortable ? logicalOr(abort, reference(flow.id + "_abort_request")) : abort;
 
-  // Semantic inlining: recursively compile the target into the caller's flat
-  // model. The external flow-abort signal reaches the root behaviour directly.
+  const auto externalAbort = externallyAbortable ? reference(flow.id + "_abort_request") : boolean(false);
+
+  const auto effectiveAbort = externallyAbortable ? logicalOr(abort, externalAbort) : abort;
+
+  // Inline the target strategy. Both the parent and independent
+  // external callers can request its abortion.
   RETURN_ON_FAILURE(compileStrategy(target->strategy, trigger, effectiveAbort, reset, behaviour));
 
   if (behaviour.id.empty())
@@ -2401,11 +2458,20 @@ VoidResult SemanticCompiler::compileFlowCall(const ir::PStrategy& strategy, cons
     behaviour.id = id;
   }
 
-  // Materialize the target flow interface before registering observations.
-  // This prevents FlowCallSite from retaining large expression trees.
+  // An independent successful abortion must notify the parent
+  // that this flow invocation has finished.
   //
-  // Use a separate suffix because the parent will subsequently materialize
-  // the outer call interface, possibly after applying call-site handlers.
+  // Do not generate this notification for ordinary parent-driven
+  // cancellation, which is already handled through abortReply.
+  if (externallyAbortable)
+  {
+    behaviour.synchronousAbortCompleted = allOf({externalAbort, logicalNot(abort), equal(behaviour.abortReply, constants::resultSuccess())});
+
+    behaviour.outcome = cases({{behaviour.synchronousAbortCompleted, constants::eventAborted()}}, behaviour.outcome);
+
+    behaviour.mayEmitAborted = true;
+  }
+
   materializeBehaviourInterface(behaviour, "_flowcall");
 
   flow.calls.push_back(FlowCallSite{
@@ -2488,9 +2554,8 @@ VoidResult SemanticCompiler::compileProperties(const ir::Component& component, M
     RETURN_ON_FAILURE(expression);
 
     const auto propertyName = sanitize(property.name);
-    const auto name = sanitize(property.name);
-    if (std::ranges::any_of(model.properties(), [&name](const Property& existing) { return existing.name == name; }))
-      return VoidResult::Failed("Duplicate sanitized nuXmv property name '{}' in model '{}'", name, model.name());
+    if (std::ranges::any_of(model.properties(), [&propertyName](const Property& existing) { return existing.name == propertyName; }))
+      return VoidResult::Failed("Duplicate sanitized nuXmv property name '{}' in model '{}'", propertyName, model.name());
 
     model.addProperty({
       .name = propertyName,
@@ -2503,7 +2568,7 @@ VoidResult SemanticCompiler::compileProperties(const ir::Component& component, M
     });
 
     if (mOptions.mappingWriter)
-      mOptions.mappingWriter->link("property", property.name, "property", name, "generated_as", component.name, model.name());
+      mOptions.mappingWriter->link("property", property.name, "property", propertyName, "generated_as", component.name, model.name());
   }
 
   return VoidResult();

@@ -366,14 +366,29 @@ VoidResult KodaEmitter::emitPropertyExpr(const koda::PPropertyExpr& expr, std::s
     const char* operation = nullptr;
     switch ((*p)->operation)
     {
-      case ObservationOp::IS_RUNNING: operation = "is running"; break;
-      case ObservationOp::STARTED: operation = "started"; break;
-      case ObservationOp::STOPPED: operation = "stopped"; break;
-      case ObservationOp::WAS_REJECTED: operation = "was rejected"; break;
-      case ObservationOp::WAS_ABORTED: operation = "was aborted"; break;
-      case ObservationOp::SUCCEEDED: operation = "succeeded"; break;
-      case ObservationOp::FAILED: operation = "failed"; break;
-      default: return VoidResult::Failed("Unknown property observation");
+      case ObservationOp::IS_RUNNING:
+        operation = "is running";
+        break;
+      case ObservationOp::STARTED:
+        operation = "started";
+        break;
+      case ObservationOp::STOPPED:
+        operation = "stopped";
+        break;
+      case ObservationOp::WAS_REJECTED:
+        operation = "was rejected";
+        break;
+      case ObservationOp::WAS_ABORTED:
+        operation = "was aborted";
+        break;
+      case ObservationOp::SUCCEEDED:
+        operation = "succeeded";
+        break;
+      case ObservationOp::FAILED:
+        operation = "failed";
+        break;
+      default:
+        return VoidResult::Failed("Unknown property observation");
     }
 
     if (!(*p)->lhs || !std::holds_alternative<koda::PPropertyRef>((*p)->lhs->value))
@@ -389,12 +404,23 @@ VoidResult KodaEmitter::emitPropertyExpr(const koda::PPropertyExpr& expr, std::s
     const char* operation = nullptr;
     switch ((*p)->operation)
     {
-      case UnaryOp::ALWAYS: operation = "always"; break;
-      case UnaryOp::EVENTUALLY: operation = "eventually"; break;
-      case UnaryOp::NEVER: operation = "never"; break;
-      case UnaryOp::NEXT: operation = "next"; break;
-      case UnaryOp::NEGATION: operation = "not"; break;
-      default: return VoidResult::Failed("Unknown unary property operation");
+      case UnaryOp::ALWAYS:
+        operation = "always";
+        break;
+      case UnaryOp::EVENTUALLY:
+        operation = "eventually";
+        break;
+      case UnaryOp::NEVER:
+        operation = "never";
+        break;
+      case UnaryOp::NEXT:
+        operation = "next";
+        break;
+      case UnaryOp::NEGATION:
+        operation = "not";
+        break;
+      default:
+        return VoidResult::Failed("Unknown unary property operation");
     }
 
     ss << operation << " ";
@@ -406,12 +432,23 @@ VoidResult KodaEmitter::emitPropertyExpr(const koda::PPropertyExpr& expr, std::s
     const char* operation = nullptr;
     switch ((*p)->operation)
     {
-      case BinOp::IMPLICATION: operation = "implies"; break;
-      case BinOp::CONJUNCTION: operation = "and"; break;
-      case BinOp::DISJUNCTION: operation = "or"; break;
-      case BinOp::WHILE: operation = "while"; break;
-      case BinOp::UNTIL: operation = "until"; break;
-      default: return VoidResult::Failed("Unknown binary property operation");
+      case BinOp::IMPLICATION:
+        operation = "implies";
+        break;
+      case BinOp::CONJUNCTION:
+        operation = "and";
+        break;
+      case BinOp::DISJUNCTION:
+        operation = "or";
+        break;
+      case BinOp::WHILE:
+        operation = "while";
+        break;
+      case BinOp::UNTIL:
+        operation = "until";
+        break;
+      default:
+        return VoidResult::Failed("Unknown binary property operation");
     }
 
     RETURN_ON_FAILURE(emitGrouped((*p)->lhs));

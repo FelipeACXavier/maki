@@ -114,6 +114,10 @@ struct Behaviour
   bool mayEmitSuccess = true;  // EVENT_SUCCESS from an accepted invocation
   bool mayEmitFailure = true;  // EVENT_FAILURE from an accepted invocation
   bool mayEmitAborted = true;  // EVENT_ABORTED from an accepted invocation
+
+  // A synchronous notification that an independent external abort
+  // successfully cancelled this invocation.
+  PExpression synchronousAbortCompleted;
 };
 
 class Model

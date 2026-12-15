@@ -189,7 +189,7 @@ public:
   SymbolId declareComponent(const std::string& name, const std::string& fileName, Provenance origin = {}, bool helper = false, SymbolId parent = InvalidSymbol);
   SymbolId declarePort(SymbolId componentId, const std::string& name, PortDirection direction, PortProtocol protocol, Provenance origin = {});
   void removePort(SymbolId componentId, SymbolId portId);
-  SymbolId declareInstance(SymbolId component, std::string name, std::string typeName, Provenance origin = {});
+  SymbolId declareInstance(SymbolId component, const std::string& name, const std::string& typeName, Provenance origin = {});
   SymbolId declareConnection(SymbolId component, std::string name, std::string lhs, std::string rhs, Provenance origin = {});
 
   Component* getComponent(SymbolId symbol);

@@ -996,7 +996,7 @@ Result<SymbolId> SemanticAnalyzer::resolveValue(const std::string& name, SymbolI
 Result<SymbolId> SemanticAnalyzer::resolveComponentType(const Symbol& value, const Span& span) const
 {
   LOG_TRACE("Resolving component {} with id {} and type {} {} at {}", value.name, value.id, toString(value.kind), value.type.toString(), value.span.toString());
-  if (value.kind == SymbolKind::Capability || value.kind == SymbolKind::Flow)
+  if (value.kind == SymbolKind::Task || value.kind == SymbolKind::Capability || value.kind == SymbolKind::Flow)
     return value.id;
 
   if (value.type.isNamed())

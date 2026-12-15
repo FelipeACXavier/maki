@@ -442,12 +442,12 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
     out << "import alarm.dzn;\n";
 
   // Helper creation may have reallocated the model's component storage.
-  component = mModel.getComponent(componentId);
-  if (!component)
+  const auto* updatedComponent = mModel.getComponent(componentId);
+  if (!updatedComponent)
     return VoidResult::Failed("Missing Dezyne task after lowering: " + task.name);
 
   std::vector<std::string> seenImports;
-  for (const auto& instance : component->instances)
+  for (const auto& instance : updatedComponent->instances)
   {
     const auto* symbol = mModel.mSymbols.get(instance.symbol);
     if (!symbol)
@@ -480,19 +480,30 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
   out << "  provides iaction api;\n\n";
   out << "  system {\n";
 
-  for (const auto& instance : component->instances)
+  mModel.print();
+  LOG_DEBUG("Component id: {}", componentId);
+  for (const auto& instance : updatedComponent->instances)
+  {
+    LOG_DEBUG("Trying to add instance: {} of type {}", instance.symbol, instance.typeName);
     if (const auto* symbol = mModel.mSymbols.get(instance.symbol))
     {
       const auto sourceSymbol = symbol->origin.sourceSymbol.value_or(koda::InvalidSymbol);
-      if (const auto* symbolParent = mSymbols.get(sourceSymbol); symbolParent)
+      const auto isArmour = instance.typeName.find("armour") != std::string::npos;
+      if (const auto* symbolParent = isArmour ? nullptr : mSymbols.get(sourceSymbol); symbolParent)
       {
+        LOG_DEBUG("  Symbol type: {}", koda::toString(symbolParent->kind));
         if (symbolParent->kind == koda::SymbolKind::Argument && !isCapabilityUsed(symbolParent->type.toString()))
           continue;
       }
 
-      LOG_DEBUG("Adding instance: {} to the task. Type: {}", instance.typeName, Symbol::kindToString(symbol->kind));
+      LOG_DEBUG("  Adding instance: {} to the task. Type: {}", instance.typeName, Symbol::kindToString(symbol->kind));
       out << std::format("    {} {};\n", instance.typeName, symbol->name);
     }
+    else
+    {
+      LOG_DEBUG("  Could not find instance: {} of type {}", instance.symbol, instance.typeName);
+    }
+  }
 
   std::string current = "";
   std::uint32_t connectionId = 0;
@@ -511,7 +522,7 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
 
   out << "  }\n}\n";
 
-  mModel.setGeneratedFile(component->fileName, out.str(), {task.symbol, task.span});
+  mModel.setGeneratedFile(updatedComponent->fileName, out.str(), {task.symbol, task.span});
   return {};
 }
 
@@ -1464,10 +1475,16 @@ void LoweringPass::countHandlerTriggers(const ir::PHandler& handler)
 
 bool LoweringPass::usesFlowAbort(SymbolId flow) const
 {
+  if (const auto* symbol = mSymbols.get(flow); symbol)
+    LOG_WARNING("Checking if {} has abort", symbol->name);
+
   for (const auto& [_, result] : mFlows)
     for (const auto& call : result.calls)
       if (call.kind == CallUse::Kind::FlowAbort && call.receiver == flow)
+      {
+        LOG_WARNING("  it has!");
         return true;
+      }
 
   return false;
 }

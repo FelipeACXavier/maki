@@ -54,6 +54,7 @@ private:
   std::shared_ptr<maki::trace::MappingWriter> mTraceMapper;
   koda::System mAST;
   QSet<QString> mActiveSubflows;
+  QString mCurrentTask;
 
   void traceNode(const IFlow& flow, const INode& node, const koda::PStrategy& strategy);
 
@@ -86,6 +87,7 @@ private:
   std::any buildAsyncExpr(const IFlow& flow, const INode& node);
   std::any buildSyncExpr(const IFlow& flow, const INode& node);
   std::any buildStrategyExpr(const IFlow& flow, const INode& node);
+  std::any buildFlowAbortExpr(const IFlow& flow, const INode& node);
   std::any buildWithinExpr(const IFlow& flow, const INode& node);
   std::any buildEveryExpr(const IFlow& flow, const INode& node);
   std::any buildRepeatExpr(const IFlow& flow, const INode& node);

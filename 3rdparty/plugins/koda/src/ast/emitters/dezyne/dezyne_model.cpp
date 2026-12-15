@@ -137,7 +137,7 @@ void Model::print() const
   LOG_DEBUG("Components:");
   for (const auto& c : mComponents)
   {
-    LOG_DEBUG("  Id: {}", c.fileName);
+    LOG_DEBUG("  Id: {} -> {}", c.symbol, c.fileName);
     for (const auto& i : c.instances)
       LOG_DEBUG("    Instance: {} {}", i.typeName, i.typeName);
     for (const auto& p : c.ports)
@@ -154,8 +154,8 @@ void Model::print() const
   LOG_DEBUG("Call sites:");
   for (const auto& call : mCallSites)
   {
-    LOG_DEBUG("  Flow: {} Receiver: {} Target: {} {} -> {} ({}/{})", call.flow, call.receiver, call.target, call.localPort, call.targetPort,
-              call.localOrdinal, call.targetOrdinal);
+    LOG_DEBUG("  Flow: {} Receiver: {} Target: {} {} -> {} ({}/{})", call.flow, call.receiver, call.target, call.localPort, call.targetPort, call.localOrdinal,
+              call.targetOrdinal);
   }
 }
 
@@ -164,8 +164,8 @@ SymbolId Model::declareComponent(const std::string& name, const std::string& fil
   const auto id = mSymbols.declare(helper ? SymbolKind::HelperComponent : SymbolKind::Component, name, name, parent, origin);
   if (!getComponent(id))
     mComponents.push_back(Component{
-        .symbol = id,
-        .fileName = std::move(fileName),
+      .symbol = id,
+      .fileName = std::move(fileName),
     });
 
   return id;
@@ -192,11 +192,10 @@ void Model::removePort(SymbolId componentId, SymbolId portId)
 
   // TODO: Figure out why this fails
   // mSymbols.remove(portId);
-  component->ports.erase(
-      std::remove_if(component->ports.begin(), component->ports.end(), [portId](const Port& port) { return port.symbol == portId; }));
+  component->ports.erase(std::remove_if(component->ports.begin(), component->ports.end(), [portId](const Port& port) { return port.symbol == portId; }));
 }
 
-SymbolId Model::declareInstance(SymbolId componentId, std::string name, std::string typeName, Provenance origin)
+SymbolId Model::declareInstance(SymbolId componentId, const std::string& name, const std::string& typeName, Provenance origin)
 {
   const auto* parent = mSymbols.get(componentId);
   const auto qualified = parent ? parent->qualifiedName + "." + name : name;

@@ -96,6 +96,7 @@ Result<koda::PComponent> MakiToKoda::buildTask(const INode& task, QVector<const 
     if (prop->toStringValue().toLower() == "task")
       RETURN_FAIL(task.getid(), QString(), Result<koda::PComponent>, "Tasks may not be called 'Task' or 'task'");
 
+    mCurrentTask = prop->toStringValue();
     c->name = format(prop->toStringValue().toLower(), "_");
   }
   else
@@ -463,20 +464,28 @@ Result<koda::PPropertyObservation> MakiToKoda::buildPropertyObservation(const IF
   const auto record = capability->toRecord();
   const auto component = maki::recordString(record, ConfigKeys::COMPONENT).trimmed();
   const auto event = maki::recordString(record, ConfigKeys::EVENT).trimmed();
+  const auto eventFlow = maki::recordString(record, ConfigKeys::FLOW).trimmed();
 
   if (component.isEmpty() || component == "-")
     RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyObservation>, "Observation has no selected capability");
 
-  if (!maki::recordString(record, ConfigKeys::FLOW).isEmpty())
-    RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyObservation>, "Observations of behaviour flows are not supported by the KODA property AST");
-
   // Use precisely the same receiver naming convention as buildSyncExpr and
   // buildTask. Call arguments and selector IDs are not part of a property ref.
   auto reference = std::make_shared<koda::PropertyExpr::Ref>();
-  reference->capability = format(component);
-  reference->capability = ToLowerCase(reference->capability, 0, reference->capability.size());
-  if (!event.isEmpty() && event != "-")
-    reference->event = event.toStdString();
+  if (mCurrentTask == component)
+  {
+    if (eventFlow.isEmpty() || eventFlow == "-")
+      RETURN_FAIL(node.getid(), flow.getid(), Result<koda::PPropertyObservation>, "Observation has no selected flow");
+
+    reference->capability = (eventFlow == "main" ? "" : "f") + eventFlow.toStdString();
+  }
+  else
+  {
+    reference->capability = format(component);
+    reference->capability = ToLowerCase(reference->capability, 0, reference->capability.size());
+    if (!event.isEmpty() && event != "-")
+      reference->event = event.toStdString();
+  }
 
   auto refExpr = std::make_shared<koda::PropertyExpr>();
   refExpr->id = node.getid().toStdString() + ":ref";
@@ -785,6 +794,8 @@ std::any MakiToKoda::buildNodeExpr(const IFlow& flow, const INode& node)
     result = buildSyncExpr(flow, node);
   else if (node.getnodeId() == ConfigKeys::FLOW_CALL_NODE)
     result = buildStrategyExpr(flow, node);
+  else if (node.getnodeId() == ConfigKeys::FLOW_ABORT_NODE)
+    result = buildFlowAbortExpr(flow, node);
   else if (node.getnodeId() == ConfigKeys::WITHIN_NODE)
     result = buildWithinExpr(flow, node);
   else if (node.getnodeId() == ConfigKeys::REPEAT_NODE)
@@ -891,6 +902,11 @@ std::any MakiToKoda::buildSyncExpr(const IFlow& flow, const INode& node)
   auto expr = std::make_shared<koda::Strategy::TaskCall>();
   expr->call = call;
 
+  auto handlers = buildHandlers(flow, node);
+  if (handlers.IsSuccess())
+    for (const auto& handler : handlers.Value())
+      expr->handlers.push_back(handler);
+
   auto strat = std::make_shared<koda::Strategy>();
   strat->v = expr;
   return strat;
@@ -927,6 +943,39 @@ std::any MakiToKoda::buildStrategyExpr(const IFlow& flow, const INode& node)
   if (handlers.IsSuccess())
     for (const auto& handler : handlers.Value())
       expr->handlers.push_back(handler);
+
+  auto strat = std::make_shared<koda::Strategy>();
+  strat->v = expr;
+  return strat;
+}
+
+std::any MakiToKoda::buildFlowAbortExpr(const IFlow& flow, const INode& node)
+{
+  const auto* cap = maki::getProperty("task", node);
+  if (!cap)
+    LOG_AND_FAIL(node.getid(), flow.getid(), "Flow abort does not have a valid task");
+  if (!cap->isRecord())
+    LOG_AND_FAIL(node.getid(), flow.getid(), "Flow abort task does not have a valid format: {}", cap->toReadable());
+
+  const auto record = cap->toRecord();
+  if (!record.contains("flow"))
+    LOG_AND_FAIL(node.getid(), flow.getid(), "Flow name missing in flow abort: {}", cap->toReadable());
+  if (!record.at("flow").isString())
+    LOG_AND_FAIL(node.getid(), flow.getid(), "Flow name has wrong format in flow abort: {}", cap->toReadable());
+
+  if (!record.contains("arguments"))
+    LOG_AND_FAIL(node.getid(), flow.getid(), "Flow arguments missing in flow abort: {}", cap->toReadable());
+  if (!record.at("arguments").isList())
+    LOG_AND_FAIL(node.getid(), flow.getid(), "Flow arguments has wrong format in flow abort: {}", cap->toReadable());
+
+  auto call = std::make_shared<koda::EventCall>();
+  call->name = "abort";
+  call->receiver = "f" + format(maki::recordString(record, "flow"));
+  call->receiver = ToLowerCase(call->receiver, 0, call->receiver.size());
+  call->id = std::format("{}::{}", call->name, node.getid());
+
+  auto expr = std::make_shared<koda::Strategy::TaskCall>();
+  expr->call = call;
 
   auto strat = std::make_shared<koda::Strategy>();
   strat->v = expr;
