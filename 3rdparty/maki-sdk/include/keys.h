@@ -95,6 +95,7 @@ static const QString CAPABILITY = "capability";
 static const QString KODA_NAMESPACE = "Koda::";
 static const QString CAPABILITY_CALL_NODE = KODA_NAMESPACE + "Call capability";
 static const QString FLOW_CALL_NODE = KODA_NAMESPACE + "Flow call";
+static const QString FLOW_ABORT_NODE = KODA_NAMESPACE + "Flow abort";
 static const QString WITHIN_NODE = KODA_NAMESPACE + "Within";
 static const QString REPEAT_NODE = KODA_NAMESPACE + "Repeat";
 static const QString RETRY_NODE = KODA_NAMESPACE + "Retry";

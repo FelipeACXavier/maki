@@ -439,8 +439,8 @@ QVector<std::shared_ptr<NodeSaveInfo>> SaveInfo::findFamilyOfFlowNode(const QStr
     if (parent)
     {
       QVector<std::shared_ptr<NodeSaveInfo>> out = {};
-      if (type == Types::ControlTypes::FLOW_CALL)
-        out.push_back(std::static_pointer_cast<NodeSaveInfo>(node));
+      if (type == Types::ControlTypes::FLOW_CALL || type == Types::ControlTypes::ALL)
+        out.push_back(std::static_pointer_cast<NodeSaveInfo>(parent));
 
       findChildrenOfTask(node, out, type);
       return out;

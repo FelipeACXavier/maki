@@ -156,6 +156,8 @@ Types::ControlTypes Types::StringToControlTypes(const QString& type)
     return Types::ControlTypes::FLOW_CALL;
   else if (type == "link")
     return Types::ControlTypes::LINK;
+  else if (type == "all")
+    return Types::ControlTypes::ALL;
   else
     return Types::ControlTypes::AUTO;
 }
@@ -184,6 +186,8 @@ QString Types::ControlTypesToString(Types::ControlTypes type)
       return "flow_call";
     case Types::ControlTypes::LINK:
       return "link";
+    case Types::ControlTypes::ALL:
+      return "all";
     case Types::ControlTypes::AUTO:
     default:
       return "unknown";

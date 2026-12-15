@@ -93,7 +93,8 @@ enum class ControlTypes
   EVENT_SELECT,
   TRIGGER_CALL,
   FLOW_CALL,
-  LINK
+  LINK,
+  ALL
 };
 
 ControlTypes StringToControlTypes(const QString& type);

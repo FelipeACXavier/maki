@@ -8,7 +8,7 @@
 #include "document/property_info.h"
 #include "keys.h"
 #include "style_helpers.h"
-#include "widgets/controls/capability_call_selector.h"
+#include "widgets/controls/flow_and_cap_call_selector.h"
 
 ObservationNode::ObservationNode(const QString& id, std::shared_ptr<NodeSaveInfo> info, const QPointF& initialPosition, std::shared_ptr<NodeConfig> nodeConfig,
                                  QGraphicsItem* parent)
@@ -20,7 +20,7 @@ ObservationNode::ObservationNode(const QString& id, std::shared_ptr<NodeSaveInfo
     mEmptySlot = new EmptySlot(0, this);
     mEmptySlot->clicked = [this](const QPointF& scenePos) {
       if (nodeControlRequested)
-        nodeControlRequested(this, scenePos, CapabilityCallSelector::create(this->id()));
+        nodeControlRequested(this, scenePos, FlowAndCapCallSelector::create(this->id()));
     };
   }
 }
@@ -86,6 +86,10 @@ bool ObservationNode::ensureRenderer()
   if (auto* value = maki::asValue(capability->getvalue()); value->isRecord())
   {
     auto componentType = maki::recordString(value->toRecord(), ConfigKeys::COMPONENT_TYPE);
+    auto eventName = maki::recordString(value->toRecord(), ConfigKeys::EVENT);
+    if (eventName.isEmpty() || eventName == Constants::EMPTY_COMBO)
+      eventName = maki::recordString(value->toRecord(), ConfigKeys::FLOW);
+
     auto config = ConfigurationTable::instance().get(componentType);
     if (config && !config->body.iconPath.isEmpty())
     {
@@ -95,11 +99,18 @@ bool ObservationNode::ensureRenderer()
       else
         mCapabilityRenderer->load(iconPathFromTheme(config->body.iconPath));
 
+      setProperty("name", maki::Value::createString(QString("%1 %2").arg(nameFromNodeId(componentType), eventName)));
       return true;
     }
     else
     {
       LOG_DEBUG("No configuration for node: {}", componentType);
+      for (const auto& prop : this->config()->properties)
+        if (prop.id == "name")
+        {
+          setProperty("name", prop.defaultValue);
+          break;
+        }
     }
   }
 
@@ -121,7 +132,7 @@ void ObservationNode::mouseDoubleClickEvent(QGraphicsSceneMouseEvent* event)
   }
 
   if (nodeControlRequested)
-    nodeControlRequested(this, event->scenePos(), CapabilityCallSelector::create(id()));
+    nodeControlRequested(this, event->scenePos(), FlowAndCapCallSelector::create(id()));
 
   event->accept();
   return;

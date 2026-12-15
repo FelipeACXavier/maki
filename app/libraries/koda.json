@@ -2348,6 +2348,93 @@
           }
         },
         {
+          "type": "Flow abort",
+          "body": {
+            "shape": "rounded rectangle",
+            "width": 100,
+            "height": 100,
+            "icon": "node_flow_abort.svg"
+          },
+          "properties": [
+            {
+              "id": "name",
+              "type": "string",
+              "default": {
+                "kind": "string",
+                "value": "Flow abort"
+              },
+              "info": "Display name used to identify this node in the editor."
+            },
+            {
+              "id": "color",
+              "type": "void",
+              "control": "color",
+              "default": {
+                "kind": "string",
+                "value": "#202020"
+              },
+              "info": "Display color of this node in the editor."
+            },
+            {
+              "id": "task",
+              "type": "void",
+              "control": "component_select",
+              "default": {
+                "kind": "record",
+                "value": {
+                  "component": {
+                    "kind": "string",
+                    "value": "-"
+                  },
+                  "flow": {
+                    "kind": "string",
+                    "value": "-"
+                  },
+                  "control": {
+                    "kind": "string",
+                    "value": "user_call"
+                  },
+                  "componentId": {
+                    "kind": "string",
+                    "value": ""
+                  },
+                  "callId": {
+                    "kind": "string",
+                    "value": ""
+                  }
+                }
+              },
+              "info": "Choose the task and flow to abort."
+            }
+          ],
+          "connectors": [
+            {
+              "id": "input",
+              "type": "in",
+              "position": "west"
+            },
+            {
+              "id": "output",
+              "type": "out",
+              "position": "west"
+            },
+            {
+              "id": "abort",
+              "type": "abort",
+              "position": "west"
+            },
+            {
+              "id": "error",
+              "type": "error",
+              "position": "west"
+            }
+          ],
+          "controls": [],
+          "help": {
+            "message": "Aborts another flow belonging to a selected task."
+          }
+        },
+        {
           "type": "Join",
           "body": {
             "shape": "Ellipse",

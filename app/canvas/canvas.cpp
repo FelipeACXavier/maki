@@ -44,6 +44,7 @@
 #include "undo_commands/toggle_label.h"
 #include "widgets/controls/capability_call_selector.h"
 #include "widgets/controls/capability_selector.h"
+#include "widgets/controls/flow_and_cap_call_selector.h"
 #include "widgets/controls/suggestion_menu.h"
 #include "widgets/controls/task_node_menu.h"
 #include "widgets/editor/editor_workspace.h"
@@ -137,7 +138,7 @@ QList<NodeItem*> Canvas::availableNodes()
 
 void Canvas::onDocumentChanged(const DocumentEvent& event)
 {
-  LOG_DEBUG("Event received: {}", maki::toString(event.type));
+  LOG_TRACE("Event received: {}", maki::toString(event.type));
   switch (event.type)
   {
     case DocumentEvent::Type::NodeAdded:
@@ -2281,6 +2282,8 @@ void Canvas::onNodeControlRequested(NodeItem* node, const QPointF& scenePos, mak
       for (const auto& nodeType : nodes)
         createSuggestedNode(nodeType, node);
     });
+  else if (auto flowSelect = qobject_cast<FlowAndCapCallSelector*>(control))
+    flowSelect->buildLibraries(SaveInfo::instance().getPossibleCallers(node->id(), Types::ControlTypes::ALL));
   else if (auto capSelect = qobject_cast<CapabilityCallSelector*>(control))
     capSelect->buildLibraries(SaveInfo::instance().getPossibleCallers(node->id(), Types::ControlTypes::AUTO));
 

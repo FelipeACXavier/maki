@@ -13,6 +13,7 @@
 #include "canvas/behaviour/capability_call_node.h"
 #include "canvas/behaviour/continue_node.h"
 #include "canvas/behaviour/failure_node.h"
+#include "canvas/behaviour/flow_abort_node.h"
 #include "canvas/behaviour/flow_call_node.h"
 #include "canvas/behaviour/join_node.h"
 #include "canvas/behaviour/link_in_node.h"
@@ -60,6 +61,8 @@ NodeItem* NodeFactory::create(const QString& id, std::shared_ptr<NodeSaveInfo> i
     return new CapabilityCallNode(id, info, initialPosition, nodeConfig, parent);
   else if (info->getnodeId() == ConfigKeys::FLOW_CALL_NODE)
     return new FlowCallNode(id, info, initialPosition, nodeConfig, parent);
+  else if (info->getnodeId() == ConfigKeys::FLOW_ABORT_NODE)
+    return new FlowAbortNode(id, info, initialPosition, nodeConfig, parent);
   else if (info->getnodeId() == ConfigKeys::WITHIN_NODE)
     return new WithinNode(id, info, initialPosition, nodeConfig, parent);
   else if (info->getnodeId() == ConfigKeys::REPEAT_NODE)

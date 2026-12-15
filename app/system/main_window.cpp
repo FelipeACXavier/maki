@@ -1631,6 +1631,7 @@ void MainWindow::focusOn(const QString& nodeId, const QString& flowId, const mak
       if (auto nodeInfo = SaveInfo::instance().getNodeWithId(nodeId); nodeInfo)
       {
         auto verificationValue = maki::Value::createString(Types::VerificationStatusToString(properties.verificationStatus));
+        LOG_DEBUG("Verification message: {}", properties.message);
         nodeInfo->setProperty("status", verificationValue);
         return;
       }

@@ -39,7 +39,7 @@ public:
   explicit CapabilityCallSelector(const QString& nodeId, QWidget* parent = nullptr);
 
   void start() override;
-  void buildLibraries(const QVector<std::shared_ptr<NodeSaveInfo>>& nodes);
+  virtual void buildLibraries(const QVector<std::shared_ptr<NodeSaveInfo>>& nodes);
 
   maki::ButtonWidget* confirmButton() const;
   maki::SelectorWidget* eventSelector() const;
@@ -52,25 +52,27 @@ signals:
   void eventSelected(const QString& eventName);
 
 protected:
-  void wheelEvent(QWheelEvent* event) override;
-
-private:
-  QStackedWidget* mStack = nullptr;
+  const QString mNodeId;
   StyledFrame* mContent = nullptr;
-
   oclero::qlementine::Label* mCapabilityLabel = nullptr;
   maki::SelectorWidget* mEventCombo = nullptr;
   maki::ButtonWidget* mConfirmButton = nullptr;
 
   std::shared_ptr<NodeSaveInfo> mSelectedCapability;
-  const QString mNodeId;
-  QTextBrowser* mEventInfo;
+
+  void wheelEvent(QWheelEvent* event) override;
 
   void updateTab(const int tab);
-  void selectCapability(const QString& instanceId, const QString& capabilityType);
-  void confirmSelection();
-  void showCapabilityPage();
-
   QString libraryFromId(const QString& id) const;
   LibraryContainer* getLibrary(const QString& id);
+
+  virtual void selectCapability(const QString& instanceId, const QString& capabilityType);
+  virtual void confirmSelection();
+
+private:
+  QStackedWidget* mStack = nullptr;
+
+  QTextBrowser* mEventInfo;
+
+  void showCapabilityPage();
 };
