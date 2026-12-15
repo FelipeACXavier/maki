@@ -639,6 +639,17 @@ void MainWindow::bind()
     if (mMonitoringServer)
       mMonitoringServer->stop();
 
+    // TODO: This should not clear error messages
+    for (const auto& editor : mEditorWorkspace->editors())
+    {
+      if (!editor)
+        continue;
+
+      if (auto* view = qobject_cast<CanvasView*>(editor); view)
+        if (auto* canvas = qobject_cast<Canvas*>(view->scene()); canvas)
+          canvas->clearFocus();
+    }
+
     toggleGenerationButton(false);
   });
 

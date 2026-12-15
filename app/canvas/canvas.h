@@ -386,6 +386,8 @@ public slots:
    */
   void focusOnNode(const QString& nodeId, const maki::FocusProperties& properties);
 
+  void clearFocus();
+
   /**
    * @brief Handles removal of a node.
    *

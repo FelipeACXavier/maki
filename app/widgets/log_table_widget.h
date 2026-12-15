@@ -14,6 +14,11 @@
 class ClickableIcon;
 class ExpandingWidget;
 
+namespace oclero::qlementine
+{
+class NotificationBadge;
+}
+
 /**
  * @brief A widget for displaying log tables with filtering and search functionality.
  */
@@ -119,6 +124,13 @@ private:
   int mDefaultRowHeight = 24;    /// Default row height in pixels.
   int mMaximumRows = 1000;
   logging::LogLevel mCurrentLevel = logging::LogLevel::Error;
+
+  oclero::qlementine::NotificationBadge* mLogBadge = nullptr;
+  quint64 mUnreadLogs = 0;
+  bool mAppendingLog = false;
+
+  void updateLogBadge();
+  void resetUnreadLogs();
 
   /**
    * @brief Sets the search text and updates the search matches.

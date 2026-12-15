@@ -2372,12 +2372,7 @@ void Canvas::focusOnNode(const QString& nodeId, const maki::FocusProperties& pro
   else if (properties.reason == maki::FocusReason::CLEAR_ALL)
   {
     // Make sure the other controls are hidden
-    for (auto* item : items())
-      if (auto* nodeItem = qgraphicsitem_cast<NodeItem*>(item); nodeItem)
-      {
-        nodeItem->hideControl();
-        nodeItem->dismissHighlight();
-      }
+    clearFocus();
   }
   else if (properties.reason == maki::FocusReason::VERIFICATION)
   {
@@ -2390,6 +2385,16 @@ void Canvas::focusOnNode(const QString& nodeId, const maki::FocusProperties& pro
     node->highlight(properties.color, properties.message);
     focusCallback();
   }
+}
+
+void Canvas::clearFocus()
+{
+  for (auto* item : items())
+    if (auto* nodeItem = qgraphicsitem_cast<NodeItem*>(item); nodeItem)
+    {
+      nodeItem->hideControl();
+      nodeItem->dismissHighlight();
+    }
 }
 
 void Canvas::onRemoveNode(const QString& flowId, const QString& nodeId)

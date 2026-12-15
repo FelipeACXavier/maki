@@ -4,9 +4,11 @@
 #include <QClipboard>
 #include <QMenu>
 #include <QPushButton>
+#include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QSet>
 #include <oclero/qlementine.hpp>
+#include <oclero/qlementine/widgets/NotificationBadge.hpp>
 
 #include "app_configs.h"
 #include "clickable_icon.h"
@@ -108,6 +110,13 @@ LogTableWidget::LogTableWidget(QWidget* parent)
   latestButton->setFixedSize(Config::MEDIUM_BUTTON_SIZE);
   latestButton->setToolTip(tr("Jump to latest log"));
 
+  mLogBadge = new oclero::qlementine::NotificationBadge(latestButton);
+  mLogBadge->setPadding(QMargins(3, 1, 3, 1));
+
+  // Do not intercept clicks intended for the button.
+  mLogBadge->setAttribute(Qt::WA_TransparentForMouseEvents);
+  mLogBadge->hide();
+
   mSearchBox = new ExpandingWidget(ExpandingWidget::Direction::Right, this);
   mSearchBox->setButtonIcon(QIcon(":/icons/search.svg"));
   mSearchBox->setButtonTooltip(tr("Search logs"));
@@ -169,6 +178,11 @@ LogTableWidget::LogTableWidget(QWidget* parent)
   connect(mTable, &QTableView::customContextMenuRequested, this, &LogTableWidget::showContextMenu);
   connect(mTable, &QTableView::clicked, this, &LogTableWidget::onClicked);
   connect(mHighlightDelegate, &LogHighlightDelegate::nodeIdClicked, this, &LogTableWidget::nodeIdClicked);
+  // Reset the badge when the user manually scrolls to the bottom.
+  connect(mTable->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+    if (!mAppendingLog && value == mTable->verticalScrollBar()->maximum())
+      resetUnreadLogs();
+  });
 
   connect(mProxy, &QAbstractItemModel::layoutChanged, mHighlightDelegate, &LogHighlightDelegate::clearExpandedRows);
 
@@ -325,6 +339,9 @@ void LogTableWidget::append(logging::LogLevel level, const QString& source, cons
   const auto* scrollBar = mTable->verticalScrollBar();
   const bool followLogs = scrollBar->value() == scrollBar->maximum();
 
+  // Prevent model-induced scrollbar movements from
+  // accidentally resetting the notification counter.
+  QScopedValueRollback<bool> appending(mAppendingLog, true);
   static const QRegularExpression ansiRegex(R"(\x1B\[[0-?]*[ -/]*[@-~])");
 
   QString cleaned = message;
@@ -353,12 +370,23 @@ void LogTableWidget::append(logging::LogLevel level, const QString& source, cons
   }
 
   const QModelIndex lastSourceIndex = mModel->index(mModel->rowCount() - 1, 0);
-
   const QModelIndex lastProxyIndex = mProxy->mapFromSource(lastSourceIndex);
 
+  // Do not count messages hidden by the current filters.
+  if (!lastProxyIndex.isValid())
+    return;
+
   // Only follow incoming visible logs when already at the bottom.
-  if (followLogs && lastProxyIndex.isValid())
+  if (followLogs)
+  {
     mTable->scrollToBottom();
+    resetUnreadLogs();
+  }
+  else
+  {
+    ++mUnreadLogs;
+    updateLogBadge();
+  }
 }
 
 void LogTableWidget::append(logging::LogLevel level, const std::string& source, const std::string& file, const uint32_t line, const std::string& message)
@@ -369,6 +397,7 @@ void LogTableWidget::append(logging::LogLevel level, const std::string& source, 
 void LogTableWidget::clear()
 {
   mModel->clear();
+  resetUnreadLogs();
 }
 
 void LogTableWidget::search()
@@ -591,4 +620,35 @@ void LogTableWidget::addEnableAllOption(const QString& buttonName, DropDownButto
   });
 
   button->addSeparator();
+}
+
+void LogTableWidget::updateLogBadge()
+{
+  if (!mLogBadge)
+    return;
+
+  if (mUnreadLogs == 0)
+  {
+    mLogBadge->hide();
+    return;
+  }
+
+  mLogBadge->setText(mUnreadLogs > 99 ? QStringLiteral("99+") : QString::number(mUnreadLogs));
+
+  // Explicitly respect the badge's preferred dimensions.
+  mLogBadge->resize(mLogBadge->sizeHint());
+
+  // Position in the upper-right corner of the icon.
+  auto* parent = mLogBadge->parentWidget();
+
+  mLogBadge->move(qMax(0, parent->width() - mLogBadge->width()), 0);
+
+  mLogBadge->show();
+  mLogBadge->raise();
+}
+
+void LogTableWidget::resetUnreadLogs()
+{
+  mUnreadLogs = 0;
+  updateLogBadge();
 }
