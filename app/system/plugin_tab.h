@@ -4,6 +4,7 @@
 #include <oclero/qlementine.hpp>
 
 #include "iui.h"
+#include "mission_parameter.h"
 #include "result.h"
 
 namespace maki
@@ -83,6 +84,8 @@ public:
 
   void registerTools(const QString& name, const QVector<maki::Tool>& tool) override;
 
+  VoidResult registerMissionParameter(const maki::MissionParameter& parameter) override;
+
   /**
    * @brief Notifies the tab that the application theme has changed.
    *
@@ -120,6 +123,8 @@ signals:
 
   void addBottomTab(const QString& name, QWidget* tab);
   void removeBottomTab(QWidget* tab);
+
+  void createMissionParameter(const maki::MissionParameter& parameter, VoidResult& result);
 
 private:
   /**

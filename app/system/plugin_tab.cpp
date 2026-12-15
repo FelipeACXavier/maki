@@ -299,6 +299,13 @@ QAction* PluginTab::findToolSection(const QString& name) const
   return nullptr;
 }
 
+VoidResult PluginTab::registerMissionParameter(const maki::MissionParameter& parameter)
+{
+  VoidResult result = VoidResult::Failed("No callback available");
+  emit createMissionParameter(parameter, result);
+  return result;
+}
+
 void PluginTab::addTab(const QString& name, QWidget* tabWidget)
 {
   auto tab = mTabs.find(name);

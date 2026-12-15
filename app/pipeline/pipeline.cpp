@@ -7,6 +7,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTimer>
+#include <QUuid>
 #include <QVBoxLayout>
 #include <oclero/qlementine/widgets/Label.hpp>
 
@@ -250,7 +251,8 @@ void Pipeline::endGroup()
   mGroupIndex = 0;
 }
 
-VoidResult Pipeline::add(QProcess* process, maki::OnFail onFail, std::function<void(int& exitCode, QProcess::ExitStatus& status)> callback)
+VoidResult Pipeline::add(QProcess* process, maki::OnFail onFail, std::function<void(int& exitCode, QProcess::ExitStatus& status)> callback,
+                         const QStringList& filters)
 {
   if (!process)
     return VoidResult::Failed("Null QProcess");
@@ -279,6 +281,7 @@ VoidResult Pipeline::add(QProcess* process, maki::OnFail onFail, std::function<v
   pp->onFail = onFail;
   pp->onFinish = callback;
   pp->state = State::Idle;
+  pp->filters = filters;
   group->processes.push_back(pp);
 
   LOG_DEBUG("Adding process to group: {} ({})", group->name, group->size());
@@ -488,9 +491,11 @@ void Pipeline::onReadyReadStandardOutput()
     return;
   }
 
-  QByteArray data = mRunningProcess->process->readAllStandardOutput();
+  QByteArray data;
+  mOutBuffer += mRunningProcess->process->readAllStandardOutput();
+  filterOutput(mOutBuffer, data, mRunningProcess->filters);
 
-  if (handleInputData(data))
+  if (!data.isEmpty() && handleInputData(data))
     emit readyReadStandardOutput(data);
 }
 
@@ -502,9 +507,30 @@ void Pipeline::onReadyReadStandardError()
     return;
   }
 
-  QByteArray data = mRunningProcess->process->readAllStandardError();
-  if (handleInputData(data))
+  QByteArray data;
+  mErrorBuffer += mRunningProcess->process->readAllStandardError();
+  filterOutput(mErrorBuffer, data, mRunningProcess->filters);
+
+  if (!data.isEmpty() && handleInputData(data))
     emit readyReadStandardError(data);
+}
+
+void Pipeline::filterOutput(QByteArray& inputArray, QByteArray& outputArray, const QStringList& filters)
+{
+  while (true)
+  {
+    const auto index = inputArray.indexOf('\n');
+    if (index < 0)
+      break;
+
+    const auto line = inputArray.left(index + 1);
+    inputArray.remove(0, index + 1);
+
+    const auto text = QString::fromUtf8(line);
+    const bool filtered = maki::anyOf(filters, [&text](const auto& filter) { return text.contains(filter); });
+    if (!filtered)
+      outputArray += line;
+  }
 }
 
 void Pipeline::onFinished(int exitCode, QProcess::ExitStatus status)

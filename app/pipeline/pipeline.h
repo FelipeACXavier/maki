@@ -78,7 +78,8 @@ public:
    * @param callback Optional callback executed when the process finishes.
    * @return VoidResult indicating whether the process was successfully added.
    */
-  VoidResult add(QProcess* process, maki::OnFail onFail, std::function<void(int& exitCode, QProcess::ExitStatus& status)> callback = nullptr) override;
+  VoidResult add(QProcess* process, maki::OnFail onFail, std::function<void(int& exitCode, QProcess::ExitStatus& status)> callback = nullptr,
+                 const QStringList& filters = {}) override;
 
   /**
    * @brief Starts executing the pipeline.
@@ -274,6 +275,8 @@ private:
 
     /// Current state of a single process
     State state = State::Unknown;
+
+    QStringList filters = {};
   };
 
   /**
@@ -313,6 +316,9 @@ private:
 
   /// Name of the pipeline.
   QString mName;
+
+  QByteArray mOutBuffer;
+  QByteArray mErrorBuffer;
 
   /// Currently running process.
   std::shared_ptr<PipelineProcess> mRunningProcess;
@@ -357,4 +363,5 @@ private:
   static int getCompleteTasks(const GroupInfo& info);
 
   void finishAbort();
+  void filterOutput(QByteArray& inputArray, QByteArray& outputArray, const QStringList& filters);
 };

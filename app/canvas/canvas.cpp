@@ -2249,8 +2249,8 @@ void Canvas::onNodeHovered(NodeItem* node, bool entered)
     });
     connect(control, &maki::ControlWidget::activated, this, [this, control] { emit controlCreated(control); });
     connect(control, &maki::ControlWidget::dismissed, this, [this, control] { emit controlDismissed(control); });
-    connect(control, &TaskNodeMenu::addFlowRequested, this, [this, node] { emit createEvent(node->id()); });
-    connect(control, &TaskNodeMenu::addVerificationProperty, this, [this, node] { emit createVerificationProperty(node->id()); });
+    connect(control, &TaskNodeMenu::addFlowRequested, this, [this, nodeId = node->id()] { emit createEvent(nodeId); });
+    connect(control, &TaskNodeMenu::addVerificationProperty, this, [this, nodeId = node->id()] { emit createVerificationProperty(nodeId); });
 
     node->showControls(control, ControlProperties{
                                   .fadingMode = ControlProperties::FadingMode::FadesWithDelay,

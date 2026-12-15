@@ -143,7 +143,7 @@ TaskNodeMenu::TaskNodeMenu(QWidget* parent)
   auto* mainWidget = new NodeActionRow(mainIconPath, tr("Open main flow"), frame);
   auto* flowWidget = new NodeActionRow(flowIconPath, tr("Add flow"), frame);
   auto* subtaskWidget = new NodeActionRow(subtaskIconPath, tr("Add subtask"), frame);
-  auto* verificationWidget = new NodeActionRow(verificationIconPath, tr("Add verification property"), this);
+  auto* verificationWidget = new NodeActionRow(verificationIconPath, tr("Add verification property"), frame);
 
   mainLayout->addWidget(mainWidget);
   mainLayout->addWidget(flowWidget);

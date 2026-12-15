@@ -436,6 +436,10 @@ void MainWindow::bind()
           });
   connect(mPluginTab, &PluginTab::openView, this, &MainWindow::addPluginTab);
   connect(mPluginTab, &PluginTab::closeView, this, &MainWindow::removePluginTab);
+  connect(mPluginTab, &PluginTab::createMissionParameter, this, [this](const maki::MissionParameter& parameter, VoidResult& result) {
+    if (mMissionParameters)
+      result = mMissionParameters->addParameter(parameter);
+  });
 
   mActionToggleToasts->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M));
   connect(mActionToggleToasts, &QAction::toggled, this, [this](bool toggled) {
@@ -694,31 +698,39 @@ void MainWindow::bindCanvas(Canvas* canvas)
     if (mEditorWorkspace)
       mEditorWorkspace->closeEditor(tabId);
   });
-  connect(canvas, &Canvas::createVerificationProperty, this, [this](const QString& nodeId) {
-    auto node = SaveInfo::instance().getNodeWithId(nodeId);
-    if (!node)
-      return;
+  connect(
+    canvas, &Canvas::createVerificationProperty, this,
+    [this](const QString& nodeId) {
+      auto node = SaveInfo::instance().getNodeWithId(nodeId);
+      if (!node)
+        return;
 
-    // If we are dealing with an unknown or new pipeline, we must create it
-    auto name = maki::textPrompt(tr("Property name"), tr("Choose a propertty name"), this);
-    if (name.isEmpty())
-    {
-      NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}", tr("No name provided"));
-      return;
-    }
+      const auto name = maki::textPrompt(tr("Property name"), tr("Choose a property name"), this);
+      if (name.isEmpty())
+      {
+        NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}", tr("No name provided"));
+        return;
+      }
 
-    auto exists = maki::anyOf(node->getverificationproperties(), [&name](const auto& opt) { return opt->getname() == name; });
-    if (exists)
-    {
-      NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}: {}", tr("There is already a property named"), name);
-      return;
-    }
+      // Resolve the node again after the modal dialog.
+      node = SaveInfo::instance().getNodeWithId(nodeId);
+      if (!node)
+        return;
 
-    auto info = std::make_shared<FlowSaveInfo>();
-    info->setName(name);
-    SaveInfo::instance().addVerificationPropertyToNode(node->getid(), info, true);
-    onOpenVerificationProperty(info, node->getid(), maki::FocusProperties::internal());
-  });
+      const auto exists = maki::anyOf(node->getverificationproperties(), [&name](const auto& opt) { return opt->getname() == name; });
+      if (exists)
+      {
+        NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}: {}", tr("There is already a property named"), name);
+        return;
+      }
+
+      auto info = std::make_shared<FlowSaveInfo>();
+      info->setName(name);
+
+      SaveInfo::instance().addVerificationPropertyToNode(nodeId, info, true);
+      onOpenVerificationProperty(info, nodeId, maki::FocusProperties::internal());
+    },
+    Qt::QueuedConnection);
   connect(canvas, &Canvas::transitionSelected, mPropertiesMenu, &PropertiesMenu::onTransitionSelected);
 }
 
