@@ -106,13 +106,6 @@ bool PlatformIOPlugin::tearDown()
 
 void PlatformIOPlugin::buildSettings()
 {
-  maki::SettingField enableAllProjectConfigs;
-  enableAllProjectConfigs.setKey("enableAllProjectConfigs");
-  enableAllProjectConfigs.setLabel("Enable all project configs");
-  enableAllProjectConfigs.setDescription("Only recommended if you know what you are doing");
-  enableAllProjectConfigs.setDefaultValue(false);
-  enableAllProjectConfigs.setType(Types::PropertyTypes::BOOLEAN);
-  mSettings.push_back(enableAllProjectConfigs);
 }
 
 void PlatformIOPlugin::setHostServices(maki::IHostServices* services)

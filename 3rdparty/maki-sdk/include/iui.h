@@ -3,6 +3,7 @@
 #include <QIcon>
 #include <QPalette>
 
+#include "mission_parameter.h"
 #include "result.h"
 
 namespace maki
@@ -194,6 +195,7 @@ public:
   virtual void registerPlugin(const QString& name, std::function<VoidResult(QGraphicsScene* scene)> callback) = 0;
   virtual void deregisterPlugin(const QString& name) = 0;
   virtual void registerTools(const QString& name, const QVector<Tool>& tool) = 0;
+  virtual VoidResult registerMissionParameter(const maki::MissionParameter& parameter) = 0;
 
   virtual void addTab(const QString& name, QWidget* tabWidget) = 0;
   virtual void closeTab(const QString& name, QWidget* tabWidget) = 0;

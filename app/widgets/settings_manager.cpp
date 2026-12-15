@@ -10,6 +10,7 @@
 #include "macros.h"
 #include "oclero/qlementine/style/Theme.hpp"
 #include "result.h"
+#include "type_helpers.h"
 #include "widgets/dialogs/prompt.h"
 
 #define LOAD_SETTING(MEMBER, FIELD, TYPE)                            \
@@ -170,24 +171,31 @@ void SettingsManager::load()
       setting.setKey(mSettings.value("key", setting.getKey()).toString());
       setting.setLabel(mSettings.value("label", setting.getLabel()).toString());
       setting.setDescription(mSettings.value("description", setting.getDescription()).toString());
-      setting.setValue(mSettings.value("value", setting.getValue()));
-      setting.setDefaultValue(mSettings.value("defaultValue", setting.getDefaultValue()));
-      setting.setType(Types::StringToPropertyTypes(mSettings.value("type", "").toString()));
+      const auto currentValue = mSettings.value("value");
+      if (currentValue.typeId() == QMetaType::QJsonObject)
+        setting.setValue(maki::Value::fromJson(currentValue.toJsonObject()));
 
-      if (setting.getType() == Types::PropertyTypes::INTEGER)
+      const auto defaultValue = mSettings.value("defaultValue");
+      if (defaultValue.typeId() == QMetaType::QJsonObject)
+        setting.setDefaultValue(maki::Value::fromJson(defaultValue.toJsonObject()));
+
+      const auto type = mSettings.value("type");
+      if (type.typeId() == QMetaType::QJsonObject)
       {
-        QVariantMap metdata;
-        auto min = mSettings.value("min");
-        if (min.isValid())
-          metdata["min"] = min.toInt();
-        auto max = mSettings.value("max");
-        if (min.isValid())
-          metdata["max"] = max.toInt();
-
-        setting.setMetadata(metdata);
+        const auto typeRef = maki::typeReferenceFromJson(type.toJsonObject());
+        if (typeRef.IsSuccess())
+          setting.setType(typeRef.Value());
       }
 
-      LOG_TRACE("Adding setting {} to index {} of {}", setting.getKey(), index, info.settings.size());
+      const auto metadata = mSettings.value("metadata");
+      if (metadata.typeId() == QMetaType::QJsonObject)
+      {
+        const auto value = maki::Value::fromJson(metadata.toJsonObject());
+        if (value.isRecord())
+          setting.setMetadata(value.toRecord());
+      }
+
+      LOG_DEBUG("Adding setting {} ({}) to index {} of {}", setting.getKey(), setting.getValue().toReadable(), index, info.settings.size());
       info.settings[index] = setting;
       mSettings.endGroup();  // setting.name
     }
@@ -269,16 +277,10 @@ void SettingsManager::save()
       mSettings.setValue("index", i);
       mSettings.setValue("label", setting.getLabel());
       mSettings.setValue("description", setting.getDescription());
-      mSettings.setValue("value", setting.getValue());
-      mSettings.setValue("defaultValue", setting.getDefaultValue());
-      mSettings.setValue("type", Types::PropertyTypesToString(setting.getType()));
-      if (setting.getType() == Types::PropertyTypes::INTEGER)
-      {
-        if (setting.getMetadata().contains("min"))
-          mSettings.setValue("min", setting.getMetadata()["min"]);
-        if (setting.getMetadata().contains("max"))
-          mSettings.setValue("max", setting.getMetadata()["max"]);
-      }
+      mSettings.setValue("value", setting.getValue().toJson());
+      mSettings.setValue("defaultValue", setting.getDefaultValue().toJson());
+      mSettings.setValue("metadata", maki::Value::createRecord(setting.getMetadata()).toJson());
+      mSettings.setValue("type", maki::typeReferenceToJson(setting.getType()));
       mSettings.endGroup();  // setting.key
     }
     mSettings.endGroup();  // plugin.name

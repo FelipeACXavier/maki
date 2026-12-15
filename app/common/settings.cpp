@@ -27,7 +27,7 @@ bool GenerationSettings::operator!=(const GenerationSettings& s) const
 
 bool PluginInfo::operator==(const PluginInfo& s) const
 {
-  return name == s.name && enabled == s.enabled && version == s.version && settings == s.settings && icon == s.icon;
+  return name == s.name && enabled == s.enabled && version == s.version && settings == s.settings && icon == s.icon && registered == s.registered;
 }
 
 bool PluginInfo::operator!=(const PluginInfo& s) const

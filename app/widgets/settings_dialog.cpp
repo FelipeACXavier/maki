@@ -547,7 +547,7 @@ VoidResult SettingsDialog::createPluginPages()
       table->setCellWidget(newRow, 3, container);
     }
 
-    if (plugin.settings.isEmpty())
+    if (settings.isEmpty())
     {
       LOG_DEBUG("Plugin {} does not have any setting", plugin.name);
       continue;
@@ -558,35 +558,50 @@ VoidResult SettingsDialog::createPluginPages()
     QVBoxLayout* layout = page->findChild<QVBoxLayout*>("ContentArea");
     layout->setSpacing(2);
 
-    maki::WidgetAlignment alignment = {
-      .type = maki::WidgetAlignment::Type::INLINE,
-      .direction = maki::WidgetAlignment::Direction::SPREAD,
-      .labelWidth = 300,
-    };
     for (const auto& setting : settings)
     {
-      if (setting.getType() == Types::PropertyTypes::INTEGER)
+      bool isBoolean = false;
+      bool isNumeric = false;
+      if (setting.getType().isPrimitive())
       {
-        int min = setting.getMetadata().contains("min") ? setting.getMetadata()["min"].toInt() : INT32_MIN;
-        int max = setting.getMetadata().contains("max") ? setting.getMetadata()["max"].toInt() : INT32_MAX;
-        auto* field = new maki::IntegerWidget(setting.getLabel(), setting.getDefaultValue().toString(), alignment, page, min, max);
-        field->addDescription(setting.getDescription());
-
-        connect(field, &maki::IntegerWidget::valueChanged, this,
-                [this, pluginId, setting](const QString& value) { updatePluginSetting(pluginId, setting.getKey(), value); });
-
-        layout->addWidget(field);
+        if (setting.getType().primitiveKind() == koda::types::PrimitiveKind::Void)
+          continue;
+        if (setting.getType().primitiveKind() == koda::types::PrimitiveKind::Bool)
+          isBoolean = true;
+        if (koda::types::isInteger(setting.getType().primitiveKind()))
+          isNumeric = true;
       }
-      else if (setting.getType() == Types::PropertyTypes::BOOLEAN)
+
+      auto* editor = maki::ValueEditorFactory::create(setting.getLabel(), setting.getType(), setting.getValue(),
+                                                      isBoolean ? maki::WidgetAlignment::Inline() : maki::WidgetAlignment::Vertical(), page);
+      if (!editor)
       {
-        auto* field = new maki::BooleanWidget(setting.getLabel(), setting.getValue().toBool(), alignment, page);
-        field->addDescription(setting.getDescription());
-
-        connect(field, &maki::BooleanWidget::valueChanged, this,
-                [this, pluginId, setting](const int value) { updatePluginSetting(pluginId, setting.getKey(), value); });
-
-        layout->addWidget(field);
+        LOG_DEBUG("Could not create editor for property '{}' of type '{}'", setting.getLabel(), setting.getType().toString());
+        continue;
       }
+
+      if (isNumeric)
+      {
+        auto metadata = setting.getMetadata();
+        int min = std::numeric_limits<int>::min();
+        int max = std::numeric_limits<int>::max();
+        if (metadata.contains("min"))
+          min = metadata.at("min").toInt();
+        if (metadata.contains("max"))
+          max = metadata.at("max").toInt();
+
+        if (auto* intEditor = qobject_cast<maki::IntegerWidget*>(editor); intEditor)
+          intEditor->setLimits(min, max);
+      }
+
+      const auto description = setting.getDescription();
+      if (!description.isEmpty())
+        editor->addDescription(description);
+
+      connect(editor, &maki::InputWidget::valueChanged, this,
+              [this, pluginId, editor, id = setting.getKey()] { updatePluginSetting(pluginId, id, editor->getValue()); });
+
+      layout->addWidget(editor);
     }
 
     // Make sure the widgets are pushed up
@@ -596,15 +611,15 @@ VoidResult SettingsDialog::createPluginPages()
   // Make sure the combo box is updated on start
   mDefaultPlugin->setValue(mPluginSettings.defaultPlugin);
 
-  QVBoxLayout* layout = topPage->findChild<QVBoxLayout*>("ContentArea");
+  QVBoxLayout* topPageLayout = topPage->findChild<QVBoxLayout*>("ContentArea");
   tableLayout->addWidget(table);
   tableLayout->addLayout(buttonRow);
   generalLayout->addWidget(mDefaultPlugin);
   generalLayout->addWidget(mMergeLogs);
 
-  layout->addWidget(tableLayout);
-  layout->addWidget(generalLayout);
-  layout->addStretch();
+  topPageLayout->addWidget(tableLayout);
+  topPageLayout->addWidget(generalLayout);
+  topPageLayout->addStretch();
 
   return VoidResult();
 }
@@ -663,7 +678,7 @@ void SettingsDialog::apply()
   saveToSettings();
 }
 
-void SettingsDialog::updatePluginSetting(const QString& pluginId, const QString& key, QVariant value)
+void SettingsDialog::updatePluginSetting(const QString& pluginId, const QString& key, const maki::Value& value)
 {
   LOG_DEBUG("Updating plugin {} with {}", pluginId, key);
   for (auto& plugin : mPluginSettings.plugins)

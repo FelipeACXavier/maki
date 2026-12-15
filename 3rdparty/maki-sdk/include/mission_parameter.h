@@ -16,10 +16,10 @@ namespace maki
 
 class Value;
 
-using ListValue = std::vector<Value>;
-using MapValue = std::map<Value, Value>;
-using RecordValue = std::map<std::string, Value>;
-using ValueMap = std::map<QString, Value>;
+typedef std::vector<Value> ListValue;
+typedef std::map<Value, Value> MapValue;
+typedef std::map<std::string, Value> RecordValue;
+typedef std::map<QString, Value> ValueMap;
 
 struct ValueReference
 {

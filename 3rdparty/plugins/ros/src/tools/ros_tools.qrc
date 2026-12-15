@@ -1,5 +1,8 @@
 <RCC>
   <qresource prefix="/maki/ros">
     <file>ros_parameter_backend.py</file>
+    <file>ros_point_capture.py</file>
+    <file>mission_capture.rviz</file>
+    <file>ros_rviz_session.py</file>
   </qresource>
 </RCC>

@@ -15,6 +15,7 @@ public:
   explicit MissionParameterWidget(QWidget* parent = nullptr);
 
   void addParameter();
+  VoidResult addParameter(const maki::MissionParameter& parameter);
   void editParameter(const QString& parameterId);
 
   void setParameters(QVector<MissionParameter> parameters);

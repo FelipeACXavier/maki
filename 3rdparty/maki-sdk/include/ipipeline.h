@@ -20,7 +20,8 @@ class IPipeline
 {
 public:
   virtual ~IPipeline() = default;
-  virtual VoidResult add(QProcess* process, OnFail onFail, std::function<void(int& exitCode, QProcess::ExitStatus& status)> callback = nullptr) = 0;
+  virtual VoidResult add(QProcess* process, OnFail onFail, std::function<void(int& exitCode, QProcess::ExitStatus& status)> callback = nullptr,
+                         const QStringList& filters = {}) = 0;
   virtual void startGroup(const QString& groupName) = 0;
   virtual void endGroup() = 0;
 };

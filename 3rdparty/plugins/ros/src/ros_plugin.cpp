@@ -1,6 +1,10 @@
 #include "ros_plugin.h"
 
 #include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QTemporaryFile>
 #include <csignal>
 
 #include "actions/ros_build.h"
@@ -12,16 +16,51 @@
 #include "isettings.h"
 #include "iui.h"
 #include "logging.h"
+#include "mission_parameter.h"
 #include "pipeline_artifact.h"
 #include "result.h"
 #include "string_helpers.h"
 #include "tools/ros_graph_widget.h"
 #include "tools/ros_parameter_widget.h"
+#include "tools/ros_point_capture_widget.h"
 #include "types.h"
 #include "typing/type_registry.h"
 
 namespace maki
 {
+namespace
+{
+maki::Value settingValue(const std::optional<SettingField>& setting, const maki::Value& fallback)
+{
+  return setting ? setting->getValue() : fallback;
+}
+
+QString optionalFile(const maki::Value& setting)
+{
+  const auto path = setting.toString().trimmed();
+  return path.isEmpty() ? QString{} : QFileInfo(path).absoluteFilePath();
+}
+
+bool readableFile(const QString& path)
+{
+  const QFileInfo info(path);
+  return info.isFile() && info.isReadable();
+}
+
+void stopRvizSession(QProcess* process)
+{
+  if (process->state() == QProcess::NotRunning)
+    return;
+
+  process->terminate();
+  if (!process->waitForFinished(3000))
+  {
+    process->kill();
+    process->waitForFinished(1000);
+  }
+}
+}  // namespace
+
 bool ROSPlugin::setup()
 {
   return true;
@@ -29,6 +68,13 @@ bool ROSPlugin::setup()
 
 bool ROSPlugin::tearDown()
 {
+  if (mPointCapture)
+    mPointCapture->stopCapture();
+
+  // The standalone RViz session may also own a temporary map server.
+  for (auto* session : findChildren<QProcess*>("ros.rviz_session", Qt::FindDirectChildrenOnly))
+    stopRvizSession(session);
+
   return true;
 }
 
@@ -43,6 +89,11 @@ void ROSPlugin::setHostServices(maki::IHostServices* services)
     logger->registerPlugin(languageName(), logging::gLogToStream);
   }
 
+#ifdef RUN_NATIVE
+  bool isNative = true;
+#else
+  bool isNative = false;
+#endif
   if (auto ui = mServices->ui())
   {
     QList<maki::Tool> tools{
@@ -51,29 +102,32 @@ void ROSPlugin::setHostServices(maki::IHostServices* services)
                  .description = "Inspect and change live ROS 2 node parameters",
                  .implementation =
                    maki::Tool::InternalTool{
-                     [](QWidget* parent = nullptr) -> QWidget* {
-#ifdef RUN_NATIVE
-                       return new RosParameterWidget(true, parent);
-#else
-                       return new RosParameterWidget(false, parent);
-#endif
-                     },
+                     [isNative](QWidget* parent = nullptr) -> QWidget* { return new RosParameterWidget(isNative, parent); },
                    }},
       maki::Tool{.id = "ros.graph",
                  .name = "ROS Graph Explorer",
                  .description = "Inspect running ROS nodes, topics, services and actions",
                  .implementation =
                    maki::Tool::InternalTool{
-                     [](QWidget* parent = nullptr) -> QWidget* {
-#ifdef RUN_NATIVE
-                       return new RosGraphWidget(true, parent);
-#else
-                       return new RosGraphWidget(false, parent);
-#endif
-                     },
+                     [isNative](QWidget* parent = nullptr) -> QWidget* { return new RosGraphWidget(isNative, parent); },
                    }},
     };
 #ifdef RUN_NATIVE
+    tools.append(maki::Tool{
+      .id = "ros.mission_points",
+      .name = "Mission Point Capture",
+      .description = "Open RViz and save clicked map points as navigation mission parameters",
+      .implementation =
+        maki::Tool::InternalTool{
+          [this](QWidget* parent) -> QWidget* {
+            const auto mapFile = optionalFile(settingValue(getSetting("mapFile"), maki::Value::createString("")));
+            const bool useSimTime = settingValue(getSetting("rvizUseSimTime"), maki::Value::createBool(false)).toBool();
+            auto* widget = new RosPointCaptureWidget(mServices, mapFile, useSimTime, parent);
+            mPointCapture = widget;
+            return widget;
+          },
+        },
+    });
     tools.append(maki::Tool{.id = "rviz",
                             .name = "Rviz",
                             .description = "Open the RVIZ tool in an external window",
@@ -114,9 +168,11 @@ Result<maki::PipelineArtifact> ROSPlugin::buildRosProject(const maki::PipelineAr
   LOG_DEBUG("Building ROS project in {} with ROS workspace: {}", projectDir, rosFolder);
 
   const QString rosDistro = qEnvironmentVariable("ROS_DISTRO", "humble");
+  const int jobs = qBound(1, settingValue(getSetting("buildJobs"), maki::Value::createInt(4)).toInt(), 64);
   const QString command = QString("source /opt/ros/%1/setup.bash && "
-                                  "exec colcon build --symlink-install --parallel-workers 4")
-                            .arg(rosDistro);
+                                  "exec colcon build --symlink-install --parallel-workers %2")
+                            .arg(rosDistro)
+                            .arg(jobs);
 
 #ifdef RUN_NATIVE
   // Reproduce the bind mount used by Docker.
@@ -217,14 +273,18 @@ Result<maki::PipelineArtifact> ROSPlugin::launchRosProject(const maki::PipelineA
     return Result<maki::PipelineArtifact>::Failed("launchProject, empty launch file name");
 
   const QString rosDistro = qEnvironmentVariable("ROS_DISTRO", "humble");
+  const QString mapFile = optionalFile(settingValue(getSetting("mapFile"), maki::Value::createString("")));
+  if (!mapFile.isEmpty() && !readableFile(mapFile))
+    return Result<maki::PipelineArtifact>::Failed("launchProject, cannot read map YAML: {}", mapFile);
+
+  const QString configuredModel = settingValue(getSetting("turtlebotModel"), maki::Value::createString("waffle_pi")).toString().trimmed();
+  const QString turtlebotModel = configuredModel.isEmpty() ? QString("waffle_pi") : configuredModel;
+
   const QString gazeboModelPath = "/usr/share/gazebo-11/models:" + rosFolder + "/world/";
   const QString command = QString("source /opt/ros/%1/setup.bash && "
                                   "source install/setup.bash && "
                                   "export QT_QPA_PLATFORM=xcb && "
                                   "exec ros2 launch \"$1\" \"$2\" --noninteractive")
-                            // "grep --line-buffered -v \"Sensor origin\" | "
-                            // "grep --line-buffered -v rviz | "
-                            // "grep --line-buffered -v \"frame does not exist\"")
                             .arg(rosDistro);
 
   pipeline->startGroup("Launch ROS");
@@ -307,63 +367,78 @@ Result<maki::PipelineArtifact> ROSPlugin::launchRosProject(const maki::PipelineA
 
   auto environment = QProcessEnvironment::systemEnvironment();
   environment.insert("QT_X11_NO_MITSHM", "1");
-  environment.insert("TURTLEBOT3_MODEL", "waffle_pi");
+  environment.insert("TURTLEBOT3_MODEL", turtlebotModel);
+  // Read by the generated launch file; an empty value retains its original default.
+  environment.insert("MAKI_ROS_MAP", mapFile);
   environment.insert("GAZEBO_MODEL_PATH", gazeboModelPath);
 
   generate->setProcessEnvironment(environment);
   generate->setProperty("abortSignal", SIGINT);
   generate->setProperty("abortTimeoutMs", 30000);
 
-  pipeline->add(generate, maki::OnFail::STOP);
+  pipeline->add(generate, maki::OnFail::STOP, nullptr, {"rviz", "Sensor origin", "frame does not exist"});
 #else
 
   generate->setWorkingDirectory(projectDir);
   generate->setProgram("docker");
 
   // clang-format off
-    generate->setArguments({
+    QStringList dockerArguments{
       "run", "--rm", "--name", "maki_koda_runtime",
       "--init", "--sig-proxy=true", "--stop-signal=SIGINT", "--stop-timeout=15",
       "-u", "$(id -un)",
-                           "-e", "DISPLAY=" + qEnvironmentVariable("DISPLAY"),
-                           "-e", "QT_X11_NO_MITSHM=1",
-                           "-e", "TURTLEBOT3_MODEL=waffle_pi",
-                           "-e", "GAZEBO_MODEL_PATH=" + gazeboModelPath,
-                           "--gpus", "all",
-                           "-e", "NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display",
-                           "-e", "__NV_PRIME_RENDER_OFFLOAD=1",
-                           "-e", "__GLX_VENDOR_LIBRARY_NAME=nvidia",
-                           "-v", "/tmp/.X11-unix:/tmp/.X11-unix:rw",
-                           "-v", rosFolder + ":" + rosFolder + ":rw",
-                           "-v", projectDir + ":" + rosFolder + "/src/koda_ros:rw",
-                           "-w", rosFolder,
-                           "ros2:v1.0.0",
-                           "bash", "-ic", command,
-                           "maki_ros",
-                           packageName,
-                           launchFile,
-    });
+      "-e", "DISPLAY=" + qEnvironmentVariable("DISPLAY"),
+      "-e", "QT_X11_NO_MITSHM=1",
+      "-e", "TURTLEBOT3_MODEL=" + turtlebotModel,
+      "-e", "GAZEBO_MODEL_PATH=" + gazeboModelPath,
+      "--gpus", "all",
+      "-e", "NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics,display",
+      "-e", "__NV_PRIME_RENDER_OFFLOAD=1",
+      "-e", "__GLX_VENDOR_LIBRARY_NAME=nvidia",
+      "-v", "/tmp/.X11-unix:/tmp/.X11-unix:rw",
+      "-v", rosFolder + ":" + rosFolder + ":rw",
+      "-v", projectDir + ":" + rosFolder + "/src/koda_ros:rw",
+      "-w", rosFolder,
+    };
   // clang-format on
 
-  pipeline->add(generate, maki::OnFail::EXECUTE, [this](int& exitCode, QProcess::ExitStatus& status) {
-    LOG_DEBUG("Stopping docker container");
+  // Keep the YAML next to its relative image file in the runtime container.
+  // Mount only its directory, read-only, under a dedicated container path.
+  if (!mapFile.isEmpty())
+  {
+    const QFileInfo info(mapFile);
+    const QString containerDirectory = "/maki/mission-map";
+    dockerArguments << "-v" << (info.absolutePath() + ":" + containerDirectory + ":ro") << "-e"
+                    << ("MAKI_ROS_MAP=" + containerDirectory + "/" + info.fileName());
+  }
+  else
+  {
+    dockerArguments << "-e" << "MAKI_ROS_MAP=";
+  }
+  dockerArguments << "ros2:v1.0.0" << "bash" << "-ic" << command << "maki_ros" << packageName << launchFile;
+  generate->setArguments(dockerArguments);
 
-    auto* stop = new QProcess(this);
-    connect(stop, &QProcess::finished, stop, [this, stop](int code, QProcess::ExitStatus) {
-      stop->deleteLater();
+  pipeline->add(generate, maki::OnFail::EXECUTE,
+                [this](int& exitCode, QProcess::ExitStatus& status) {
+                  LOG_DEBUG("Stopping docker container");
 
-      if (code == 0)
-        return;
+                  auto* stop = new QProcess(this);
+                  connect(stop, &QProcess::finished, stop, [this, stop](int code, QProcess::ExitStatus) {
+                    stop->deleteLater();
 
-      LOG_DEBUG("Failed to stop cleanly, killing docker container");
+                    if (code == 0)
+                      return;
 
-      auto* kill = new QProcess(this);
-      connect(kill, &QProcess::finished, kill, &QObject::deleteLater);
-      kill->start("docker", {"kill", "maki_koda_runtime"});
-    });
+                    LOG_DEBUG("Failed to stop cleanly, killing docker container");
 
-    stop->start("docker", {"stop", "-t", "5", "maki_koda_runtime"});
-  });
+                    auto* kill = new QProcess(this);
+                    connect(kill, &QProcess::finished, kill, &QObject::deleteLater);
+                    kill->start("docker", {"kill", "maki_koda_runtime"});
+                  });
+
+                  stop->start("docker", {"stop", "-t", "5", "maki_koda_runtime"});
+                },
+                {"rviz", "Sensor origin", "frame does not exist"});
 
 #endif
 
@@ -374,37 +449,113 @@ Result<maki::PipelineArtifact> ROSPlugin::launchRosProject(const maki::PipelineA
 
 void ROSPlugin::buildSettings()
 {
+  mSettings.clear();
+
+  auto add = [this](const QString& key, const QString& label, const QString& description, const koda::types::TypeReference& type,
+                    const maki::Value& defaultValue, const RecordValue& metadata = {}) {
+    maki::SettingField setting;
+    setting.setKey(key);
+    setting.setLabel(label);
+    setting.setDescription(description);
+    setting.setType(type);
+    setting.setDefaultValue(defaultValue);
+    setting.setMetadata(metadata);
+    mSettings.push_back(setting);
+  };
+
+  maki::RecordValue mapFileMetadata;
+  setRecordValue(mapFileMetadata, "fileFilter", maki::Value::createString("Map YAML (*.yaml *.yml)"));
+  add("mapFile", "Map YAML",
+      "Optional Nav2 map YAML. Used by RViz, Mission Point Capture and generated ROS launch files. "
+      "Leave empty to use the live map/default generated map.",
+      koda::types::TypeReference::createString(), maki::Value::createString(""), mapFileMetadata);
+
+  maki::RecordValue rvizConfigMetadata;
+  setRecordValue(rvizConfigMetadata, "fileFilter", maki::Value::createString("RViz configuration (*.rviz)"));
+  add("rvizConfig", "RViz configuration",
+      "Optional .rviz file for the standalone RViz tool. "
+      "Mission Point Capture always uses its dedicated configuration.",
+      koda::types::TypeReference::createString(), maki::Value::createString(""), rvizConfigMetadata);
+
+  add("rvizUseSimTime", "RViz simulation time", "Use simulation time in the RViz tools. Leave disabled for offline map previews.",
+      koda::types::TypeReference::createBool(), maki::Value::createBool(false));
+
+  maki::RecordValue buildJobsMetadata;
+  setRecordValue(buildJobsMetadata, "min", maki::Value::createInt(1));
+  setRecordValue(buildJobsMetadata, "max", maki::Value::createInt(64));
+
+  add("buildJobs", "Parallel build workers", "Number of parallel workers used by colcon build.", koda::types::TypeReference::createInt(),
+      maki::Value::createInt(1), buildJobsMetadata);
+
+  add("turtlebotModel", "TurtleBot3 model", "TURTLEBOT3_MODEL for launched ROS projects (burger, waffle or waffle_pi).",
+      koda::types::TypeReference::createString(), maki::Value::createString("waffle_pi"));
 }
 
 VoidResult ROSPlugin::launchRviz()
 {
-  const QString rosDistro = qEnvironmentVariable("ROS_DISTRO", "humble");
-  const QString command = QString("source /opt/ros/%1/setup.bash && "
-                                  "export QT_QPA_PLATFORM=xcb && "
-                                  "exec rviz2")
-                            .arg(rosDistro);
+  const QString mapFile = optionalFile(settingValue(getSetting("mapFile"), maki::Value::createString("")));
+  QString configFile = optionalFile(settingValue(getSetting("rvizConfig"), maki::Value::createString("")));
+  const bool useSimTime = settingValue(getSetting("rvizUseSimTime"), maki::Value::createBool(false)).toBool();
 
-  LOG_DEBUG("Launching: {}", command);
+  if (!mapFile.isEmpty() && !readableFile(mapFile))
+    return VoidResult::Failed("Cannot read map YAML: {}", mapFile);
+  if (!configFile.isEmpty() && !readableFile(configFile))
+    return VoidResult::Failed("Cannot read RViz configuration: {}", configFile);
+
+  QFile session(":/maki/ros/ros_rviz_session.py");
+  if (!session.open(QIODevice::ReadOnly))
+    return VoidResult::Failed("Could not open the RViz session resource");
+
   auto* rviz = new QProcess(this);
+  rviz->setObjectName("ros.rviz_session");
+
+  // With a selected YAML but no custom RViz file, provide a Map display and
+  // a top-down view. In ordinary RViz this does not register clicked points.
+  if (!mapFile.isEmpty() && configFile.isEmpty())
+  {
+    QFile resource(":/maki/ros/mission_capture.rviz");
+    if (!resource.open(QIODevice::ReadOnly))
+    {
+      delete rviz;
+      return VoidResult::Failed("Could not open the default RViz configuration");
+    }
+
+    auto* config = new QTemporaryFile(QDir::tempPath() + "/maki_rviz_XXXXXX.rviz", rviz);
+    const auto bytes = resource.readAll().replace("@CAPTURE_TOPIC@", "/clicked_point");
+    if (!config->open() || config->write(bytes) != bytes.size() || !config->flush())
+    {
+      delete rviz;
+      return VoidResult::Failed("Could not create the default RViz configuration");
+    }
+    configFile = config->fileName();
+    config->close();  // removed automatically when the QProcess is deleted
+  }
+
+  const QString command = QStringLiteral("source \"/opt/ros/${ROS_DISTRO:-humble}/setup.bash\" >&2 && "
+                                         "exec python3 -u -c \"$1\" \"${@:2}\"");
   rviz->setProgram("bash");
-  rviz->setArguments({"-ic", command});
+  rviz->setArguments({"-c", command, "maki_rviz", QString::fromUtf8(session.readAll()), "--map-file", mapFile, "--config", configFile, "--sim-time",
+                      useSimTime ? "true" : "false"});
 
   auto environment = QProcessEnvironment::systemEnvironment();
   environment.insert("TERM", "xterm-256color");
   environment.insert("CLICOLOR_FORCE", "1");
+  environment.insert("QT_QPA_PLATFORM", "xcb");
   rviz->setProcessEnvironment(environment);
-  connect(rviz, &QProcess::finished, rviz, &QObject::deleteLater);
-  connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, rviz, [rviz] {
-    if (rviz->state() == QProcess::NotRunning)
-      return;
-
-    rviz->terminate();
-    if (!rviz->waitForFinished(2000))
-    {
-      rviz->kill();
-      rviz->waitForFinished(1000);
-    }
+  connect(rviz, &QProcess::readyReadStandardOutput, rviz, [rviz] { rviz->readAllStandardOutput(); });
+  connect(rviz, &QProcess::readyReadStandardError, rviz, [rviz] {
+    const auto message = QString::fromUtf8(rviz->readAllStandardError()).trimmed();
+    if (message.contains("RViz session:"))
+      LOG_WARNING("RViz: {}", message);
+    else if (!message.isEmpty())
+      LOG_DEBUG("RViz: {}", message);
   });
+  connect(rviz, &QProcess::finished, rviz, [rviz](int code, QProcess::ExitStatus status) {
+    if (code != 0 || status != QProcess::NormalExit)
+      LOG_WARNING("RViz session exited with code {}", code);
+    rviz->deleteLater();
+  });
+  connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, rviz, [rviz] { stopRvizSession(rviz); });
 
   rviz->start();
   if (!rviz->waitForStarted())

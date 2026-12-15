@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 
 #include "iplugin.h"
 #include "isettings.h"
@@ -8,6 +9,8 @@
 
 namespace maki
 {
+class RosPointCaptureWidget;
+
 class ROSPlugin : public QObject, public maki::IPlugin
 {
   Q_OBJECT
@@ -27,6 +30,8 @@ public:
   Result<maki::PipelineArtifact> launchRosProject(const maki::PipelineArtifact& artifact, const QDir& outputFolder, maki::IPipeline* pipeline);
 
 private:
+  QPointer<RosPointCaptureWidget> mPointCapture;
+
   void buildSettings() override;
   VoidResult launchRviz();
 };

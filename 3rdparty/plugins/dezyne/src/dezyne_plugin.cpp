@@ -21,6 +21,7 @@
 #include "ipipeline.h"
 #include "isettings.h"
 #include "logging.h"
+#include "mission_parameter.h"
 #include "trace/itraceability_service.h"
 
 static const QString ACCEPT_TEXT = "Accept";
@@ -91,78 +92,78 @@ void DezynePlugin::buildSettings()
   httpPort.setKey("httpPort");
   httpPort.setLabel("HTTP Port");
   httpPort.setDescription("Web server HTTP port");
-  httpPort.setDefaultValue(3000);
+  httpPort.setDefaultValue(maki::Value::createInt(3000));
 
-  QVariantMap httpMetadata;
-  httpMetadata["min"] = 3000;
-  httpMetadata["max"] = 4000;
+  maki::RecordValue httpMetadata;
+  httpMetadata["min"] = maki::Value::createInt(3000);
+  httpMetadata["max"] = maki::Value::createInt(4000);
   httpPort.setMetadata(httpMetadata);
 
-  httpPort.setType(Types::PropertyTypes::INTEGER);
+  httpPort.setType(koda::types::TypeReference::createInt());
   mSettings.push_back(httpPort);
 
   maki::SettingField idePort;
   idePort.setKey("idePort");
   idePort.setLabel("IDE Port");
   idePort.setDescription("IDE command listen port");
-  idePort.setDefaultValue(3001);
-  idePort.setType(Types::PropertyTypes::INTEGER);
+  idePort.setDefaultValue(maki::Value::createInt(3001));
+  idePort.setType(koda::types::TypeReference::createInt());
   mSettings.push_back(idePort);
 
   maki::SettingField viewPort;
   viewPort.setKey("viewPort");
   viewPort.setLabel("View Port");
   viewPort.setDescription("Browser view listen port");
-  viewPort.setDefaultValue(3002);
-  viewPort.setType(Types::PropertyTypes::INTEGER);
+  viewPort.setDefaultValue(maki::Value::createInt(3002));
+  viewPort.setType(koda::types::TypeReference::createInt());
   mSettings.push_back(viewPort);
 
   maki::SettingField editorPort;
   editorPort.setKey("editorPort");
   editorPort.setLabel("Editor Port");
   editorPort.setDescription("Editor listen port");
-  editorPort.setDefaultValue(3003);
-  editorPort.setType(Types::PropertyTypes::INTEGER);
+  editorPort.setDefaultValue(maki::Value::createInt(3003));
+  editorPort.setType(koda::types::TypeReference::createInt());
   mSettings.push_back(editorPort);
 
   maki::SettingField debug;
   debug.setKey("debug");
   debug.setLabel("Debug");
   debug.setDescription("Enable debug output");
-  debug.setDefaultValue(false);
-  debug.setType(Types::PropertyTypes::BOOLEAN);
+  debug.setDefaultValue(maki::Value::createBool(false));
+  debug.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(debug);
 
   maki::SettingField verbose;
   verbose.setKey("verbose");
   verbose.setLabel("Verbose");
   verbose.setDescription("Be more verbose, show progress");
-  verbose.setDefaultValue(false);
-  verbose.setType(Types::PropertyTypes::BOOLEAN);
+  verbose.setDefaultValue(maki::Value::createBool(false));
+  verbose.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(verbose);
 
   maki::SettingField taskOnly;
   taskOnly.setKey("taskOnly");
   taskOnly.setLabel("Task only");
   taskOnly.setDescription("Only verify the top level task");
-  taskOnly.setDefaultValue(false);
-  taskOnly.setType(Types::PropertyTypes::BOOLEAN);
+  taskOnly.setDefaultValue(maki::Value::createBool(false));
+  taskOnly.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(taskOnly);
 
   maki::SettingField validateOnSave;
   validateOnSave.setKey("validateOnSave");
   validateOnSave.setLabel("Validate on save");
   validateOnSave.setDescription("Validate the system on every save");
-  validateOnSave.setDefaultValue(false);
-  validateOnSave.setType(Types::PropertyTypes::BOOLEAN);
+  validateOnSave.setDefaultValue(maki::Value::createBool(false));
+  validateOnSave.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(validateOnSave);
 
   maki::SettingField focusOnSimulation;
   focusOnSimulation.setKey("focusOnSimulation");
   focusOnSimulation.setLabel("Simulate with MAKI blocks");
   focusOnSimulation.setDescription("If set, the simulator will focus on the MAKI blocks instead of the sequence diagram");
-  focusOnSimulation.setDefaultValue(true);
-  focusOnSimulation.setType(Types::PropertyTypes::BOOLEAN);
+  focusOnSimulation.setDefaultValue(maki::Value::createBool(true));
+  focusOnSimulation.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(focusOnSimulation);
 }
 

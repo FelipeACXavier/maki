@@ -65,6 +65,8 @@ add_library(${PLUGIN_NAME} SHARED
   src/tools/ros_graph_widget.h
   src/tools/ros_graph_model.cpp
   src/tools/ros_graph_model.h
+  src/tools/ros_point_capture_widget.cpp
+  src/tools/ros_point_capture_widget.h
   src/tools/ros_tools.qrc
 
   ${JSON_FILE}

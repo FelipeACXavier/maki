@@ -2,8 +2,10 @@
 #include <QString>
 #include <QVariant>
 
+#include "mission_parameter.h"
 #include "result.h"
 #include "types.h"
+#include "typing/type_reference.h"
 
 namespace maki
 {
@@ -30,7 +32,7 @@ public:
     return mDescription;
   }
 
-  QVariant getValue() const
+  Value getValue() const
   {
     if (!mValue.isValid())
       return getDefaultValue();
@@ -38,17 +40,17 @@ public:
     return mValue;
   }
 
-  QVariant getDefaultValue() const
+  Value getDefaultValue() const
   {
     return mDefaultValue;
   }
 
-  Types::PropertyTypes getType() const
+  koda::types::TypeReference getType() const
   {
     return mType;
   }
 
-  QVariantMap getMetadata() const
+  RecordValue getMetadata() const
   {
     return mMetadata;
   }
@@ -68,22 +70,22 @@ public:
     mDescription = description;
   }
 
-  void setValue(const QVariant& value)
+  void setValue(const Value& value)
   {
     mValue = value;
   }
 
-  void setDefaultValue(const QVariant& defaultValue)
+  void setDefaultValue(const Value& defaultValue)
   {
     mDefaultValue = defaultValue;
   }
 
-  void setType(Types::PropertyTypes type)
+  void setType(koda::types::TypeReference type)
   {
     mType = type;
   }
 
-  void setMetadata(const QVariantMap& metadata)
+  void setMetadata(const RecordValue& metadata)
   {
     mMetadata = metadata;
   }
@@ -103,10 +105,10 @@ private:
   QString mKey;
   QString mLabel;
   QString mDescription;
-  QVariant mValue;
-  QVariant mDefaultValue;
-  Types::PropertyTypes mType;
-  QVariantMap mMetadata;
+  Value mValue;
+  Value mDefaultValue;
+  koda::types::TypeReference mType;
+  RecordValue mMetadata;
 };
 
 class ISettings
@@ -114,8 +116,7 @@ class ISettings
 public:
   virtual ~ISettings() = default;
 
-  virtual VoidResult registerSettings(const QString& id, const maki::PluginVersion version, const QString& iconPath,
-                                      const QVector<SettingField>& settings) = 0;
+  virtual VoidResult registerSettings(const QString& id, const maki::PluginVersion version, const QString& iconPath, const QVector<SettingField>& settings) = 0;
   virtual QVector<maki::SettingField> getPluginSettings(const QString& id) const = 0;
 };
 

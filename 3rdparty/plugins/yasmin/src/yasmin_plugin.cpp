@@ -52,37 +52,37 @@ QList<std::shared_ptr<maki::IPipelineAction>> YasminPlugin::pipelineActions()
 // For the plugin settings
 void YasminPlugin::buildSettings()
 {
-  maki::SettingField debug;
-  debug.setKey("debug");
-  debug.setLabel("Debug");
-  debug.setDescription("Enable debug output");
-  debug.setDefaultValue(false);
-  debug.setType(Types::PropertyTypes::BOOLEAN);
-  mSettings.push_back(debug);
-
-  maki::SettingField verbose;
-  verbose.setKey("verbose");
-  verbose.setLabel("Verbose");
-  verbose.setDescription("Be more verbose, show progress");
-  verbose.setDefaultValue(false);
-  verbose.setType(Types::PropertyTypes::BOOLEAN);
-  mSettings.push_back(verbose);
-
-  maki::SettingField validateOnSave;
-  validateOnSave.setKey("validateOnSave");
-  validateOnSave.setLabel("Validate on save");
-  validateOnSave.setDescription("Validate the system on every save");
-  validateOnSave.setDefaultValue(false);
-  validateOnSave.setType(Types::PropertyTypes::BOOLEAN);
-  mSettings.push_back(validateOnSave);
-
-  maki::SettingField focusOnSimulation;
-  focusOnSimulation.setKey("focusOnSimulation");
-  focusOnSimulation.setLabel("Simulate with MAKI blocks");
-  focusOnSimulation.setDescription("If set, the simulator will focus on the MAKI blocks instead of the sequence diagram");
-  focusOnSimulation.setDefaultValue(true);
-  focusOnSimulation.setType(Types::PropertyTypes::BOOLEAN);
-  mSettings.push_back(focusOnSimulation);
+  // maki::SettingField debug;
+  // debug.setKey("debug");
+  // debug.setLabel("Debug");
+  // debug.setDescription("Enable debug output");
+  // debug.setDefaultValue(false);
+  // debug.setType(Types::PropertyTypes::BOOLEAN);
+  // mSettings.push_back(debug);
+  //
+  // maki::SettingField verbose;
+  // verbose.setKey("verbose");
+  // verbose.setLabel("Verbose");
+  // verbose.setDescription("Be more verbose, show progress");
+  // verbose.setDefaultValue(false);
+  // verbose.setType(Types::PropertyTypes::BOOLEAN);
+  // mSettings.push_back(verbose);
+  //
+  // maki::SettingField validateOnSave;
+  // validateOnSave.setKey("validateOnSave");
+  // validateOnSave.setLabel("Validate on save");
+  // validateOnSave.setDescription("Validate the system on every save");
+  // validateOnSave.setDefaultValue(false);
+  // validateOnSave.setType(Types::PropertyTypes::BOOLEAN);
+  // mSettings.push_back(validateOnSave);
+  //
+  // maki::SettingField focusOnSimulation;
+  // focusOnSimulation.setKey("focusOnSimulation");
+  // focusOnSimulation.setLabel("Simulate with MAKI blocks");
+  // focusOnSimulation.setDescription("If set, the simulator will focus on the MAKI blocks instead of the sequence diagram");
+  // focusOnSimulation.setDefaultValue(true);
+  // focusOnSimulation.setType(Types::PropertyTypes::BOOLEAN);
+  // mSettings.push_back(focusOnSimulation);
 }
 
 // =================================================================

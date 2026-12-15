@@ -5,6 +5,7 @@
 
 #include "base_dialog.h"
 #include "language_manager.h"
+#include "mission_parameter.h"
 #include "result.h"
 #include "settings_manager.h"
 #include "theme_editor.h"
@@ -136,5 +137,5 @@ private:
   VoidResult createGenerationPage();  /// Creates the generation settings page.
   VoidResult createPluginPages();     /// Creates the plugin settings pages.
 
-  void updatePluginSetting(const QString& pluginId, const QString& key, QVariant value);  /// Updates a plugin setting.
+  void updatePluginSetting(const QString& pluginId, const QString& key, const maki::Value& value);  /// Updates a plugin setting.
 };

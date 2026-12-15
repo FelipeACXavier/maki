@@ -57,7 +57,7 @@ MissionParameterWidget::MissionParameterWidget(QWidget* parent)
   removeButton->setFixedSize(Config::MEDIUM_BUTTON_SIZE);
   removeButton->setIcon(iconFromTheme("minus"));
 
-  connect(addButton, &QPushButton::clicked, this, &MissionParameterWidget::addParameter);
+  connect(addButton, &QPushButton::clicked, this, [this]() { addParameter(); });
   connect(removeButton, &QPushButton::clicked, this, &MissionParameterWidget::removeParameter);
 
   browserButtons->addWidget(addButton);
@@ -121,15 +121,32 @@ void MissionParameterWidget::addParameter()
   if (dialog.exec() != QDialog::Accepted)
     return;
 
-  auto newParam = dialog.getParameter();
-  if (newParam.type.isValid())
+  LOG_WARN_ON_FAILURE(addParameter(dialog.getParameter()));
+}
+
+VoidResult MissionParameterWidget::addParameter(const maki::MissionParameter& parameter)
+{
+  if (!parameter.gettype().isValid())
+    return VoidResult::Failed("Tried to set parameter with no type");
+  if (parameter.getid().isEmpty())
+    return VoidResult::Failed("Tried to set parameter with no id");
+  if (parameter.getname().isEmpty())
+    return VoidResult::Failed("Tried to set parameter with no name");
+
+  for (const auto& existing : SaveInfo::instance().missionParameters())
   {
-    LOG_DEBUG("Adding parameter: {}", newParam.value.toReadable());
-    SaveInfo::instance().addParameter(newParam);
+    if (existing.id == parameter.id)
+      return VoidResult::Failed("Mission parameter ID already exists");
+    if (existing.name == parameter.name)
+      return VoidResult::Failed("Mission parameter '{}' already exists", parameter.name);
   }
 
+  LOG_DEBUG("Adding parameter: {}", parameter.value.toReadable());
+  SaveInfo::instance().addParameter(parameter);
   rebuildTable();
   emit parametersChanged();
+
+  return VoidResult();
 }
 
 void MissionParameterWidget::editParameter(const QString& parameterId)

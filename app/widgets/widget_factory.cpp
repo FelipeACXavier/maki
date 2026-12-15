@@ -671,6 +671,18 @@ void IntegerWidget::setAcceptVariable(bool accept)
     mValidator->setAcceptVariable(accept);
 }
 
+void IntegerWidget::setLimits(int min, int max)
+{
+  if (auto* edit = qobject_cast<oclero::qlementine::LineEdit*>(mInputField))
+  {
+    edit->setValidator(nullptr);
+    delete mValidator;
+
+    mValidator = new IntegerOrVariableValidator(min, max, this);
+    edit->setValidator(mValidator);
+  }
+}
+
 int IntegerWidget::getValue() const
 {
   if (mValue.isInt())

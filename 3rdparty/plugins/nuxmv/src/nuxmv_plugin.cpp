@@ -22,6 +22,7 @@
 #include "logging.h"
 #include "trace/itraceability_service.h"
 #include "types.h"
+#include "typing/type_reference.h"
 
 namespace maki
 {
@@ -64,29 +65,29 @@ void NuxmvPlugin::buildSettings()
   debug.setKey("debug");
   debug.setLabel("Debug");
   debug.setDescription("Enable debug output");
-  debug.setDefaultValue(false);
-  debug.setType(Types::PropertyTypes::BOOLEAN);
+  debug.setDefaultValue(maki::Value::createBool(false));
+  debug.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(debug);
 
   maki::SettingField verbose;
   verbose.setKey("verbose");
   verbose.setLabel("Verbose");
   verbose.setDescription("Be more verbose, show progress");
-  verbose.setDefaultValue(false);
-  verbose.setType(Types::PropertyTypes::BOOLEAN);
+  verbose.setDefaultValue(maki::Value::createBool(false));
+  verbose.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(verbose);
 
   maki::SettingField validateOnSave;
   validateOnSave.setKey("validateOnSave");
   validateOnSave.setLabel("Validate on save");
   validateOnSave.setDescription("Validate the system on every save");
-  validateOnSave.setDefaultValue(false);
-  validateOnSave.setType(Types::PropertyTypes::BOOLEAN);
+  validateOnSave.setDefaultValue(maki::Value::createBool(false));
+  validateOnSave.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(validateOnSave);
 }
 
 // =================================================================
-// For the plugin actions
+// For the plugin actionsPcan
 VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const NuxmvVerificationOptions& options, maki::IPipeline* pipeline)
 {
   if (!pipeline)
@@ -243,7 +244,8 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
     // Reset earlier results, including jobs not reached after a cancellation.
     publish(Types::VerificationStatus::NotVerified, {});
 
-    QStringList arguments{"-n", QString::number(job.index), "-dcx"};
+    // Use "-dcx" to disable counter examples
+    QStringList arguments{"-n", QString::number(job.index)};
     if (options.coneOfInfluence)
       arguments << "-coi";
     if (options.bmc)
@@ -325,7 +327,8 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
                                        // finish, then retain the original pipeline failure gate as a whole.
                                        if (last && (batch->violated || batch->incomplete))
                                          exitCode = 1;
-                                     });
+                                     },
+                                     {"***"});
     if (!added)
     {
       delete process;

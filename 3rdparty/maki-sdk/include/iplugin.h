@@ -198,7 +198,7 @@ public:
           continue;
 
         setting.setValue(incoming.getValue());
-        return;
+        break;  // Update every registered field, not just the first one.
       }
   }
 

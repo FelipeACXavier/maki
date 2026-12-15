@@ -345,6 +345,7 @@ public:
    * @param value The value to set.
    */
   void setAcceptVariable(bool accept);
+  void setLimits(int min, int max);
 
   void writeValueToWidget(const Value& value) override;
 
