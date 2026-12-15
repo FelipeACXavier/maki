@@ -8,7 +8,7 @@
 namespace maki
 {
 template <typename Container>
-std::vector<int> sortedRows(const Container& table)
+std::vector<int> sortedRows(const Container& table, bool reverse = true)
 {
   if (!table)
     return {};
@@ -20,7 +20,10 @@ std::vector<int> sortedRows(const Container& table)
   std::vector<int> rows;
   rows.reserve(selectedRows.size());
   std::transform(selectedRows.cbegin(), selectedRows.cend(), std::back_inserter(rows), [](const QModelIndex& index) { return index.row(); });
-  std::sort(rows.begin(), rows.end(), std::greater<int>());
+  if (reverse)
+    std::sort(rows.begin(), rows.end(), std::greater<int>());
+  else
+    std::sort(rows.begin(), rows.end(), std::less<int>());
 
   // Avoid applying the action multiple times to the same row.
   rows.erase(std::unique(rows.begin(), rows.end()), rows.end());

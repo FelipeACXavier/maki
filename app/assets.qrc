@@ -33,6 +33,7 @@
     <file alias="database.svg">assets/icons/fontawesome/svgs/solid/database.svg</file>
     <file alias="mission-parameter.svg">assets/icons/fontawesome/svgs/solid/table-list.svg</file>
     <file alias="tool-tab.svg">assets/icons/fontawesome/svgs/solid/wrench.svg</file>
+    <file alias="scroll-down.svg">assets/icons/fontawesome/svgs/solid/arrows-down-to-line.svg</file>
     <!-- Log levels -->
     <file alias="info.svg">assets/icons/fontawesome/svgs/solid/circle-info.svg</file>
     <file alias="warning.svg">assets/icons/fontawesome/svgs/solid/circle-exclamation.svg</file>

@@ -755,18 +755,19 @@ void MainWindow::bindShortcuts()
     if (auto* textEdit = IN_TYPE(fw, QTextEdit))
     {
       textEdit->copy();
-      return;
     }
     else if (auto* canvasView = IN_TYPE(fw, CanvasView))
     {
       if (auto* scene = qobject_cast<Canvas*>(canvasView->scene()))
         scene->copySelectedItems(nullptr);
-
-      return;
     }
     else if (auto* lineEdit = IN_TYPE(fw, QLineEdit))
     {
       lineEdit->copy();
+    }
+    else if (auto* textEdit = IN_TYPE(fw, QPlainTextEdit))
+    {
+      textEdit->copy();
     }
   });
   // Paste

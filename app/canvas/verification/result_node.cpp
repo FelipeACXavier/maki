@@ -81,6 +81,9 @@ QString ResultNode::iconPathFromStatus(Types::VerificationStatus status) const
     case Types::VerificationStatus::Satisfied:
       icon = "result_satisfied";
       break;
+    case Types::VerificationStatus::Checked:
+      icon = "result_checked";
+      break;
     case Types::VerificationStatus::Violated:
       icon = "result_violated";
       break;

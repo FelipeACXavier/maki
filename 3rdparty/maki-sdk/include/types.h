@@ -130,6 +130,7 @@ enum class VerificationStatus
   Unknown = 0,
   NotVerified,
   Satisfied,
+  Checked,
   Violated,
   Inconclusive,
   Error

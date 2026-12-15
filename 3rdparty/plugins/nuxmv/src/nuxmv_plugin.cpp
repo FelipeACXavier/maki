@@ -307,7 +307,7 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
                                        }
                                        else if (options.bmc && failed == 0 && passed <= 1)
                                        {
-                                         publish(Types::VerificationStatus::Inconclusive,
+                                         publish(Types::VerificationStatus::Checked,
                                                  QString("No violation reported up to bound %1; not an unbounded proof").arg(options.bound));
                                          LOG_INFO("Nuxmv bounded check finished for {} (bound {})", label, options.bound);
                                        }

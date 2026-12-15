@@ -1,4 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <title>Result Satisfied</title>
-  <circle cx="64" cy="64" r="49" fill="#6a9f58"/><path d="M39 64 L56 81 L90 44" fill="none" stroke="#ffffff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   viewBox="0 0 128 128"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="result_satisfied.svg"
+   xml:space="preserve"
+   inkscape:version="1.4.3 (0d15f75042, 2025-12-25)"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:dc="http://purl.org/dc/elements/1.1/"><defs
+     id="defs1" /><sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:zoom="3.3725679"
+     inkscape:cx="54.706089"
+     inkscape:cy="83.764066"
+     inkscape:window-width="1142"
+     inkscape:window-height="1370"
+     inkscape:window-x="739"
+     inkscape:window-y="37"
+     inkscape:window-maximized="0"
+     inkscape:current-layer="svg1" /><title
+     id="title1">Result Satisfied</title><path
+     d="m 64.000003,12.019263 c 0.93916,0 1.87832,0.20417 2.73582,0.59208 l 38.444517,16.31289 c 4.49166,1.89875 7.83999,6.32916 7.81957,11.67832 -0.10208,20.25329 -8.43207,57.30947 -43.609927,74.153187 -3.40957,1.63333 -7.3704,1.63333 -10.77997,0 -35.17785,-16.843717 -43.50784,-53.899897 -43.60992,-74.153187 -0.0204,-5.34916 3.32791,-9.77957 7.81957,-11.67832 l 38.46492,-16.31289 c 0.83709,-0.38791 1.77625,-0.59208 2.71542,-0.59208 z"
+     id="path1-7"
+     style="fill:#6a9f58;fill-opacity:1;stroke-width:0.204166" /><path
+     d="m 38.500002,65.500123 17,17 34,-37"
+     fill="none"
+     stroke="#ffffff"
+     stroke-width="11"
+     stroke-linecap="round"
+     stroke-linejoin="round"
+     id="path1" /><metadata
+     id="metadata1"><rdf:RDF><cc:Work
+         rdf:about=""><dc:title>Result Satisfied</dc:title></cc:Work></rdf:RDF></metadata></svg>

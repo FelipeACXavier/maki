@@ -269,6 +269,8 @@ Types::VerificationStatus Types::VerificationStatusFromString(const QString& typ
     return Types::VerificationStatus::NotVerified;
   else if (type == "Satisfied")
     return Types::VerificationStatus::Satisfied;
+  else if (type == "Checked")
+    return Types::VerificationStatus::Checked;
   else if (type == "Violated")
     return Types::VerificationStatus::Violated;
   else if (type == "Inconclusive")
@@ -287,6 +289,8 @@ QString Types::VerificationStatusToString(Types::VerificationStatus type)
       return "NotVerified";
     case Types::VerificationStatus::Satisfied:
       return "Satisfied";
+    case Types::VerificationStatus::Checked:
+      return "Checked";
     case Types::VerificationStatus::Violated:
       return "Violated";
     case Types::VerificationStatus::Inconclusive:

@@ -4,6 +4,7 @@
 #include <QClipboard>
 #include <QMenu>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QSet>
 #include <oclero/qlementine.hpp>
 
@@ -103,6 +104,10 @@ LogTableWidget::LogTableWidget(QWidget* parent)
   nextButton->setFixedSize(Config::MEDIUM_BUTTON_SIZE);
   nextButton->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
+  auto* latestButton = new ClickableIcon(QIcon(":/icons/scroll-down.svg"), Config::SMALL_BUTTON_SIZE, this);
+  latestButton->setFixedSize(Config::MEDIUM_BUTTON_SIZE);
+  latestButton->setToolTip(tr("Jump to latest log"));
+
   mSearchBox = new ExpandingWidget(ExpandingWidget::Direction::Right, this);
   mSearchBox->setButtonIcon(QIcon(":/icons/search.svg"));
   mSearchBox->setButtonTooltip(tr("Search logs"));
@@ -136,15 +141,19 @@ LogTableWidget::LogTableWidget(QWidget* parent)
   mFilterBox->addCollapsableWidget(mSourceFilter);
 
   auto* filterLayout = new QHBoxLayout();
+  filterLayout->setSpacing(0);
   filterLayout->addWidget(mSearchBox);
   filterLayout->addStretch();
   filterLayout->addWidget(mFilterBox);
+  filterLayout->addWidget(latestButton);
 
   auto* mainLayout = new QVBoxLayout(this);
   mainLayout->setContentsMargins(0, 0, 0, 0);
   mainLayout->setSpacing(5);
   mainLayout->addLayout(filterLayout);
   mainLayout->addWidget(mTable);
+
+  connect(latestButton, &ClickableIcon::clicked, this, [this] { mTable->scrollToBottom(); });
 
   // connect(mSourceFilter, &QComboBox::currentTextChanged, mProxy, &LogFilterProxyModel::setSourceFilter);
   connect(mFileFilter, &QLineEdit::textChanged, mProxy, &LogFilterProxyModel::setFileFilter);
@@ -312,14 +321,14 @@ void LogTableWidget::onClicked(const QModelIndex& index)
 
 void LogTableWidget::append(logging::LogLevel level, const QString& source, const QString& file, const uint32_t line, const QString& message)
 {
+  // Check before modifying the model!
+  const auto* scrollBar = mTable->verticalScrollBar();
+  const bool followLogs = scrollBar->value() == scrollBar->maximum();
+
   static const QRegularExpression ansiRegex(R"(\x1B\[[0-?]*[ -/]*[@-~])");
 
   QString cleaned = message;
-
-  // Remove ANSI escape sequences (colors, formatting, etc.).
   cleaned.remove(ansiRegex);
-
-  // Normalize whitespace for displaying logs in a table.
   cleaned = cleaned.simplified();
 
   mModel->append(level, source, file, line, cleaned);
@@ -344,9 +353,11 @@ void LogTableWidget::append(logging::LogLevel level, const QString& source, cons
   }
 
   const QModelIndex lastSourceIndex = mModel->index(mModel->rowCount() - 1, 0);
+
   const QModelIndex lastProxyIndex = mProxy->mapFromSource(lastSourceIndex);
 
-  if (lastProxyIndex.isValid())
+  // Only follow incoming visible logs when already at the bottom.
+  if (followLogs && lastProxyIndex.isValid())
     mTable->scrollToBottom();
 }
 
@@ -481,7 +492,7 @@ void LogTableWidget::copySelectedColumn(int column) const
 
 void LogTableWidget::copySelectedColumns(std::initializer_list<int> columns) const
 {
-  const auto rows = maki::sortedRows(mTable);
+  const auto rows = maki::sortedRows(mTable, false);
   if (rows.empty())
     return;
 

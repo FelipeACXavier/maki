@@ -290,68 +290,6 @@ Result<maki::PipelineArtifact> ROSPlugin::launchRosProject(const maki::PipelineA
   pipeline->startGroup("Launch ROS");
 
   auto* generate = new QProcess(this);
-
-  // header:
-  // stamp:
-  // sec: 49663
-  // nanosec: 47000000
-  // frame_id: map
-  // point:
-  // x: 3.5312883853912354
-  // y: -0.10825549066066742
-  // z: 0.002471923828125
-  // ---
-  // header:
-  // stamp:
-  // sec: 49665
-  // nanosec: 447000000
-  // frame_id: map
-  // point:
-  // x: 2.407430410385132
-  // y: 2.3800880908966064
-  // z: 0.002471923828125
-  // ---
-  // header:
-  // stamp:
-  // sec: 49668
-  // nanosec: 547000000
-  // frame_id: map
-  // point:
-  // x: 1.5260671377182007
-  // y: -1.3395830392837524
-  // z: 0.002471923828125
-  // ---
-  // header:
-  // stamp:
-  // sec: 1987
-  // nanosec: 147000000
-  // frame_id: map
-  // point:
-  // x: 2.5276038646698
-  // y: -0.008622930385172367
-  // z: 0.004547119140625
-  // ---
-  // header:
-  // stamp:
-  // sec: 1993
-  // nanosec: 947000000
-  // frame_id: map
-  // point:
-  // x: 1.5498590469360352
-  // y: 2.3427536487579346
-  // z: 0.002471923828125
-  // ---
-  // header:
-  // stamp:
-  // sec: 1999
-  // nanosec: 647000000
-  // frame_id: map
-  // point:
-  // x: 3.732724189758301
-  // y: 1.0060153007507324
-  // z: 0.002471923828125
-  // ---
-
 #ifdef RUN_NATIVE
 
   generate->setWorkingDirectory(rosFolder);
