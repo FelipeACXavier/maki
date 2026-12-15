@@ -1584,7 +1584,7 @@ std::string RosEmitter::emitMainCpp() const
   for (const auto& task : mTasks)
   {
     ss << std::format("  auto system = std::make_shared<{}>(\n", task.className);
-    ss << "    locator.set(runtime).set(nullstream).set(node).set(blackboard).set(reporter));\n";
+    ss << "    locator.set(runtime).set(std::cerr).set(node).set(blackboard).set(reporter));\n";
   }
   ss << "\n";
   ss << "  if (!reporter.ensureConnected())\n";
