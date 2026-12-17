@@ -48,6 +48,7 @@ find_package(Qt6 REQUIRED COMPONENTS
   Widgets
   Svg
   WebSockets
+  Network
 )
 
 # ==================================================================
@@ -62,6 +63,12 @@ add_library(${PLUGIN_NAME} SHARED
   src/actions/cpp_action.cpp
   src/actions/verify_action.cpp
   src/actions/simulate_action.cpp
+
+  # Verum Axiom licensing
+  src/licensing/axiom_licence_manager.cpp
+  src/licensing/axiom_licence_manager.h
+  src/licensing/axiom_licence_dialog.cpp
+  src/licensing/axiom_licence_dialog.h
 
   # Dezyne client
   src/client/dezyne_client.cpp
@@ -80,6 +87,7 @@ target_link_libraries(${PLUGIN_NAME} PRIVATE
   Qt6::Widgets
   Qt6::Svg
   Qt6::WebSockets
+  Qt6::Network
   libcpphelpers
   libmaki
   libkoda
