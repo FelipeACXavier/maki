@@ -189,7 +189,7 @@ public:
     return maki::PluginVersion::fromString(mManifest.version);
   }
 
-  void settingsChanged(const QVector<maki::SettingField>& settings)
+  virtual void settingsChanged(const QVector<maki::SettingField>& settings)
   {
     for (auto& setting : mSettings)
       for (const auto& incoming : settings)

@@ -1,8 +1,12 @@
 #include "dezyne_plugin.h"
 
+#include <QApplication>
+#include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QStandardPaths>
+#include <QStringList>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -20,6 +24,7 @@
 #include "ilogging.h"
 #include "ipipeline.h"
 #include "isettings.h"
+#include "licensing/axiom_licence_dialog.h"
 #include "logging.h"
 #include "mission_parameter.h"
 #include "trace/itraceability_service.h"
@@ -38,11 +43,20 @@ bool DezynePlugin::setup()
     connect(mSimulator, &DezyneSimulator::simulationUpdated, this, &DezynePlugin::simulationUpdated);
   }
 
+  mSetupComplete = true;
+  configureAxiomLicensing();
   return true;
 }
 
 bool DezynePlugin::tearDown()
 {
+  mSetupComplete = false;
+  if (mLicenceDialog)
+    delete mLicenceDialog.data();
+
+  if (mLicenceManager)
+    mLicenceManager->configure({});
+
   if (auto* ui = mServices->ui())
     ui->deregisterPlugin(languageName());
 
@@ -165,6 +179,175 @@ void DezynePlugin::buildSettings()
   focusOnSimulation.setDefaultValue(maki::Value::createBool(true));
   focusOnSimulation.setType(koda::types::TypeReference::createBool());
   mSettings.push_back(focusOnSimulation);
+
+  // The legacy toolchain remains the default. Explicitly enabling Axiom
+  // selects its CLI/IDE and enables licence management, without credentials.
+  maki::SettingField useAxiom;
+  useAxiom.setKey("useAxiom");
+  useAxiom.setLabel("Use Verum Axiom");
+  useAxiom.setDescription("Use the Verum Axiom installation on PATH; open its licence manager on activation.");
+  useAxiom.setDefaultValue(maki::Value::createBool(false));
+  useAxiom.setType(koda::types::TypeReference::createBool());
+  mSettings.push_back(useAxiom);
+
+  maki::SettingField licenceDirectory;
+  licenceDirectory.setKey("axiomLicenceDirectory");
+  licenceDirectory.setLabel("Axiom licence directory");
+  licenceDirectory.setDescription("Directory containing the Axiom licence files. "
+                                  "Leave empty to use Axiom's default search paths.");
+
+  licenceDirectory.setDefaultValue(maki::Value::createString(""));
+  licenceDirectory.setType(koda::types::TypeReference::createString());
+
+  mSettings.push_back(licenceDirectory);
+
+  maki::SettingField autoRenew;
+  autoRenew.setKey("autoRenewAxiomLicence");
+  autoRenew.setLabel("Automatically renew Axiom licence");
+  autoRenew.setDescription("Renew a valid personal Axiom licence file before it expires.");
+  autoRenew.setDefaultValue(maki::Value::createBool(true));
+  autoRenew.setType(koda::types::TypeReference::createBool());
+  mSettings.push_back(autoRenew);
+}
+
+bool DezynePlugin::usesAxiom() const
+{
+  const auto field = getSetting("useAxiom");
+  return field && field->getValue().toBool();
+}
+
+bool DezynePlugin::autoRenewsAxiomLicence() const
+{
+  const auto field = getSetting("autoRenewAxiomLicence");
+  return !field || field->getValue().toBool();
+}
+
+QString DezynePlugin::configuredAxiomLicenceDir() const
+{
+  const auto field = getSetting("axiomLicenceDirectory");
+  return !field ? QString() : field->getValue().toString();
+}
+
+void DezynePlugin::settingsChanged(const QVector<maki::SettingField>& settings)
+{
+  const bool wasAxiom = usesAxiom();
+  const bool wasAutoRenew = autoRenewsAxiomLicence();
+  const QString oldLicenceDir = configuredAxiomLicenceDir();
+
+  maki::IPlugin::settingsChanged(settings);
+  if (!mSetupComplete)
+    return;
+
+  const bool nowAxiom = usesAxiom();
+  if (wasAxiom != nowAxiom)
+  {
+    stopDaemon();
+
+    if (!nowAxiom && mLicenceDialog)
+      delete mLicenceDialog.data();
+
+    configureAxiomLicensing();
+  }
+  else if (nowAxiom && (wasAutoRenew != autoRenewsAxiomLicence() || oldLicenceDir != configuredAxiomLicenceDir()))
+  {
+    configureAxiomLicensing();
+  }
+}
+
+void DezynePlugin::configureAxiomLicensing()
+{
+  if (!mLicenceManager)
+    mLicenceManager = new AxiomLicenceManager(this);
+
+  if (!usesAxiom())
+  {
+    mAxiomExecutable.clear();
+    mLicenceManager->configure({});
+    return;
+  }
+
+  mAxiomExecutable = QStandardPaths::findExecutable("axiom");
+  if (mAxiomExecutable.isEmpty())
+    mAxiomExecutable = "axiom";  // The manager will report FailedToStart.
+
+  const auto directory = configuredAxiomLicenceDir();
+  disconnect(mLicenceManager, &AxiomLicenceManager::finished, this, nullptr);
+  connect(
+    mLicenceManager, &AxiomLicenceManager::finished, this,
+    [this](bool success, const QString& message) {
+      if (!success)
+        showAxiomLicenceDialog();
+    },
+    Qt::SingleShotConnection);
+  mLicenceManager->configure(mAxiomExecutable, autoRenewsAxiomLicence(), directory);
+}
+
+void DezynePlugin::showAxiomLicenceDialog()
+{
+  // Pipeline actions may request the dialog on a worker; invoke this slot
+  // through the plugin object's event loop instead of creating UI there.
+  if (!mSetupComplete || !usesAxiom() || !qobject_cast<QApplication*>(QCoreApplication::instance()) || !mServices || !mServices->ui())
+    return;
+
+  if (!mLicenceManager)
+    configureAxiomLicensing();
+
+  if (!mLicenceDialog)
+    mLicenceDialog = new AxiomLicenceDialog(mLicenceManager);
+
+  if (auto* ui = mServices->ui(); ui)
+    ui->showDialog(mLicenceDialog);
+
+  mLicenceManager->checkLicence();
+}
+
+VoidResult DezynePlugin::checkAxiomLicence()
+{
+  if (!usesAxiom())
+    return VoidResult();
+
+  if (!mLicenceManager)
+    return VoidResult::Failed("No license manager available");
+
+  const auto executable = mAxiomExecutable.isEmpty() ? QStringLiteral("axiom") : mAxiomExecutable;
+  const auto status = mLicenceManager->readStatus(executable);
+  if (status.valid)
+    return VoidResult();
+
+  // Do not block a pipeline waiting for user authentication. Let the user
+  // activate, then rerun the action. Never start a network session implicitly.
+  QMetaObject::invokeMethod(this, &DezynePlugin::showAxiomLicenceDialog, Qt::QueuedConnection);
+  return VoidResult::Failed("Axiom licence check failed: {}. Activate Axiom in the Dezyne plugin and retry.", status.error);
+}
+
+QString DezynePlugin::toolProgram(const QString& name)
+{
+  if (!usesAxiom())
+    return name;
+
+  // Axiom ships ide alongside its CLI. Resolve sibling commands rather than
+  // accidentally running a legacy Dezyne executable elsewhere on PATH.
+  const QFileInfo axiom(mAxiomExecutable);
+  if (axiom.isAbsolute())
+  {
+    QStringList directories{axiom.absolutePath()};
+    const QFileInfo canonical(axiom.canonicalFilePath());
+    if (canonical.isAbsolute() && !directories.contains(canonical.absolutePath()))
+      directories << canonical.absolutePath();
+    if (const auto sibling = QStandardPaths::findExecutable(name, directories); !sibling.isEmpty())
+      return sibling;
+
+    // The distributions supply dzn for compatibility. If omitted, Axiom's
+    // own code command is the supported front end.
+    if (name == "dzn")
+      return mAxiomExecutable;
+#ifdef Q_OS_WIN
+    return axiom.dir().filePath(name + ".exe");
+#else
+    return axiom.dir().filePath(name);
+#endif
+  }
+  return name == "dzn" ? QStringLiteral("axiom") : name;
 }
 
 // =================================================================
@@ -187,6 +370,9 @@ VoidResult DezynePlugin::verify(const maki::PipelineArtifact& artifact, const QD
   if (mServices->document()->getnodes().isEmpty())
     return VoidResult::Failed("Nothing to verify");
 
+  if (auto licence = checkAxiomLicence(); !licence)
+    return VoidResult::Failed(licence.ErrorMessage());
+
   if (!startDaemon())
     return VoidResult::Failed("Failed to setup the daemon");
 
@@ -198,6 +384,13 @@ VoidResult DezynePlugin::verify(const maki::PipelineArtifact& artifact, const QD
     LOG_INFO("Not verifying, no files provided");
     return VoidResult();
   }
+
+  const auto httpPort = getSetting("httpPort");
+  const auto idePort = getSetting("idePort");
+  if (!httpPort || !koda::types::isInteger(httpPort->getType().primitiveKind()))
+    return VoidResult::Failed("Invalid http port: {}", httpPort->getDefaultValue().toReadable());
+  if (!idePort || !koda::types::isInteger(idePort->getType().primitiveKind()))
+    return VoidResult::Failed("Invalid IDE port: {}", httpPort->getDefaultValue().toReadable());
 
   auto taskOnly = getSetting("taskOnly");
   pipeline->startGroup("Verification");
@@ -211,12 +404,19 @@ VoidResult DezynePlugin::verify(const maki::PipelineArtifact& artifact, const QD
       continue;
 
     LOG_DEBUG("Will verify file: {}", f);
-    const QString command = "ide";
+    const QString command = toolProgram("ide");
     QStringList arguments = {"verify", f};
     for (const auto& inc : includeFolders)
       arguments << "-I" << inc;
 
+    // arguments.push_back("--http-port");
+    // arguments.push_back(httpPort->getDefaultValue().toString());
+    // arguments.push_back("--ide-port");
+    // arguments.push_back(idePort->getDefaultValue().toString());
+
     QProcess* generate = new QProcess(this);
+    if (usesAxiom() && mLicenceManager)
+      generate->setProcessEnvironment(mLicenceManager->processEnvironment());
     generate->setProgram(command);
     generate->setArguments(arguments);
 
@@ -245,13 +445,20 @@ VoidResult DezynePlugin::simulate(const maki::PipelineArtifact& artifact)
   if (!artifact.metadata.contains(dezyne::INCLUDES))
     return VoidResult::Failed("No includes provided");
 
+  if (auto licence = checkAxiomLicence(); !licence)
+    return VoidResult::Failed(licence.ErrorMessage());
+
   if (!startDaemon())
     return VoidResult::Failed("Failed to setup the daemon");
 
   const auto modelsFolder = artifact.paths[dezyne::MODEL_DIR].toString();
   const auto sourceFiles = artifact.metadata[dezyne::SOURCES].toStringList();
   const auto includeFolders = artifact.metadata[dezyne::INCLUDES].toStringList();
+  const auto port = getSetting("idePort");
+  if (!port || !koda::types::isInteger(port->getType().primitiveKind()))
+    return VoidResult::Failed("Invalid IDE port configured: {}", port->getDefaultValue().toReadable());
 
+  const auto portValue = port->getDefaultValue().toInt();
   for (const QString& file : sourceFiles)
   {
     if (!file.contains("_task"))
@@ -262,7 +469,8 @@ VoidResult DezynePlugin::simulate(const maki::PipelineArtifact& artifact)
     mSimulator->setWorkingDirectory(modelsFolder);
     mSimulator->setSimulationModel(file);
     mSimulator->setSimulationIncludes(includeFolders);
-    return mSimulator->startSimulation(QUuid::createUuid().toString());
+
+    return mSimulator->startSimulation(portValue, QUuid::createUuid().toString());
   }
 
   return VoidResult();
@@ -349,6 +557,9 @@ Result<maki::PipelineArtifact> DezynePlugin::generateCpp(const maki::PipelineArt
   else if (!artifact.metadata.contains(dezyne::INCLUDES))
     return Result<maki::PipelineArtifact>::Failed("Missing input includes");
 
+  if (auto licence = checkAxiomLicence(); !licence)
+    return Result<maki::PipelineArtifact>::Failed(licence.ErrorMessage());
+
   if (!startDaemon())
     return Result<maki::PipelineArtifact>::Failed("Failed to setup the daemon");
 
@@ -371,7 +582,7 @@ Result<maki::PipelineArtifact> DezynePlugin::generateCpp(const maki::PipelineArt
   {
     auto fullPath = cppOutputFolder.absoluteFilePath(f);
     LOG_INFO("Will generate file: {}", fullPath);
-    const QString command = "dzn";
+    const QString command = toolProgram("dzn");
     QStringList arguments = {
       "code", "-l", "c++", "-o", cppOutputFolder.absolutePath(), fullPath,
     };
@@ -386,6 +597,8 @@ Result<maki::PipelineArtifact> DezynePlugin::generateCpp(const maki::PipelineArt
       arguments << "-I" << inc;
 
     QProcess* generate = new QProcess(this);
+    if (usesAxiom() && mLicenceManager)
+      generate->setProcessEnvironment(mLicenceManager->processEnvironment());
     generate->setProgram(command);
     generate->setArguments(arguments);
 
@@ -420,23 +633,46 @@ bool DezynePlugin::startDaemon()
   if (mDaemon && mDaemon->state() != QProcess::ProcessState::NotRunning)
     return true;
 
+  const auto httpPort = getSetting("httpPort");
+  const auto idePort = getSetting("idePort");
+  if (!httpPort || !koda::types::isInteger(httpPort->getType().primitiveKind()))
+  {
+    LOG_ERROR("Invalid http port: {}", httpPort->getDefaultValue().toReadable());
+    return false;
+  }
+  if (!idePort || !koda::types::isInteger(idePort->getType().primitiveKind()))
+  {
+    LOG_ERROR("Invalid IDE port: {}", idePort->getDefaultValue().toReadable());
+    return false;
+  }
+
   LOG_DEBUG("Setting up daemon");
   stopDaemon();
 
   mDaemon = new QProcess(this);
   connect(mDaemon, &QProcess::started, this, []() { LOG_DEBUG("Process started"); });
-  connect(mDaemon, &QProcess::readyReadStandardOutput, this, [this]() { LOG_DEBUG("{}", mDaemon->readAllStandardOutput().trimmed().toStdString()); });
-  connect(mDaemon, &QProcess::readyReadStandardError, this, [this]() { LOG_DEBUG("{}", mDaemon->readAllStandardError().trimmed().toStdString()); });
+  connect(mDaemon, &QProcess::readyReadStandardOutput, this,
+          [daemon = mDaemon]() { LOG_DEBUG("{}", daemon->readAllStandardOutput().trimmed().toStdString()); });
+  connect(mDaemon, &QProcess::readyReadStandardError, this, [daemon = mDaemon]() { LOG_DEBUG("{}", daemon->readAllStandardError().trimmed().toStdString()); });
   connect(mDaemon, &QProcess::finished, this,
           [](int exitCode, QProcess::ExitStatus status) { LOG_DEBUG("Daemon finished with code {} and status {}", exitCode, (int)status); });
 
   // Non-blocking start
   QStringList arguments = {"daemon"};
-  auto debug = getSetting("debug");
+  const auto debug = getSetting("debug");
+
   if (debug && debug->getValue().toBool())
     arguments.push_back("--debug");
 
-  mDaemon->setProgram("ide");
+  arguments.push_back("--http-port");
+  arguments.push_back(httpPort->getDefaultValue().toString());
+  arguments.push_back("--ide-port");
+  arguments.push_back(idePort->getDefaultValue().toString());
+
+  mDaemon->setProgram(toolProgram("ide"));
+  if (usesAxiom() && mLicenceManager)
+    mDaemon->setProcessEnvironment(mLicenceManager->processEnvironment());
+
   mDaemon->setArguments(arguments);
   mDaemon->start();
 
@@ -445,24 +681,28 @@ bool DezynePlugin::startDaemon()
 
 bool DezynePlugin::stopDaemon()
 {
-  if (!mDaemon)
-    return true;
-
   if (mSimulator)
     mSimulator->stopSimulation();
 
-  bool terminate = true;
-  if (mDaemon->state() != QProcess::NotRunning)
+  if (!mDaemon)
+    return true;
+
+  if (mDaemon->state() == QProcess::NotRunning)
   {
-    mDaemon->terminate();
-    terminate = mDaemon->waitForFinished(1000);
-    if (!terminate)
-    {
-      mDaemon->kill();
-      terminate = mDaemon->waitForFinished();
-    }
+    mDaemon->deleteLater();
+    mDaemon = nullptr;
+    return true;
   }
 
+  mDaemon->terminate();
+  bool terminate = mDaemon->waitForFinished(1000);
+  if (!terminate)
+  {
+    mDaemon->kill();
+    terminate = mDaemon->waitForFinished();
+  }
+
+  mDaemon->deleteLater();
   mDaemon = nullptr;
   return terminate;
 }

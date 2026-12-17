@@ -12,7 +12,7 @@ class DezyneSimulator : public QObject
 public:
   DezyneSimulator(QObject* parent = nullptr);
 
-  VoidResult startSimulation(const QString& id);
+  VoidResult startSimulation(int port, const QString& id);
   void stopSimulation();
 
   void setSimulationModel(const QString& model);

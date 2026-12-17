@@ -1,10 +1,13 @@
 #pragma once
 
+#include <QDialog>
 #include <QObject>
+#include <QPointer>
 
 #include "client/dezyne_simulator.h"
 #include "client/simulation_scene.h"
 #include "iplugin.h"
+#include "licensing/axiom_licence_manager.h"
 #include "pipeline_action.h"
 #include "trace/maki_element_ref.h"
 
@@ -23,6 +26,7 @@ public:
   bool setup() override;
   bool tearDown() override;
   void setHostServices(maki::IHostServices* services) override;
+  void settingsChanged(const QVector<maki::SettingField>& settings) override;
 
   QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
 
@@ -34,8 +38,23 @@ public:
   Result<maki::PipelineArtifact> generateDezyne(const maki::PipelineArtifact& artifact, const QDir& outputFolder, const maki::ValueMap& parameters,
                                                 maki::IPipeline* pipeline);
 
+public slots:
+  // Can also be exposed as a plugin Tool / menu action by the host.
+  void showAxiomLicenceDialog();
+
 private:
   void buildSettings() override;
+  bool usesAxiom() const;
+  bool autoRenewsAxiomLicence() const;
+  QString configuredAxiomLicenceDir() const;
+  void configureAxiomLicensing();
+  VoidResult checkAxiomLicence();
+  QString toolProgram(const QString& name);
+
+  AxiomLicenceManager* mLicenceManager = nullptr;
+  QPointer<QDialog> mLicenceDialog;
+  bool mSetupComplete = false;
+  QString mAxiomExecutable;
 
   // =================================================================
   // Members and methods used in Dezyne simulation

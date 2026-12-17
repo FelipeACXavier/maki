@@ -20,7 +20,7 @@ DezyneSimulator::DezyneSimulator(QObject* parent)
   QObject::connect(mClient, &DezyneClient::messageReceivedJson, this, &DezyneSimulator::onMessageReceived);
 }
 
-VoidResult DezyneSimulator::startSimulation(const QString& id)
+VoidResult DezyneSimulator::startSimulation(int port, const QString& id)
 {
   if (!mClient)
     return VoidResult::Failed("No client available");
@@ -33,10 +33,8 @@ VoidResult DezyneSimulator::startSimulation(const QString& id)
 
   mState = State::Starting;
 
-  // TODO(felaze): Update once the daemon is fixed
   // mSimulationId = id;
-
-  mClient->setUrl(QUrl("ws://localhost:3001"));
+  mClient->setUrl(QUrl(QString("ws://localhost:%1").arg(port)));
   mClient->connectToServer();
 
   return VoidResult();
@@ -50,6 +48,9 @@ void DezyneSimulator::stopSimulation()
 
 void DezyneSimulator::triggerEvent(const QString& eventName)
 {
+  if (mState != State::Running || mSimulationId.isEmpty())
+    return;
+
   QJsonObject object;
   object["type"] = "SEQUENCE_DIAGRAM_EVENT";
   object["simulationId"] = mSimulationId;
@@ -120,8 +121,8 @@ void DezyneSimulator::onMessageReceived(const QJsonObject& obj)
 {
   LOG_DEBUG("Message received");
 
-  // auto pretty = QJsonDocument(obj).toJson(QJsonDocument::Indented);
-  // LOG_DEBUG("Received message: {}", pretty);
+  auto pretty = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+  LOG_DEBUG("Received message: {}", QString(pretty));
 
   if (!obj.contains("type"))
   {
@@ -138,23 +139,37 @@ void DezyneSimulator::onMessageReceived(const QJsonObject& obj)
 
 void DezyneSimulator::handleSimulationStarted(const QJsonObject& obj)
 {
-  if (!obj.contains("success"))
-  {
-    LOG_WARNING("Simulation response does not contain \"success\" field");
+  if (mState != State::Starting)
     return;
-  }
 
-  auto success = obj["success"].toBool();
+  const auto result = obj.value("result").toObject();
+  const bool success = obj.value("success").toBool() && result.value("success").toBool(true);
+
   if (!success)
   {
     mState = State::Idle;
-    LOG_WARNING("Failed to start simulation");
+    mSimulationId.clear();
+
+    LOG_ERROR("Failed to start simulation: {}", result.value("message").toString());
+
+    return;
+  }
+
+  mSimulationId = result.value("simulationId").toString(obj.value("simulationId").toString());
+
+  if (mSimulationId.isEmpty())
+  {
+    mState = State::Idle;
+    LOG_ERROR("Daemon returned no simulation ID");
+    return;
   }
 
   mState = State::Running;
+
   QJsonObject object;
   object["type"] = "REGISTER_SEQUENCE_DIAGRAM_VIEWER";
   object["simulationId"] = mSimulationId;
+
   mClient->sendJson(object);
 
   emit simulationStarted();
