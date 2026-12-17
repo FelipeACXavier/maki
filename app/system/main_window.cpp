@@ -639,7 +639,6 @@ void MainWindow::bind()
     if (mMonitoringServer)
       mMonitoringServer->stop();
 
-    // TODO: This should not clear error messages
     for (const auto& editor : mEditorWorkspace->editors())
     {
       if (!editor)

@@ -339,6 +339,7 @@ VoidResult Pipeline::start(const QString& groupName, bool first)
     mState = State::Running;
   }
 
+  // LOG_DEBUG("Starting pipeline command: {} {}", programName, args.join(' '));
   if (first)
     emit startingPipeline(constructInfo());
 

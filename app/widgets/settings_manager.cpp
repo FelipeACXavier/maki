@@ -174,10 +174,14 @@ void SettingsManager::load()
       const auto currentValue = mSettings.value("value");
       if (currentValue.typeId() == QMetaType::QJsonObject)
         setting.setValue(maki::Value::fromJson(currentValue.toJsonObject()));
+      else
+        LOG_DEBUG("Not enabling value for {} ({}), type: {}", setting.getKey(), info.name, currentValue.typeId());
 
       const auto defaultValue = mSettings.value("defaultValue");
       if (defaultValue.typeId() == QMetaType::QJsonObject)
         setting.setDefaultValue(maki::Value::fromJson(defaultValue.toJsonObject()));
+      else
+        LOG_DEBUG("Not enabling defaultValue for {} ({}), type: {}", setting.getKey(), info.name, defaultValue.typeId());
 
       const auto type = mSettings.value("type");
       if (type.typeId() == QMetaType::QJsonObject)
@@ -186,6 +190,8 @@ void SettingsManager::load()
         if (typeRef.IsSuccess())
           setting.setType(typeRef.Value());
       }
+      else
+        LOG_DEBUG("Not enabling type for {} ({}), type: {}", setting.getKey(), info.name, type.typeId());
 
       const auto metadata = mSettings.value("metadata");
       if (metadata.typeId() == QMetaType::QJsonObject)
@@ -440,8 +446,16 @@ VoidResult SettingsManager::registerSettings(const QString& id, const maki::Plug
       auto current = getSetting(setting.getKey(), existingSettings);
       if (current)
       {
-        LOG_DEBUG("Using existing setting {} from {}", current->getKey(), id);
-        incomingSettings << (*current);
+        if (!current->getType().isValid() || !current->getDefaultValue().isValid())
+        {
+          LOG_WARNING("Setting {} of {} was corrupted, using incoming value", setting.getKey(), existingPlugin->name);
+          incomingSettings << setting;
+        }
+        else
+        {
+          LOG_DEBUG("Using existing setting {} from {}", current->getKey(), id);
+          incomingSettings << (*current);
+        }
       }
       else
       {

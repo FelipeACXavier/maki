@@ -86,6 +86,8 @@ public:
 
   VoidResult registerMissionParameter(const maki::MissionParameter& parameter) override;
 
+  void showDialog(QDialog* dialog) override;
+
   /**
    * @brief Notifies the tab that the application theme has changed.
    *

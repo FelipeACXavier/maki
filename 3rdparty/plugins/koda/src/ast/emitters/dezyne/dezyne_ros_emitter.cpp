@@ -119,7 +119,7 @@ VoidResult RosEmitter::collectCapability(const ir::Component& component)
     Action rosAction;
     for (const auto& event : action.events)
     {
-      LOG_DEBUG("Collecting event {} (type: {}) of {}", event.name, (int)event.kind, cap.name);
+      // LOG_DEBUG("Collecting event {} (type: {}) of {}", event.name, (int)event.kind, cap.name);
       switch (event.kind)
       {
         case ir::EventKind::Trigger:

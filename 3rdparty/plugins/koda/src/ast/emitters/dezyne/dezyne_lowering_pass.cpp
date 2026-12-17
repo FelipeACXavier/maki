@@ -480,7 +480,7 @@ VoidResult LoweringPass::lowerTask(const ir::Component& task)
   out << "  provides iaction api;\n\n";
   out << "  system {\n";
 
-  mModel.print();
+  // mModel.print();
   LOG_DEBUG("Component id: {}", componentId);
   for (const auto& instance : updatedComponent->instances)
   {

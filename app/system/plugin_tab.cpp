@@ -1,5 +1,7 @@
 #include "plugin_tab.h"
 
+#include <QDialog>
+#include <QMainWindow>
 #include <QMenu>
 
 #include "app_configs.h"
@@ -304,6 +306,17 @@ VoidResult PluginTab::registerMissionParameter(const maki::MissionParameter& par
   VoidResult result = VoidResult::Failed("No callback available");
   emit createMissionParameter(parameter, result);
   return result;
+}
+
+void PluginTab::showDialog(QDialog* dialog)
+{
+  if (auto* mainWindow = qobject_cast<QMainWindow*>(parent()))
+  {
+    dialog->setParent(mainWindow, dialog->windowFlags());
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+  }
 }
 
 void PluginTab::addTab(const QString& name, QWidget* tabWidget)
