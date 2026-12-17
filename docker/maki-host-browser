@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+
+set -e
+
+FIFO="/tmp/maki-browser/open-url"
+
+if [[ $# -ne 1 || ! -p "$FIFO" ]]; then
+  exit 1
+fi
+
+timeout 3s bash -c \
+  'printf "%s\n" "$1" > "$2"' \
+  maki-browser "$1" "$FIFO"

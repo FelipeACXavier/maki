@@ -6,14 +6,34 @@ set -e
 # Version configuration - automatically generated
 # VERUM_DEZYNE_VERSION="2.19.2"
 VERUM_DEZYNE_VERSION="2.20.0"
+VERUM_AXIOM_VERSION="1.0.0"
 ARCHITECTURE="x86_64-linux"
+TOOL_NAME="dezyne"
+TOOL_VERSION="$VERUM_DEZYNE_VERSION"
+USING_AXIOM=0
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --axiom)
+      TOOL_VERSION="$VERUM_AXIOM_VERSION"
+      TOOL_NAME="axiom"
+      USING_AXIOM=1
+      shift
+      ;;
+    *)
+      echo "Unknown argument: $1"
+      exit 1
+      ;;
+  esac
+done
 
 # Derived paths based on version
-VERUM_DEZYNE_NAME="verum-dezyne-$VERUM_DEZYNE_VERSION"
+VERUM_DEZYNE_NAME="verum-$TOOL_NAME-$TOOL_VERSION"
 VERUM_DEZYNE_NAME_ARCH="$VERUM_DEZYNE_NAME-$ARCHITECTURE"
 INSTALL_DIR=""
 # This is the old installer
 DEZYNE_INSTALLER_PATH="$VERUM_DEZYNE_NAME_ARCH-installer"
+
 # There are two tar files, one for the installer and an internal one with the actual dezyne package
 INSTALLER_TAR_FILE="$DEZYNE_INSTALLER_PATH.tar.gz"
 TAR_FILE="$HOME/$DEZYNE_INSTALLER_PATH/$VERUM_DEZYNE_NAME_ARCH.tar.gz"
@@ -25,7 +45,7 @@ YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-echo -e "${GREEN}Verum Dezyne $VERUM_DEZYNE_VERSION Installer${NC}"
+echo -e "${GREEN}Verum $TOOL_NAME ($TOOL_VERSION) $VERUM_DEZYNE_VERSION Installer${NC}"
 echo "================================="
 
 # Function to ask user a yes/no question (same as Debian postinst)
@@ -82,7 +102,7 @@ get_install_directory() {
         echo ""
         echo -e "${YELLOW}Installation Directory${NC}"
         echo "Please specify the parent directory where you want to install Verum Dezyne."
-        echo "A 'verum-dezyne-$VERUM_DEZYNE_VERSION' subdirectory will be created inside this path."
+        echo "A 'verum-$TOOL_NAME-$TOOL_VERSION' subdirectory will be created inside this path."
         echo "Press Enter for default location: $HOME"
         echo ""
         read -p "Install directory: " PARENT_DIR
@@ -97,7 +117,7 @@ get_install_directory() {
     PARENT_DIR="${PARENT_DIR/#\~/$HOME}"
 
     # Create the full installation path
-    INSTALL_DIR="$PARENT_DIR/verum-dezyne-$VERUM_DEZYNE_VERSION"
+    INSTALL_DIR="$PARENT_DIR/verum-$TOOL_NAME-$TOOL_VERSION"
 
     echo ""
     echo "Installing to: $INSTALL_DIR"
@@ -118,7 +138,7 @@ create_apparmor_profile() {
 abi <abi/4.0>,
 include <tunables/global>
 
-profile $install_path $install_path/{dzn,dzn-env,guile,ide} flags=(unconfined) {
+profile "$install_path" "$install_path/{dzn,dzn-env,guile,ide,daemon,depyct-ui,axiom}" flags=(unconfined) {
   userns,
 }
 EOF
@@ -420,7 +440,12 @@ main() {
 }
 
 # Get the installer
-wget https://downloads.verum.com/download/verum-dezyne/$INSTALLER_TAR_FILE -O $INSTALLER_TAR_FILE
+if [ $USING_AXIOM -eq 1 ]; then
+    DOWNLOAD_URL=https://downloads.verum.com/download/verum-$TOOL_NAME/$VERUM_DEZYNE_NAME/$INSTALLER_TAR_FILE
+else
+    DOWNLOAD_URL=https://downloads.verum.com/download/verum-$TOOL_NAME/$INSTALLER_TAR_FILE
+fi
+wget -q $DOWNLOAD_URL -O $INSTALLER_TAR_FILE
 
 # Extract the archive
 tar xf $INSTALLER_TAR_FILE -C "$HOME"

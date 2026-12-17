@@ -161,22 +161,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   default-jdk \
   graphviz \
   ffmpeg \
+  xdg-utils \
   && rm -rf /var/lib/apt/lists/*
 
-# Install dezyne
+# Install tooling
 USER ${USERNAME}
-
-WORKDIR ${HOME}
-COPY scripts/install_dezyne.sh ${HOME}/install_dezyne.sh
-RUN ${HOME}/install_dezyne.sh
 
 # Install gf2 for debugging
 RUN git clone https://github.com/nakst/gf.git \
   && cd ${HOME}/gf \
   && ./build.sh
 
-# Install KODA
-USER ${USERNAME}
 WORKDIR ${HOME}
 
 # Install antlr
@@ -199,12 +194,12 @@ RUN cmake --install /tmp/antlr4-build \
  && rm -rf /tmp/antlr4 /tmp/antlr4-build
 
 # Install doxygen
-RUN wget -q "https://sourceforge.net/projects/doxygen/files/rel-${DOXYGEN_VERSION}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz/download" -O /tmp/doxygen.tar.gz \
- && tar -xzf /tmp/doxygen.tar.gz -C /tmp \
- && cp /tmp/doxygen-${DOXYGEN_VERSION}/bin/doxygen /usr/local/bin/doxygen \
- && chmod +x /usr/local/bin/doxygen \
- && rm -rf /tmp/doxygen.tar.gz /tmp/doxygen-${DOXYGEN_VERSION} \
- && doxygen --version
+RUN wget "https://sourceforge.net/projects/doxygen/files/rel-${DOXYGEN_VERSION}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz/download" -O /tmp/doxygen.tar.gz
+RUN tar -xzf /tmp/doxygen.tar.gz -C /tmp
+RUN cp /tmp/doxygen-${DOXYGEN_VERSION}/bin/doxygen /usr/local/bin/doxygen
+RUN chmod +x /usr/local/bin/doxygen
+RUN rm -rf /tmp/doxygen.tar.gz /tmp/doxygen-${DOXYGEN_VERSION}
+RUN doxygen --version
 
 ARG NUXMV_VERSION=2.2.0
 # Install NuXmv
@@ -221,6 +216,23 @@ RUN curl -fsSL \
     && tar -xJf /tmp/nuxmv.tar.xz -C /opt/nuxmv \
     && ln -s "$(find /opt/nuxmv -type f -name nuXmv -print -quit)" /usr/local/bin/nuXmv \
     && rm /tmp/nuxmv.tar.xz
+
+# Install helix
+RUN apt-get update && apt-get install -y software-properties-common \
+    && add-apt-repository -y ppa:maveonair/helix-editor \
+    && apt-get update && apt-get install -y --no-install-recommends \
+    helix \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install dezyne/axiom
+USER ${USERNAME}
+WORKDIR ${HOME}
+COPY scripts/install_dezyne.sh ${HOME}/install_dezyne.sh
+RUN ${HOME}/install_dezyne.sh --axiom
+
+USER root
+COPY docker/maki-host-browser /usr/local/bin/maki-host-browser
+RUN chmod +x /usr/local/bin/maki-host-browser
 
 USER ${USERNAME}
 # -----------------------------------------------------------------------------------------------------------
