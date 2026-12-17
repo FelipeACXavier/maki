@@ -3,9 +3,9 @@
 #include <QObject>
 #include <QPointer>
 
-#include "iplugin.h"
-#include "isettings.h"
 #include "pipeline_action.h"
+#include "plugin/iplugin.h"
+#include "plugin/isettings.h"
 
 namespace maki
 {

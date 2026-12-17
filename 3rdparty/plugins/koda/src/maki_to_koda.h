@@ -11,8 +11,8 @@
 
 #include "ast/ast.h"
 #include "ast/error_listener.h"
-#include "idocument.h"
 #include "mission_parameter.h"
+#include "plugin/idocument.h"
 #include "result.h"
 #include "trace/mapping_writer.h"
 #include "typing/type_registry.h"

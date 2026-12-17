@@ -2,8 +2,8 @@
 
 #include <QObject>
 
-#include "iplugin.h"
 #include "pipeline_action.h"
+#include "plugin/iplugin.h"
 #include "trace/maki_element_ref.h"
 
 namespace maki

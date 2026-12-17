@@ -1,10 +1,10 @@
 #include "host_services.h"
 
 #include "document/save_info.h"
-#include "idocument.h"
-#include "ilogging.h"
-#include "ipipeline.h"
-#include "iui.h"
+#include "plugin/idocument.h"
+#include "plugin/ilogging.h"
+#include "plugin/ipipeline.h"
+#include "plugin/iui.h"
 
 HostServices::HostServices(maki::IPipeline* pipeline, maki::ISettings* settings, const QString& root, QObject* parent)
     : QObject(parent)

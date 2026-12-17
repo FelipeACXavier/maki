@@ -7,7 +7,7 @@
 
 #include "document/save_info.h"
 #include "mission_parameter.h"
-#include "plugin_version.h"
+#include "plugin/plugin_version.h"
 #include "result.h"
 
 class Canvas;

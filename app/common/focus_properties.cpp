@@ -2,6 +2,8 @@
 
 #include <oclero/qlementine.hpp>
 
+#include "control_widget.h"
+
 namespace maki
 {
 FocusProperties FocusProperties::internal()

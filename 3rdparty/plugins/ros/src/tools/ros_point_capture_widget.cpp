@@ -7,8 +7,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
-#include <QHeaderView>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -24,16 +24,15 @@
 #include <QTimer>
 #include <QUuid>
 #include <QVBoxLayout>
-
 #include <cmath>
 #include <initializer_list>
 #include <numbers>
 
-#include "idocument.h"
-#include "ihost_services.h"
-#include "iui.h"
 #include "logging.h"
 #include "mission_parameter.h"
+#include "plugin/idocument.h"
+#include "plugin/ihost_services.h"
+#include "plugin/iui.h"
 #include "typing/helpers.h"
 
 namespace maki
@@ -78,7 +77,7 @@ QString nextName(const IDocument& document, const QString& prefix)
     if (parameter)
       used.insert(parameter->getname());
 
-  for (int i = 1; ; ++i)
+  for (int i = 1;; ++i)
   {
     const QString name = prefix + QString::number(i);
     if (!used.contains(name))
@@ -88,8 +87,7 @@ QString nextName(const IDocument& document, const QString& prefix)
 
 // Verify the actual registered schema, including the inherited Pose fields.
 // Do not insert a partially initialized record if a library is absent or changed.
-bool isRealRecord(const koda::types::TypeRegistry& registry, const koda::types::TypeReference& type,
-                  std::initializer_list<const char*> names)
+bool isRealRecord(const koda::types::TypeRegistry& registry, const koda::types::TypeReference& type, std::initializer_list<const char*> names)
 {
   const auto fields = registry.fieldsOf(type);
   if (fields.size() != names.size())
@@ -119,8 +117,7 @@ bool resolveGoalPose(const IDocument& document, koda::types::TypeReference& type
 
   const auto* position = registry->findField(type, "position");
   const auto* orientation = registry->findField(type, "orientation");
-  return position && orientation &&
-         isRealRecord(*registry, position->type, {"x", "y", "z"}) &&
+  return position && orientation && isRealRecord(*registry, position->type, {"x", "y", "z"}) &&
          isRealRecord(*registry, orientation->type, {"x", "y", "z", "w"});
 }
 }  // namespace
@@ -181,17 +178,12 @@ RosPointCaptureWidget::RosPointCaptureWidget(IHostServices* services, const QStr
 
   connect(mStart, &QPushButton::clicked, this, &RosPointCaptureWidget::startCapture);
   connect(mStop, &QPushButton::clicked, this, &RosPointCaptureWidget::stopCapture);
-  connect(mStartupTimer, &QTimer::timeout, this, [this] {
-    fail(tr("Point capture did not start: %1").arg(errorText(mListenerError, tr("ROS initialization timed out."))));
-  });
+  connect(mStartupTimer, &QTimer::timeout, this,
+          [this] { fail(tr("Point capture did not start: %1").arg(errorText(mListenerError, tr("ROS initialization timed out.")))); });
   connect(mListener, &QProcess::readyReadStandardOutput, this, &RosPointCaptureWidget::readPoints);
-  connect(mListener, &QProcess::readyReadStandardError, this, [this] {
-    appendError(mListenerError, mListener->readAllStandardError());
-  });
+  connect(mListener, &QProcess::readyReadStandardError, this, [this] { appendError(mListenerError, mListener->readAllStandardError()); });
   connect(mRviz, &QProcess::readyReadStandardOutput, this, [this] { mRviz->readAllStandardOutput(); });
-  connect(mRviz, &QProcess::readyReadStandardError, this, [this] {
-    appendError(mRvizError, mRviz->readAllStandardError());
-  });
+  connect(mRviz, &QProcess::readyReadStandardError, this, [this] { appendError(mRvizError, mRviz->readAllStandardError()); });
 
   connect(mRviz, &QProcess::started, this, [this] {
     if (!mActive)
@@ -262,8 +254,7 @@ void RosPointCaptureWidget::startCapture()
     return;
 
   koda::types::TypeReference goalType;
-  if (!mServices || !mServices->ui() || !mServices->document() ||
-      !resolveGoalPose(*mServices->document(), goalType))
+  if (!mServices || !mServices->ui() || !mServices->document() || !resolveGoalPose(*mServices->document(), goalType))
   {
     fail(tr("The robotics::GoalPose type is unavailable or has an incompatible schema. Load the Robotics library."));
     return;
@@ -314,8 +305,7 @@ void RosPointCaptureWidget::startCapture()
 
   // No ROS libraries are linked into Qt for this tool. An event-driven rclpy
   // listener sends one JSON line per click, without parsing ros2 topic echo.
-  const QString command = QStringLiteral(
-      "source \"/opt/ros/${ROS_DISTRO:-humble}/setup.bash\" >&2 && exec python3 -u -c \"$1\" \"$2\"");
+  const QString command = QStringLiteral("source \"/opt/ros/${ROS_DISTRO:-humble}/setup.bash\" >&2 && exec python3 -u -c \"$1\" \"$2\"");
   mListener->setProgram("bash");
   mListener->setArguments({"-c", command, "maki_point_capture", QString::fromUtf8(script.readAll()), mTopic});
   mStartupTimer->start();
@@ -340,13 +330,11 @@ void RosPointCaptureWidget::openRviz()
 
   // With a configured map the helper starts an isolated map server first,
   // then opens RViz. Without one it simply execs RViz against the live map.
-  const QString command = QStringLiteral(
-      "source \"/opt/ros/${ROS_DISTRO:-humble}/setup.bash\" >&2 && "
-      "exec python3 -u -c \"$1\" \"${@:2}\"");
+  const QString command = QStringLiteral("source \"/opt/ros/${ROS_DISTRO:-humble}/setup.bash\" >&2 && "
+                                         "exec python3 -u -c \"$1\" \"${@:2}\"");
   mRviz->setProgram("bash");
-  mRviz->setArguments({"-c", command, "maki_capture_rviz", QString::fromUtf8(session.readAll()),
-                       "--config", mConfigFile, "--map-file", mMapFile, "--point-topic", mTopic,
-                       "--sim-time", mUseSimTime->isChecked() ? "true" : "false"});
+  mRviz->setArguments({"-c", command, "maki_capture_rviz", QString::fromUtf8(session.readAll()), "--config", mConfigFile, "--map-file", mMapFile,
+                       "--point-topic", mTopic, "--sim-time", mUseSimTime->isChecked() ? "true" : "false"});
   mStartupTimer->start();
   mStatus->setText(tr("Opening RViz…"));
   mRviz->start();
@@ -463,11 +451,12 @@ void RosPointCaptureWidget::acceptPoint(const QString& frame, double x, double y
 
   // A navigation goal lies on the map plane. Publish Point has no heading,
   // so use the selected yaw and construct a unit quaternion.
-  parameter.value = Value::createRecord({
-    {"position", Value::createRecord({{"x", Value::createReal(x)}, {"y", Value::createReal(y)}, {"z", Value::createReal(0.0)}})},
-    {"orientation", Value::createRecord({{"x", Value::createReal(0.0)}, {"y", Value::createReal(0.0)},
-                                          {"z", Value::createReal(std::sin(halfYaw))}, {"w", Value::createReal(std::cos(halfYaw))}})}
-  });
+  parameter.value = Value::createRecord(
+    {{"position", Value::createRecord({{"x", Value::createReal(x)}, {"y", Value::createReal(y)}, {"z", Value::createReal(0.0)}})},
+     {"orientation", Value::createRecord({{"x", Value::createReal(0.0)},
+                                          {"y", Value::createReal(0.0)},
+                                          {"z", Value::createReal(std::sin(halfYaw))},
+                                          {"w", Value::createReal(std::cos(halfYaw))}})}});
 
   // QProcess signals execute in this widget's GUI thread. The host can
   // therefore update SaveInfo and the mission-parameter widget synchronously.

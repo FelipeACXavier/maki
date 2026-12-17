@@ -16,7 +16,6 @@
 #include <sys/types.h>
 #endif
 
-#include "ipipeline.h"
 #include "logging.h"
 #include "macros.h"
 #include "result.h"

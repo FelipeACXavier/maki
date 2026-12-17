@@ -1,4 +1,4 @@
-#include "plugin_version.h"
+#include "plugin/plugin_version.h"
 
 #include <QStringList>
 
@@ -26,9 +26,7 @@ PluginVersion PluginVersion::fromString(const QString& s)
 
 bool PluginVersion::operator==(const PluginVersion& other) const
 {
-  return major == other.major &&
-         minor == other.minor &&
-         patch == other.patch;
+  return major == other.major && minor == other.minor && patch == other.patch;
 }
 
 bool PluginVersion::operator!=(const PluginVersion& other) const

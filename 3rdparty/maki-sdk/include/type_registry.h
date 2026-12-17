@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVector>
 
-#include "idocument.h"
+#include "plugin/idocument.h"
 #include "result.h"
 #include "typing/type_registry.h"
 

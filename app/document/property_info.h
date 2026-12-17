@@ -3,8 +3,8 @@
 #include <QJsonObject>
 #include <QList>
 
-#include "idocument.h"
 #include "mission_parameter.h"
+#include "plugin/idocument.h"
 #include "types.h"
 
 class PropertyConfig;

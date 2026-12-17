@@ -5,7 +5,7 @@
 #include <QWidget>
 #include <mutex>
 
-#include "ipipeline.h"
+#include "plugin/ipipeline.h"
 #include "result.h"
 
 /**

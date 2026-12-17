@@ -5,10 +5,10 @@
 #include "actions/generate_cpp.h"
 #include "ast/koda_compiler.h"
 #include "compiler/koda_arduino_plugin.h"
-#include "ilogging.h"
-#include "ipipeline.h"
-#include "isettings.h"
 #include "logging.h"
+#include "plugin/ilogging.h"
+#include "plugin/ipipeline.h"
+#include "plugin/isettings.h"
 
 namespace maki
 {

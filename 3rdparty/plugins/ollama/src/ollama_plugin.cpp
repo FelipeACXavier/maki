@@ -3,12 +3,12 @@
 #include <memory>
 
 #include "actions/explain_action.h"
-#include "ilogging.h"
-#include "ipipeline.h"
-#include "isettings.h"
 #include "logging.h"
 #include "pipeline_action.h"
 #include "pipeline_artifact.h"
+#include "plugin/ilogging.h"
+#include "plugin/ipipeline.h"
+#include "plugin/isettings.h"
 
 namespace maki
 {

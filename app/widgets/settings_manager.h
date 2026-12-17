@@ -6,8 +6,8 @@
 #include <QSettings>
 #include <oclero/qlementine.hpp>
 
-#include "isettings.h"
-#include "plugin_version.h"
+#include "plugin/isettings.h"
+#include "plugin/plugin_version.h"
 #include "settings.h"
 
 namespace Config

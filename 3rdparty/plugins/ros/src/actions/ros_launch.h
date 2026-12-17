@@ -4,11 +4,11 @@
 #include <QStringList>
 #include <QVariantMap>
 
-#include "ipipeline.h"
 #include "koda_generator.h"
 #include "pipeline_action.h"
 #include "pipeline_artifact.h"
 #include "pipeline_context.h"
+#include "plugin/ipipeline.h"
 
 namespace maki
 {

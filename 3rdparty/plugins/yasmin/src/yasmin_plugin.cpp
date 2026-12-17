@@ -10,10 +10,10 @@
 #include "ast/emitters/yasmin/yasmin_emitter.h"
 #include "ast/ir_json.h"
 #include "ast/koda_compiler.h"
-#include "ilogging.h"
-#include "ipipeline.h"
-#include "isettings.h"
 #include "logging.h"
+#include "plugin/ilogging.h"
+#include "plugin/ipipeline.h"
+#include "plugin/isettings.h"
 #include "trace/itraceability_service.h"
 
 namespace maki

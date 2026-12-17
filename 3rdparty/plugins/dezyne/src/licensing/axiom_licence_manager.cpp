@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "logging.h"
+#include "url_helpers.h"
 
 namespace
 {
@@ -678,7 +679,7 @@ void AxiomLicenceManager::authorize()
          QUrlQuery query;
          query.addQueryItem("code", QString::fromLatin1(QUrl::toPercentEncoding(code)));
          login.setQuery(query);
-         if (!QDesktopServices::openUrl(login))
+         if (!maki::openUrl(login))
          {
            finish(false, "Could not open the Verum sign-in page in your browser.");
            return;

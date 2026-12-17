@@ -7,7 +7,7 @@
 #include <QVector>
 #include <memory>
 
-#include "iui.h"
+#include "plugin/iui.h"
 
 struct ComponentTreeModel;
 

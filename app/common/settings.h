@@ -6,8 +6,8 @@
 #include <oclero/qlementine.hpp>
 
 #include "app_paths.h"
-#include "isettings.h"
-#include "plugin_version.h"
+#include "plugin/isettings.h"
+#include "plugin/plugin_version.h"
 
 /**
  * @brief Holds general application settings.

@@ -5,7 +5,6 @@
 #include <QMenu>
 
 #include "app_configs.h"
-#include "iui.h"
 #include "logging.h"
 #include "notifications.h"
 #include "plugin_view.h"

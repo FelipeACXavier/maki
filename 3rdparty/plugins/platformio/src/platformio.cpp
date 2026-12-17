@@ -8,12 +8,12 @@
 #include "actions/build_project.h"
 #include "actions/copy_sources.h"
 #include "actions/create_project.h"
-#include "idocument.h"
-#include "ilogging.h"
-#include "ipipeline.h"
-#include "isettings.h"
-#include "iui.h"
 #include "logging.h"
+#include "plugin/idocument.h"
+#include "plugin/ilogging.h"
+#include "plugin/ipipeline.h"
+#include "plugin/isettings.h"
+#include "plugin/iui.h"
 #include "project_page.h"
 
 namespace maki

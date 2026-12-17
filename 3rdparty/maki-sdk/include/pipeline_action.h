@@ -5,9 +5,9 @@
 #include <QVariantMap>
 
 #include "action_parameter.h"
-#include "ipipeline.h"
 #include "pipeline_artifact.h"
 #include "pipeline_context.h"
+#include "plugin/ipipeline.h"
 #include "result.h"
 
 namespace maki

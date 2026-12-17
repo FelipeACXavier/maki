@@ -8,7 +8,7 @@
 #include <variant>
 #include <vector>
 
-#include "idocument.h"
+#include "plugin/idocument.h"
 #include "typing/type_reference.h"
 
 namespace maki

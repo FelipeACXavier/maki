@@ -5,10 +5,10 @@
 #include <QFileInfo>
 
 #include "common/app_configs.h"
-#include "isettings.h"
 #include "logging.h"
 #include "macros.h"
 #include "oclero/qlementine/style/Theme.hpp"
+#include "plugin/isettings.h"
 #include "result.h"
 #include "type_helpers.h"
 #include "widgets/dialogs/prompt.h"

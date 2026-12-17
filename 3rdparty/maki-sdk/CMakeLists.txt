@@ -11,16 +11,18 @@ include(GNUInstallDirs)
 option(MAKI_WITH_ROS "Enable ROS package discovery" ON)
 
 # ------------------------------------------------------------------------------------------------------------
-find_package(Qt6 ${QT_VERSION} REQUIRED COMPONENTS Core)
+find_package(Qt6 ${QT_VERSION} REQUIRED COMPONENTS Core Gui Widgets)
 
 file(GLOB SOURCES
   "${PROJECT_SOURCE_DIR}/source/*.cpp"
+  "${PROJECT_SOURCE_DIR}/source/plugin/*.cpp"
   "${PROJECT_SOURCE_DIR}/source/typing/*.cpp"
   "${PROJECT_SOURCE_DIR}/source/trace/*.cpp"
 )
 
 file(GLOB HEADERS
   "${PROJECT_SOURCE_DIR}/include/*.h"
+  "${PROJECT_SOURCE_DIR}/source/plugin/*.h"
   "${PROJECT_SOURCE_DIR}/include/typing/*.h"
   "${PROJECT_SOURCE_DIR}/include/trace/*.h"
 )
@@ -44,6 +46,11 @@ target_link_libraries(${PROJECT_NAME}
   Qt6::Widgets
   libcpphelpers
 )
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_package(Qt6 REQUIRED COMPONENTS DBus)
+  target_link_libraries(${PROJECT_NAME} PUBLIC Qt6::DBus)
+endif()
 
 if(MAKI_WITH_ROS)
   find_package(ament_index_cpp QUIET)

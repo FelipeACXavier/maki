@@ -6,9 +6,9 @@
 
 #include "client/dezyne_simulator.h"
 #include "client/simulation_scene.h"
-#include "iplugin.h"
 #include "licensing/axiom_licence_manager.h"
 #include "pipeline_action.h"
+#include "plugin/iplugin.h"
 #include "trace/maki_element_ref.h"
 
 namespace maki

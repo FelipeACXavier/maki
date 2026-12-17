@@ -3,6 +3,7 @@
 #include <QWidget>
 
 #include "control_widget.h"
+#include "simulation_properties.h"
 #include "types.h"
 
 class IDocument;
@@ -14,12 +15,6 @@ class ISettings;
 class IUI;
 class ILogging;
 class ITraceabilityService;
-
-struct SimulationProperties
-{
-  maki::ControlWidget* widget;
-  QColor highlight = QColor();
-};
 
 class IHostServices
 {

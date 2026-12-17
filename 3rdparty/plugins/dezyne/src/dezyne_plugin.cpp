@@ -21,12 +21,12 @@
 #include "client/simulation_scene.h"
 #include "client/svg_tool_button.h"
 #include "constants.h"
-#include "ilogging.h"
-#include "ipipeline.h"
-#include "isettings.h"
 #include "licensing/axiom_licence_dialog.h"
 #include "logging.h"
 #include "mission_parameter.h"
+#include "plugin/ilogging.h"
+#include "plugin/ipipeline.h"
+#include "plugin/isettings.h"
 #include "trace/itraceability_service.h"
 
 static const QString ACCEPT_TEXT = "Accept";

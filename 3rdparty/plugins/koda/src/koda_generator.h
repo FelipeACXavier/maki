@@ -7,9 +7,8 @@
 #include <memory>
 
 #include "ast/ast.h"
-#include "iplugin.h"
-#include "isettings.h"
 #include "pipeline_action.h"
+#include "plugin/iplugin.h"
 
 class INode;
 class IFlow;

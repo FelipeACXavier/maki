@@ -5,6 +5,7 @@ USER="$(id -un)"
 ENABLE_AUDIO=true
 BUILD_MAKI=false
 RUN_MAKI=false
+NO_COLOR=0
 
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
@@ -44,6 +45,29 @@ while [[ $# -gt 0 ]]; do
 done
 
 DOCKER_ARGS=()
+BASE_PATH=$(pwd)
+DOCKER_PATH="/home/$(id -un)/maki"
+
+function run_command()
+{
+  if [[ "${NO_COLOR:-0}" == "1" ]]; then
+    (
+      set -o pipefail
+      "$@" 2>&1 | LC_ALL=C sed -u -E \
+      -e 's|\x1B\[[0-?]*[ -/]*[@-~]||g' \
+      -e "s|$DOCKER_PATH|$BASE_PATH|g"
+    )
+  else
+    "$@"
+  fi
+}
+
+# Enable interactive terminal support when available
+if [[ -t 0 && -t 1 ]]; then
+  DOCKER_ARGS+=(-it)
+else
+  NO_COLOR=1
+fi
 
 # Wayland support
 if [[ -n "${WAYLAND_DISPLAY:-}" ]] && \
@@ -85,41 +109,22 @@ fi
 
 # Desktop integration
 # Host browser integration
-if command -v xdg-open >/dev/null 2>&1; then
-  echo "Host browser integration enabled"
+PROXY_DIR=$(mktemp -d "$XDG_RUNTIME_DIR/maki-dbus.XXXXXX")
 
-  BROWSER_BRIDGE_DIR="$(mktemp -d)"
-  BROWSER_BRIDGE_FIFO="$BROWSER_BRIDGE_DIR/open-url"
+xdg-dbus-proxy \
+  "$DBUS_SESSION_BUS_ADDRESS" \
+  "$PROXY_DIR/bus" \
+  --filter \
+  --talk=org.freedesktop.portal.Desktop &
 
-  mkfifo -m 600 "$BROWSER_BRIDGE_FIFO"
+PROXY_PID=$!
 
-  (
-    exec 3<>"$BROWSER_BRIDGE_FIFO"
+trap 'kill "$PROXY_PID" 2>/dev/null; rm -rf "$PROXY_DIR"' EXIT
 
-    while IFS= read -r url <&3; do
-      # Only accept Verum activation URLs.
-      if [[ "$url" =~ ^https://verum\.com/api/account/login/\?code=[A-Za-z0-9-]+$ ]]; then
-        xdg-open "$url" 3>&- </dev/null >/dev/null 2>&1 &
-      fi
-    done
-  ) &
-
-  BROWSER_BRIDGE_PID=$!
-
-  cleanup_browser_bridge() {
-    kill "$BROWSER_BRIDGE_PID" 2>/dev/null || true
-    wait "$BROWSER_BRIDGE_PID" 2>/dev/null || true
-    rm -f "$BROWSER_BRIDGE_FIFO"
-    rmdir "$BROWSER_BRIDGE_DIR"
-  }
-
-  trap cleanup_browser_bridge EXIT
-
-  DOCKER_ARGS+=(
-    -e BROWSER=/usr/local/bin/maki-host-browser
-    --mount "type=bind,source=$BROWSER_BRIDGE_DIR,target=/tmp/maki-browser"
-  )
-fi
+while [[ ! -S "$PROXY_DIR/bus" ]]; do
+  kill -0 "$PROXY_PID" 2>/dev/null || exit 1
+  sleep 0.1
+done
 
 # GPU acceleration
 if [[ -d /dev/dri ]]; then
@@ -172,12 +177,14 @@ if [[ "$BUILD_MAKI" == true || "$RUN_MAKI" == true ]]; then
 fi
 
 # Start container
-docker run -it --rm \
+run_command docker run --rm \
   --name maki \
   --user "$HOST_UID:$HOST_GID" \
   --net=host \
   --workdir "/home/$USER/maki" \
   -e XDG_RUNTIME_DIR=/tmp/maki-runtime \
+  -v "$PROXY_DIR/bus:/tmp/maki-host-bus" \
+  -e MAKI_HOST_BUS_ADDRESS=unix:path=/tmp/maki-host-bus \
   --tmpfs "/tmp/maki-runtime:rw,uid=$HOST_UID,gid=$HOST_GID,mode=0700" \
   -v "$PWD:/home/$USER/maki:rw" \
   -v "$HOME/ros2_ws:/home/$USER/ros2_ws:rw" \

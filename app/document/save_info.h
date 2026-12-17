@@ -8,7 +8,7 @@
 #include <QVector>
 
 #include "config.h"
-#include "idocument.h"
+#include "plugin/idocument.h"
 
 // Single header for the document stuff
 #include "canvas_info.h"

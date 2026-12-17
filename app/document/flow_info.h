@@ -5,7 +5,7 @@
 
 #include "app_configs.h"
 #include "config.h"
-#include "idocument.h"
+#include "plugin/idocument.h"
 
 class NodeSaveInfo;
 

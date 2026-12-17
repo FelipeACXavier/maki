@@ -1,7 +1,7 @@
 #pragma once
 
-#include "idocument.h"
 #include "mission_parameter.h"
+#include "plugin/idocument.h"
 
 namespace maki
 {

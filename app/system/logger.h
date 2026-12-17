@@ -3,8 +3,8 @@
 #include <QObject>
 #include <QString>
 
-#include "ilogging.h"
 #include "logging.h"
+#include "plugin/ilogging.h"
 
 namespace maki
 {

@@ -3,7 +3,7 @@
 #include <QObject>
 
 #include "focus_properties.h"
-#include "ihost_services.h"
+#include "plugin/ihost_services.h"
 
 namespace maki
 {

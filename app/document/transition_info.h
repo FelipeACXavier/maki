@@ -3,7 +3,7 @@
 #include <QPointF>
 #include <QString>
 
-#include "idocument.h"
+#include "plugin/idocument.h"
 
 class QJsonObject;
 

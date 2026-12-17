@@ -50,6 +50,7 @@
 #include "pipeline/pipeline_graph.h"
 #include "pipeline/plugin_action_registry.h"
 #include "pipeline/plugin_pipeline.h"
+#include "plugin/iplugin.h"
 #include "plugin_manager.h"
 #include "plugin_tab.h"
 #include "plugin_view.h"
@@ -62,6 +63,7 @@
 #include "tutorials/tours/first_tour.h"
 #include "type_registry.h"
 #include "types.h"
+#include "url_helpers.h"
 #include "widgets/controls/capability_call_selector.h"
 #include "widgets/dialogs/prompt.h"
 #include "widgets/dialogs/text_prompt.h"
@@ -479,7 +481,7 @@ void MainWindow::bind()
 
   connect(mActionDocumentation, &QAction::triggered, this, [] {
     if (maki::warningPrompt(tr("Going outside %1").arg(Config::APPLICATION_NAME), tr("This will open the documentation on your default browser. Continue?")))
-      if (!QDesktopServices::openUrl(QUrl(Config::MAKI_WEBSITE)))
+      if (!maki::openUrl(QUrl(Config::MAKI_WEBSITE)))
         NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "Could not open the documentation");
   });
   mActionDocumentation->setShortcut(QKeySequence(Qt::Key_F1));

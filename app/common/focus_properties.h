@@ -1,9 +1,15 @@
 #pragma once
 
-#include "ihost_services.h"
+#include <QColor>
+#include <QString>
+
+#include "plugin/simulation_properties.h"
+#include "types.h"
 
 namespace maki
 {
+
+class ControlWidget;
 
 enum class FocusReason
 {

@@ -10,7 +10,7 @@
 #include <QString>
 
 #include "component_model.h"
-#include "iui.h"
+#include "plugin/iui.h"
 #include "simulation_label_item.h"
 
 class TraceSceneBuilder
@@ -88,11 +88,11 @@ private:
   // Rendering
   qreal renderHeader(QGraphicsScene* scene, const ComponentTreeModel& model, ComponentNode* node, QHash<QString, qreal>& outXByLeafInstance);
 
-  void renderBottomLabels(QGraphicsScene* scene, const ComponentTreeModel& model, const QHash<QString, qreal>& xByLeafInstance,
-                          qreal lineTopY, qreal diagramBottomY, LabelClickHandler clickHandler) const;
+  void renderBottomLabels(QGraphicsScene* scene, const ComponentTreeModel& model, const QHash<QString, qreal>& xByLeafInstance, qreal lineTopY,
+                          qreal diagramBottomY, LabelClickHandler clickHandler) const;
 
-  qreal renderEvents(QGraphicsScene* scene, const ComponentTreeModel& model, const QJsonArray& events,
-                     const QJsonArray& lifelinesJson, const QHash<QString, qreal>& xByLeafInstance, qreal diagramTopY) const;
+  qreal renderEvents(QGraphicsScene* scene, const ComponentTreeModel& model, const QJsonArray& events, const QJsonArray& lifelinesJson,
+                     const QHash<QString, qreal>& xByLeafInstance, qreal diagramTopY) const;
 
   // Helpers
   QColor headerFillForRole(const QString& role, bool isLeaf) const;
