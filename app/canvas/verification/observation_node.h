@@ -24,6 +24,8 @@ protected:
 private:
   EmptySlot* mEmptySlot = nullptr;
   QSvgRenderer* mCapabilityRenderer = nullptr;
+  QString mDefaultName = "";
 
   bool ensureRenderer();
+  QString defaultName() const;
 };

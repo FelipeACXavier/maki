@@ -7,6 +7,7 @@
 #include "config_table.h"
 #include "document/property_info.h"
 #include "keys.h"
+#include "mission_parameter.h"
 #include "style_helpers.h"
 #include "widgets/controls/flow_and_cap_call_selector.h"
 
@@ -15,6 +16,13 @@ ObservationNode::ObservationNode(const QString& id, std::shared_ptr<NodeSaveInfo
     : VerificationNode(id, info, initialPosition, nodeConfig, parent)
 {
   setAcceptHoverEvents(true);
+  if (const auto* prop = getProperty(ConfigKeys::NAME); prop)
+  {
+    const auto value = maki::parameterValue(prop);
+    if (value.isString())
+      mDefaultName = value.toString();
+  }
+
   if (!ensureRenderer())
   {
     mEmptySlot = new EmptySlot(0, this);
@@ -39,6 +47,11 @@ VoidResult ObservationNode::start()
 void ObservationNode::createPorts()
 {
   mPorts[{Constants::MAIN_SUB_FLOW, Types::Port::OUT}] = new PortItem(Types::Port::OUT, this);
+}
+
+QString ObservationNode::defaultName() const
+{
+  return mDefaultName;
 }
 
 void ObservationNode::setProperty(const QString& key, const maki::Value& value)
@@ -99,18 +112,13 @@ bool ObservationNode::ensureRenderer()
       else
         mCapabilityRenderer->load(iconPathFromTheme(config->body.iconPath));
 
-      setProperty("name", maki::Value::createString(QString("%1 %2").arg(nameFromNodeId(componentType), eventName)));
+      setProperty(ConfigKeys::NAME, maki::Value::createString(QString("%1 %2 %3").arg(nameFromNodeId(componentType), eventName, defaultName())));
       return true;
     }
     else
     {
       LOG_DEBUG("No configuration for node: {}", componentType);
-      for (const auto& prop : this->config()->properties)
-        if (prop.id == "name")
-        {
-          setProperty("name", prop.defaultValue);
-          break;
-        }
+      setProperty(ConfigKeys::NAME, maki::Value::createString(defaultName()));
     }
   }
 
