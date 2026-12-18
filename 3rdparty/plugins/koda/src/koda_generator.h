@@ -6,9 +6,9 @@
 #include <QProcess>
 #include <memory>
 
-#include "ast/ast.h"
 #include "pipeline_action.h"
 #include "plugin/iplugin.h"
+#include "plugin/plugin_context.h"
 
 class INode;
 class IFlow;
@@ -26,14 +26,14 @@ class KodaGenerator : public QObject, public maki::IPlugin
   Q_INTERFACES(maki::IPlugin)
 
 public:
-  bool setup() override;
+  bool setup(const maki::PluginContext& context) override;
   bool tearDown() override;
-  void setHostServices(maki::IHostServices* services) override;
-  QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
+
+  QVector<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
 
   Result<maki::PipelineArtifact> generateKoda(const maki::PipelineArtifact& artifact, const maki::ValueMap& parameters, const QDir& outputFolder);
 
 private:
-  void buildSettings() override;
+  void buildSettings(QVector<maki::SettingField>& settings) override;
   void publishErrors(const std::vector<koda::Error>& errors) const;
 };

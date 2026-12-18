@@ -4,7 +4,7 @@
 
 #include "pipeline_action.h"
 #include "plugin/iplugin.h"
-#include "trace/maki_element_ref.h"
+#include "plugin/plugin_context.h"
 
 namespace maki
 {
@@ -18,9 +18,8 @@ class YasminPlugin : public QObject, public maki::IPlugin
 public:
   // =================================================================
   // General plugin methods
-  bool setup() override;
+  bool setup(const maki::PluginContext& context) override;
   bool tearDown() override;
-  void setHostServices(maki::IHostServices* services) override;
 
   QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
 
@@ -28,9 +27,6 @@ public:
   // For the plugin actions
   Result<maki::PipelineArtifact> generate(const maki::PipelineArtifact& artifact, const QDir& outputFolder, const maki::ValueMap& parameters,
                                           maki::IPipeline* pipeline);
-
-private:
-  void buildSettings() override;
 };
 
 }  // namespace maki

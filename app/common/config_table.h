@@ -27,6 +27,7 @@ public:
    * @return VoidResult indicating success or failure of the operation.
    */
   VoidResult add(const QString& key, std::shared_ptr<NodeConfig> value);
+  VoidResult replace(const QString& key, std::shared_ptr<NodeConfig> value);
 
   /**
    * @brief Retrieves a configuration entry from the table.

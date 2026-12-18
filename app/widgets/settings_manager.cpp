@@ -3,15 +3,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QMap>
 
+#include "app_paths.h"
 #include "common/app_configs.h"
 #include "logging.h"
 #include "macros.h"
 #include "oclero/qlementine/style/Theme.hpp"
-#include "plugin/isettings.h"
 #include "result.h"
-#include "type_helpers.h"
-#include "widgets/dialogs/prompt.h"
 
 #define LOAD_SETTING(MEMBER, FIELD, TYPE)                            \
   do                                                                 \
@@ -20,7 +19,7 @@
     if (!tmp##FIELD.isValid())                                       \
     {                                                                \
       LOG_ERROR("Settings are corrupted field is invalid: " #FIELD); \
-      return;                                                        \
+      break;                                                         \
     }                                                                \
     MEMBER.FIELD = tmp##FIELD.to##TYPE();                            \
   } while (false);
@@ -33,10 +32,13 @@
 
 SettingsManager::SettingsManager(oclero::qlementine::ThemeManager* themeManager, QObject* parent)
     : QObject(parent)
-    , mSettings(Config::ORGANIZATION_NAME, Config::APPLICATION_NAME)
+    , mSettingsPath(QDir(AppPaths::userConfigDir()).filePath("settings.ini"))
     , mThemeManager(themeManager)
 {
-  // mAvailableThemes = Config::discoverThemes();
+  if (!QDir().mkpath(AppPaths::userConfigDir()))
+    LOG_WARNING("Could not create MAKI configuration directory");
+
+  LOG_WARN_ON_FAILURE(migrateLegacySettings());
   load();
 }
 
@@ -53,11 +55,6 @@ AppearanceSettings SettingsManager::appearance() const
 GenerationSettings SettingsManager::generation() const
 {
   return mGeneration;
-}
-
-PluginSettings SettingsManager::plugins() const
-{
-  return mPluginSettings;
 }
 
 std::vector<oclero::qlementine::Theme> SettingsManager::availableThemes() const
@@ -82,12 +79,9 @@ void SettingsManager::themeCreated(const QString& themePath)
 
 void SettingsManager::load()
 {
-  if (!QFile(mSettings.fileName()).exists())
-    return;
-
+  QSettings mSettings(mSettingsPath, QSettings::IniFormat);
   LOG_DEBUG("Loading from: {}", mSettings.fileName());
   mSettings.beginGroup("General");
-  LOAD_SETTING(mGeneral, restoreLastSession, Bool);
   LOAD_SETTING(mGeneral, restoreLastSession, Bool);
   LOAD_SETTING(mGeneral, autosaveEnabled, Bool);
   LOAD_SETTING(mGeneral, autosaveIntervalMinutes, Int);
@@ -100,27 +94,23 @@ void SettingsManager::load()
   LOAD_SETTING(mGeneral, recentHistorySize, Int);
   LOAD_SETTING(mGeneral, maximumLogHistory, Int);
   LOAD_SETTING(mGeneral, showWelcomeMessage, Bool);
+  LOAD_SETTING(mGeneral, showCombinedLogs, Bool);
   LOAD_SETTING(mGeneral, showTourOnStart, Bool);
   LOAD_SETTING(mGeneral, language, String);
   LOAD_SETTING(mGeneral, lastOpenFileDir, String);
 
   mSettings.beginGroup("RecentFiles");
-  const QStringList recentFiles = mSettings.childKeys();
-  mGeneral.recentFiles.resize(recentFiles.size());
-  for (const auto& key : recentFiles)
+  // QSettings sorts key strings lexically, so collect numeric indices first.
+  QMap<int, QString> orderedFiles;
+  for (const auto& key : mSettings.childKeys())
   {
     bool ok = false;
-    auto index = key.toInt(&ok);
-    auto file = mSettings.value(key, "").toString();
-    if (!ok || file.isEmpty())
-    {
-      LOG_ERROR("Corrupted save");
-      mGeneral.recentFiles.clear();
-      break;
-    }
-
-    mGeneral.recentFiles[index] = file;
+    const auto index = key.toInt(&ok);
+    const auto file = mSettings.value(key).toString();
+    if (ok && index >= 0 && !file.isEmpty())
+      orderedFiles.insert(index, file);
   }
+  mGeneral.recentFiles = orderedFiles.values();
   mSettings.endGroup();
   mSettings.endGroup();
 
@@ -145,80 +135,15 @@ void SettingsManager::load()
   LOAD_SETTING(mGeneration, focusOnMonitoring, Bool);
   mSettings.endGroup();
 
-  mSettings.beginGroup("Plugins");
-  LOAD_SETTING(mPluginSettings, defaultPlugin, String);
-  LOAD_SETTING(mPluginSettings, showCombinedLogs, Bool);
-  const QStringList pluginGroups = mSettings.childGroups();
-  for (const QString& pg : pluginGroups)
-  {
-    mSettings.beginGroup(pg);
-
-    PluginInfo info;
-    info.name = mSettings.value("name", info.name).toString();
-    info.enabled = mSettings.value("enabled", info.enabled).toBool();
-    info.version = maki::PluginVersion::fromString(mSettings.value("version", "").toString());
-    info.icon = mSettings.value("icon", "").toString();
-    info.registered = false;
-
-    const QStringList settingGroups = mSettings.childGroups();
-    info.settings.resize(settingGroups.size());
-    for (const QString& sg : settingGroups)
-    {
-      mSettings.beginGroup(sg);
-      int index = mSettings.value("index", 0).toInt();
-
-      maki::SettingField setting;
-      setting.setKey(mSettings.value("key", setting.getKey()).toString());
-      setting.setLabel(mSettings.value("label", setting.getLabel()).toString());
-      setting.setDescription(mSettings.value("description", setting.getDescription()).toString());
-      const auto currentValue = mSettings.value("value");
-      if (currentValue.typeId() == QMetaType::QJsonObject)
-        setting.setValue(maki::Value::fromJson(currentValue.toJsonObject()));
-      else
-        LOG_DEBUG("Not enabling value for {} ({}), type: {}", setting.getKey(), info.name, currentValue.typeId());
-
-      const auto defaultValue = mSettings.value("defaultValue");
-      if (defaultValue.typeId() == QMetaType::QJsonObject)
-        setting.setDefaultValue(maki::Value::fromJson(defaultValue.toJsonObject()));
-      else
-        LOG_DEBUG("Not enabling defaultValue for {} ({}), type: {}", setting.getKey(), info.name, defaultValue.typeId());
-
-      const auto type = mSettings.value("type");
-      if (type.typeId() == QMetaType::QJsonObject)
-      {
-        const auto typeRef = maki::typeReferenceFromJson(type.toJsonObject());
-        if (typeRef.IsSuccess())
-          setting.setType(typeRef.Value());
-      }
-      else
-        LOG_DEBUG("Not enabling type for {} ({}), type: {}", setting.getKey(), info.name, type.typeId());
-
-      const auto metadata = mSettings.value("metadata");
-      if (metadata.typeId() == QMetaType::QJsonObject)
-      {
-        const auto value = maki::Value::fromJson(metadata.toJsonObject());
-        if (value.isRecord())
-          setting.setMetadata(value.toRecord());
-      }
-
-      LOG_DEBUG("Adding setting {} ({}) to index {} of {}", setting.getKey(), setting.getValue().toReadable(), index, info.settings.size());
-      info.settings[index] = setting;
-      mSettings.endGroup();  // setting.name
-    }
-    mPluginSettings.plugins[info.name] = info;
-    mSettings.endGroup();  // plugin.name
-  }
-  mSettings.endGroup();
-
   // Make sure the tmps are up to date
   mTmpGeneral = mGeneral;
   mTmpAppearance = mAppearance;
   mTmpGeneration = mGeneration;
-  mTmpPluginSettings = mPluginSettings;
 }
 
-void SettingsManager::save()
+VoidResult SettingsManager::save()
 {
+  QSettings mSettings(mSettingsPath, QSettings::IniFormat);
   mSettings.beginGroup("General");
   SAVE_SETTING(mGeneral, restoreLastSession);
   SAVE_SETTING(mGeneral, autosaveEnabled);
@@ -232,10 +157,12 @@ void SettingsManager::save()
   SAVE_SETTING(mGeneral, recentHistorySize);
   SAVE_SETTING(mGeneral, maximumLogHistory);
   SAVE_SETTING(mGeneral, showWelcomeMessage);
+  SAVE_SETTING(mGeneral, showCombinedLogs);
   SAVE_SETTING(mGeneral, showTourOnStart);
   SAVE_SETTING(mGeneral, language);
   SAVE_SETTING(mGeneral, lastOpenFileDir);
   mSettings.beginGroup("RecentFiles");
+  mSettings.remove(QString());  // Remove obsolete entries when history shrinks.
   for (int i = 0; i < mGeneral.recentFiles.size(); ++i)
     mSettings.setValue(QString("%1").arg(i), mGeneral.recentFiles.at(i));
   mSettings.endGroup();  // RecentFiles
@@ -262,72 +189,36 @@ void SettingsManager::save()
   SAVE_SETTING(mGeneration, focusOnMonitoring);
   mSettings.endGroup();
 
-  mSettings.beginGroup("Plugins");
-  SAVE_SETTING(mPluginSettings, defaultPlugin);
-  SAVE_SETTING(mPluginSettings, showCombinedLogs);
-  for (const auto& plugin : plugins().plugins)
-  {
-    if (!plugin.registered || plugin.name.isEmpty())
-      continue;
-
-    mSettings.beginGroup(plugin.name);
-    mSettings.setValue("name", plugin.name);
-    mSettings.setValue("version", plugin.version.toString());
-    mSettings.setValue("enabled", plugin.enabled);
-    mSettings.setValue("icon", plugin.icon);
-    for (int i = 0; i < plugin.settings.size(); ++i)
-    {
-      const auto setting = plugin.settings.at(i);
-      mSettings.beginGroup(setting.getKey());
-      mSettings.setValue("key", setting.getKey());
-      mSettings.setValue("index", i);
-      mSettings.setValue("label", setting.getLabel());
-      mSettings.setValue("description", setting.getDescription());
-      mSettings.setValue("value", setting.getValue().toJson());
-      mSettings.setValue("defaultValue", setting.getDefaultValue().toJson());
-      mSettings.setValue("metadata", maki::Value::createRecord(setting.getMetadata()).toJson());
-      mSettings.setValue("type", maki::typeReferenceToJson(setting.getType()));
-      mSettings.endGroup();  // setting.key
-    }
-    mSettings.endGroup();  // plugin.name
-  }
-  mSettings.endGroup();  // Plugins
-
   mSettings.sync();
+  if (mSettings.status() != QSettings::NoError)
+    return VoidResult::Failed("Could not save MAKI settings: {}", mSettings.fileName());
+  return VoidResult();
 }
 
-void SettingsManager::applySettings()
+VoidResult SettingsManager::applySettings()
 {
-  bool changed = false;
-  if (mGeneral != mTmpGeneral)
-  {
-    mGeneral = mTmpGeneral;
-    changed = true;
-  }
+  if (!(mGeneral != mTmpGeneral) && !(mGeneration != mTmpGeneration) && !(mAppearance != mTmpAppearance))
+    return VoidResult();
 
-  if (mGeneration != mTmpGeneration)
+  const auto oldGeneral = mGeneral;
+  const auto oldGeneration = mGeneration;
+  const auto oldAppearance = mAppearance;
+  mGeneral = mTmpGeneral;
+  mGeneration = mTmpGeneration;
+  mAppearance = mTmpAppearance;
+  const auto saved = save();
+  if (!saved)
   {
-    mGeneration = mTmpGeneration;
-    changed = true;
+    mGeneral = oldGeneral;
+    mGeneration = oldGeneration;
+    mAppearance = oldAppearance;
+    mTmpGeneral = oldGeneral;
+    mTmpGeneration = oldGeneration;
+    mTmpAppearance = oldAppearance;
+    return saved;
   }
-
-  if (mAppearance != mTmpAppearance)
-  {
-    mAppearance = mTmpAppearance;
-    changed = true;
-  }
-
-  if (mPluginSettings != mTmpPluginSettings)
-  {
-    mPluginSettings = mTmpPluginSettings;
-    changed = true;
-  }
-
-  if (changed)
-  {
-    save();
-    emit settingsChanged();
-  }
+  emit settingsChanged();
+  return VoidResult();
 }
 
 void SettingsManager::setGeneral(const GeneralSettings& s)
@@ -345,11 +236,6 @@ void SettingsManager::setGeneration(const GenerationSettings& s)
   mTmpGeneration = s;
 }
 
-void SettingsManager::setPlugins(const PluginSettings& settings)
-{
-  mTmpPluginSettings = settings;
-}
-
 void SettingsManager::addRecentFile(const QString& s)
 {
   // Check if the file was already added so we fix the order
@@ -357,144 +243,31 @@ void SettingsManager::addRecentFile(const QString& s)
     mTmpGeneral.recentFiles.removeIf([s](const QString& file) { return file == s; });
 
   mTmpGeneral.recentFiles.push_front(s);
-  if (mTmpGeneral.recentFiles.size() >= mTmpGeneral.recentHistorySize)
+  while (mTmpGeneral.recentFiles.size() > qMax(0, mTmpGeneral.recentHistorySize))
     mTmpGeneral.recentFiles.pop_back();
 
-  applySettings();
+  LOG_WARN_ON_FAILURE(applySettings());
 }
 
-void SettingsManager::addPlugin(const PluginInfo& info)
+VoidResult SettingsManager::migrateLegacySettings()
 {
-  mTmpPluginSettings.plugins[info.name] = info;
-}
+  QSettings mSettings(mSettingsPath, QSettings::IniFormat);
+  if (mSettings.value("Migration/legacyImported", false).toBool())
+    return VoidResult();
 
-std::optional<PluginInfo> SettingsManager::getPlugin(const QString& id) const
-{
-  if (plugins().plugins.contains(id))
-    return plugins().plugins[id];
+  QSettings legacy(Config::ORGANIZATION_NAME, Config::APPLICATION_NAME);
+  for (const auto& key : legacy.allKeys())
+    if ((key.startsWith("General/") || key.startsWith("Appearance/") || key.startsWith("Generation/")) && !mSettings.contains(key))
+      mSettings.setValue(key, legacy.value(key));
+  if (legacy.contains("Plugins/showCombinedLogs") && !mSettings.contains("General/showCombinedLogs"))
+    mSettings.setValue("General/showCombinedLogs", legacy.value("Plugins/showCombinedLogs"));
 
-  return std::nullopt;
-}
-
-QVector<maki::SettingField> SettingsManager::getPluginSettings(const QString& id) const
-{
-  auto plugin = getPlugin(id);
-  if (plugin)
-    return plugin->settings;
-
-  return {};
-}
-
-void SettingsManager::cleanPluginSetting(const QString& id)
-{
-  maki::removeIf(mPluginSettings.plugins, [&id](const auto& plugin) { return plugin.name == id; });
-}
-
-VoidResult SettingsManager::registerSettings(const QString& id, const maki::PluginVersion version, const QString& iconPath,
-                                             const QVector<maki::SettingField>& settings)
-{
-  auto getSetting = [](const QString& key, const QVector<maki::SettingField>& existingSettings) {
-    for (const auto& s : existingSettings)
-      if (s.getKey() == key)
-        return std::optional<maki::SettingField>(s);
-
-    return std::optional<maki::SettingField>();
-  };
-
-  QVector<maki::SettingField> incomingSettings = {};
-  auto existingPlugin = getPlugin(id);
-  if (existingPlugin)
-  {
-    LOG_INFO("Registering known plugin settings: {}", existingPlugin->name);
-
-    // Make sure the versions are the same
-    if (existingPlugin->version != version)
-    {
-      const auto message = QString(tr("Current: %1 Incoming: %2")).arg(existingPlugin->version.toString(), version.toString());
-      if (!maki::warningPrompt(tr("Plugin version mismatch. Replace?"), message))
-        return VoidResult();
-
-      // The user confirmed that the version should be replaced
-      LOG_WARNING("Versions are different: {}", message);
-      existingPlugin->version = version;
-    }
-    else
-    {
-      LOG_INFO("Plugin {} versions match: {}", existingPlugin->name, existingPlugin->version.toString());
-    }
-
-    // We need to make sure settings that do not exist are removed
-    auto existingSettings = existingPlugin->settings;
-    for (auto iter = existingSettings.cbegin(); iter != existingSettings.cend();)
-    {
-      auto current = getSetting(iter->getKey(), settings);
-      if (current)
-      {
-        LOG_DEBUG("Setting {} of {} exists, keeping it", iter->getKey(), id);
-        ++iter;
-      }
-      else
-      {
-        LOG_DEBUG("Setting {} from {} was removed", iter->getKey(), id);
-        iter = existingSettings.erase(iter);
-      }
-    }
-
-    // Make sure all incoming settings are present in the manager
-    for (const auto& setting : settings)
-    {
-      auto current = getSetting(setting.getKey(), existingSettings);
-      if (current)
-      {
-        if (!current->getType().isValid() || !current->getDefaultValue().isValid())
-        {
-          LOG_WARNING("Setting {} of {} was corrupted, using incoming value", setting.getKey(), existingPlugin->name);
-          incomingSettings << setting;
-        }
-        else
-        {
-          LOG_DEBUG("Using existing setting {} from {}", current->getKey(), id);
-          incomingSettings << (*current);
-        }
-      }
-      else
-      {
-        LOG_DEBUG("Setting {} from {} was added", setting.getKey(), id);
-        incomingSettings << setting;
-      }
-    }
-
-    // Update the information
-    existingPlugin->version = version;
-    existingPlugin->registered = true;
-    existingPlugin->settings = incomingSettings;
-    existingPlugin->icon = iconPath;
-  }
-  else
-  {
-    existingPlugin = PluginInfo{
-      .name = id,
-      .enabled = true,
-      .version = version,
-      .settings = settings,
-      .icon = iconPath,
-      .registered = true,
-    };
-  }
-
-  // If it is a new plugin, then we must register it
-  LOG_DEBUG("Registering plugin \"{}\" settings", id);
-  LOG_DEBUG("{}", iconPath);
-  addPlugin(*existingPlugin);
-
+  if (legacy.status() != QSettings::NoError)
+    return VoidResult::Failed("Could not read legacy MAKI settings");
+  // Do not delete the old file; the plugin stores migrate separately on discovery.
+  mSettings.setValue("Migration/legacyImported", true);
+  mSettings.sync();
+  if (mSettings.status() != QSettings::NoError)
+    return VoidResult::Failed("Could not migrate MAKI settings");
   return VoidResult();
-}
-
-maki::SettingField SettingsManager::settingFromName(const QVector<maki::SettingField>& settings, const QString& fieldName) const
-{
-  auto setting = maki::findBy(settings, &maki::SettingField::getKey, fieldName);
-  if (setting)
-    return *setting;
-
-  return maki::SettingField{};
 }

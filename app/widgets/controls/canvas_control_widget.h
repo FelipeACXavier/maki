@@ -2,6 +2,7 @@
 
 #include <QColor>
 #include <QGraphicsProxyWidget>
+#include <QPointer>
 #include <functional>
 
 #include "app_configs.h"
@@ -70,7 +71,7 @@ private:
 
   StyledFrame* mFrame = nullptr;
   QHBoxLayout* mFrameLayout = nullptr;
-  maki::ControlWidget* mControls = nullptr;
+  QPointer<maki::ControlWidget> mControls = nullptr;
   CloseButton* mCloseButton = nullptr;
   std::function<void()> mDismissed;
 

@@ -1,42 +1,289 @@
 #include "plugin_tab.h"
 
-#include <QDialog>
-#include <QMainWindow>
+#include <QGraphicsScene>
 #include <QMenu>
+#include <QScopedValueRollback>
+#include <QSet>
+#include <algorithm>
+#include <exception>
+#include <utility>
 
-#include "app_configs.h"
+#include "app_paths.h"
 #include "logging.h"
 #include "notifications.h"
 #include "plugin_view.h"
+#include "widgets/editor/editor_workspace.h"
 
-PluginTab::PluginTab(QMenu* menu, QMenu* toolsMenu, QObject* parent)
+namespace
+{
+QString owned(const QString& text)
+{
+  return QString(text.constData(), text.size());
+}
+
+QString editorId(const QString& kind, const QString& owner, const QString& localId)
+{
+  return "plugin." + kind + "/" + owner + "/" + localId;
+}
+
+// Render plugin-provided QIcon engines/resources into host-owned pixmaps.
+QIcon snapshotIcon(const QIcon& source)
+{
+  if (source.isNull())
+    return QIcon(":/icons/tool-tab.svg");
+  QIcon icon;
+  for (int size : {16, 24, 32, 64})
+    icon.addPixmap(source.pixmap(size, size));
+  return icon;
+}
+}  // namespace
+
+PluginTab::PluginTab(QMenu* menu, QMenu* toolsMenu, maki::EditorWorkspace* workspace, QObject* parent)
     : QObject(parent)
     , mMenu(menu)
     , mToolsMenu(toolsMenu)
+    , mWorkspace(workspace)
 {
 }
 
-void PluginTab::updateScene(const QString& name)
+PluginTab::~PluginTab()
 {
-  if (mTabs.find(name) == mTabs.end())
-    return;
-
-  if (!mTabs[name].callback)
-    return;
-
-  LOG_WARN_ON_FAILURE(mTabs[name].callback(mTabs[name].scene));
-  mTabs[name].view->fitInView(mTabs[name].scene->sceneRect(), Qt::KeepAspectRatio);
+  // PluginManager must shut down before the UI registry is destroyed.
+  Q_ASSERT(mOwners.isEmpty());
 }
 
-void PluginTab::openScene(const QString& name)
+bool PluginTab::isDispatching() const
 {
-  LOG_DEBUG("Opening scene");
+  return mDispatchDepth != 0;
+}
 
-  if (mTabs.find(name) == mTabs.end())
+VoidResult PluginTab::registerContributions(const QString& pluginId, const QString& name, const QVector<maki::plugin::ViewContribution>& views,
+                                            const QVector<maki::plugin::Tool>& tools)
+{
+  if (isDispatching() || mOwners.contains(pluginId))
+    return VoidResult::Failed("UI contributions already active or busy: {}", pluginId);
+  if (!mMenu || !mToolsMenu || !mWorkspace)
+    return VoidResult::Failed("Plugin UI is unavailable");
+
+  QScopedValueRollback<int> dispatch(mDispatchDepth, mDispatchDepth + 1);
+  Owner entry;
+  for (const auto& view : views)
+  {
+    if (!AppPaths::validStorageKey(view.id) || !view.update || entry.views.contains(view.id))
+      return VoidResult::Failed("Invalid or duplicate view '{}'", view.id);
+
+    auto copy = view;
+    copy.id = owned(view.id);
+    copy.name = owned(view.name);
+    const auto key = copy.id;
+    entry.views.insert(key, std::move(copy));
+  }
+
+  for (const auto& tool : tools)
+  {
+    const bool validCallback = std::visit(
+      [](const auto& impl) {
+        if constexpr (requires { impl.create; })
+          return bool(impl.create);
+        else
+          return bool(impl.launch);
+      },
+      tool.implementation);
+    if (!AppPaths::validStorageKey(tool.id) || !validCallback || entry.tools.contains(tool.id))
+      return VoidResult::Failed("Invalid or duplicate tool '{}'", tool.id);
+
+    auto copy = tool;
+    copy.id = owned(tool.id);
+    copy.name = owned(tool.name);
+    copy.description = owned(tool.description);
+    copy.icon = snapshotIcon(tool.icon);
+    const auto key = copy.id;
+    entry.tools.insert(key, std::move(copy));
+  }
+
+  const auto owner = owned(pluginId);
+  mOwners.insert(owner, std::move(entry));
+  auto& registered = mOwners[owner];
+
+  if (!registered.views.isEmpty())
+  {
+    registered.viewsMenu = mMenu->addMenu(owned(name));
+    for (const auto& view : std::as_const(registered.views))
+    {
+      auto* action = registered.viewsMenu->addAction(view.name);
+      const auto key = owner + "/" + view.id;
+      connect(action, &QAction::triggered, this, [this, key] { openScene(key); });
+    }
+  }
+
+  if (!registered.tools.isEmpty())
+  {
+    registered.toolsMenu = mToolsMenu->addMenu(owned(name));
+    for (const auto& tool : std::as_const(registered.tools))
+    {
+      auto* action = registered.toolsMenu->addAction(tool.icon, tool.name);
+      action->setToolTip(tool.description);
+      connect(action, &QAction::triggered, this, [this, owner, id = tool.id] {
+        auto result = openTool(owner, id);
+        if (!result)
+          NOTIFY_WARNING("Plugin tool", "{}", result.ErrorMessage());
+      });
+    }
+  }
+
+  return VoidResult();
+}
+
+void PluginTab::rememberWidget(Owner& owner, QWidget* widget)
+{
+  owner.widgets.erase(std::remove_if(owner.widgets.begin(), owner.widgets.end(), [](const auto& w) { return w.isNull(); }), owner.widgets.end());
+  owner.widgets.append(QPointer<QWidget>(widget));
+}
+
+void PluginTab::openScene(const QString& key)
+{
+  const auto ownerId = key.section('/', 0, 0);
+  const auto localId = key.section('/', 1, 1);
+  if (!mWorkspace || !mOwners.contains(ownerId))
+    return;
+  auto& owner = mOwners[ownerId];
+  if (owner.retiring || !owner.views.contains(localId))
     return;
 
-  auto title = name + " view";
-  emit openView(title, mTabs[name].view);
+  QScopedValueRollback<int> dispatch(mDispatchDepth, mDispatchDepth + 1);
+  const auto id = editorId("view", ownerId, localId);
+  if (mWorkspace->activateEditor(id))
+    return;
+
+  auto* view = new PluginView();
+  view->setScene(new QGraphicsScene(view));
+  rememberWidget(owner, view);
+
+  const auto& contribution = owner.views[localId];
+  if (mWorkspace->addEditor(id, view, contribution.name, QIcon(":/icons/plugin.svg"), true, true) != view)
+  {
+    delete view;
+    return;
+  }
+  updateScene(key);
+}
+
+void PluginTab::updateScene(const QString& key)
+{
+  const auto ownerId = key.section('/', 0, 0);
+  const auto localId = key.section('/', 1, 1);
+  if (!mWorkspace || !mOwners.contains(ownerId))
+    return;
+  auto& owner = mOwners[ownerId];
+  if (owner.retiring || !owner.views.contains(localId))
+    return;
+
+  auto* view = qobject_cast<PluginView*>(mWorkspace->findEditor(editorId("view", ownerId, localId)));
+  if (!view)
+    return;  // A closed view is rebuilt when next opened.
+
+  QScopedValueRollback<int> dispatch(mDispatchDepth, mDispatchDepth + 1);
+  QPointer<PluginView> guard(view);
+  try
+  {
+    auto result = owner.views[localId].update(view->scene());
+    if (!result)
+      LOG_WARNING("{}", result.ErrorMessage());
+    if (guard)
+      guard->fitInView(guard->scene()->sceneRect(), Qt::KeepAspectRatio);
+  } catch (const std::exception& e)
+  {
+    LOG_WARNING("Plugin view '{}' failed: {}", key, e.what());
+  } catch (...)
+  {
+    LOG_WARNING("Plugin view '{}' failed", key);
+  }
+}
+
+VoidResult PluginTab::openTool(const QString& ownerId, const QString& localId)
+{
+  auto it = mOwners.find(ownerId);
+  if (it == mOwners.end() || it->retiring || !it->tools.contains(localId) || !mWorkspace)
+    return VoidResult::Failed("Tool unavailable: {}/{}", ownerId, localId);
+
+  QScopedValueRollback<int> dispatch(mDispatchDepth, mDispatchDepth + 1);
+  const auto& tool = it->tools[localId];
+  try
+  {
+    if (const auto* internal = std::get_if<maki::plugin::Tool::InternalTool>(&tool.implementation))
+    {
+      const auto id = editorId("tool", ownerId, localId);
+      if (mWorkspace->activateEditor(id))
+        return VoidResult();
+
+      // The factory transfers ownership of a fresh widget to the host.
+      auto* widget = internal->create(mWorkspace.data());
+      if (!widget)
+        return VoidResult::Failed("Tool '{}' did not create a widget", localId);
+      rememberWidget(it.value(), widget);
+      if (mWorkspace->addEditor(id, widget, tool.name, tool.icon, true, true) != widget)
+      {
+        delete widget;
+        return VoidResult::Failed("Could not open tool '{}'", localId);
+      }
+      return VoidResult();
+    }
+
+    return std::get<maki::plugin::Tool::ExternalTool>(tool.implementation).launch();
+  } catch (const std::exception& e)
+  {
+    return VoidResult::Failed("Tool '{}' failed: {}", localId, e.what());
+  } catch (...)
+  {
+    return VoidResult::Failed("Tool '{}' failed", localId);
+  }
+}
+
+VoidResult PluginTab::deregisterPlugin(const QString& pluginId)
+{
+  if (isDispatching())
+    return VoidResult::Failed("A plugin UI callback is executing");
+
+  auto it = mOwners.find(pluginId);
+  if (it == mOwners.end())
+    return VoidResult();
+
+  QScopedValueRollback<int> dispatch(mDispatchDepth, mDispatchDepth + 1);
+  it->retiring = true;
+
+  // Destroy menus first: their actions can no longer invoke plugin code.
+  if (it->viewsMenu)
+    delete it->viewsMenu.data();
+  if (it->toolsMenu)
+    delete it->toolsMenu.data();
+
+  for (const auto& widget : std::as_const(it->widgets))
+  {
+    if (!widget)
+      continue;
+    if (mWorkspace)
+    {
+      const auto id = mWorkspace->editorId(widget.data());
+      if (!id.isEmpty() && !mWorkspace->closeEditor(id))
+        return VoidResult::Failed("Could not close plugin editor '{}'", id);
+    }
+    // closeEditor uses deleteLater. Actual destruction must happen now.
+    if (widget)
+      delete widget.data();
+  }
+
+  // Factories and scene callbacks are also destroyed before unloading.
+  mOwners.erase(it);
+  return VoidResult();
+}
+
+void PluginTab::onThemeChanged()
+{
+  QScopedValueRollback<int> dispatch(mDispatchDepth, mDispatchDepth + 1);
+  for (auto owner = mOwners.cbegin(); owner != mOwners.cend(); ++owner)
+    if (!owner->retiring)
+      for (const auto& view : owner->views)
+        updateScene(owner.key() + "/" + view.id);
 }
 
 maki::Theme PluginTab::currentTheme()
@@ -186,153 +433,4 @@ maki::Theme PluginTab::qlementineToMaki(const oclero::qlementine::Theme& theme) 
   vars.palette = theme.palette;
 
   return vars;
-}
-
-void PluginTab::onThemeChanged()
-{
-  for (auto it = mTabs.constBegin(); it != mTabs.constEnd(); ++it)
-    updateScene(it.key());
-}
-
-void PluginTab::registerPlugin(const QString& name, std::function<VoidResult(QGraphicsScene* scene)> callback)
-{
-  if (mTabs.find(name) != mTabs.end())
-  {
-    LOG_WARNING("Plugin already registered, ignoring registration");
-    return;
-  }
-
-  PluginData pd;
-  pd.view = new PluginView();
-  pd.scene = new QGraphicsScene(pd.view);
-  pd.view->setScene(pd.scene);
-  pd.callback = callback;
-  pd.tab = nullptr;
-
-  pd.action = new QAction(tr("Open") + " " + name, mMenu);
-  connect(pd.action, &QAction::triggered, [this, name] { openScene(name); });
-
-  mTabs[name] = pd;
-
-  mMenu->addAction(pd.action);
-}
-
-void PluginTab::deregisterPlugin(const QString& name)
-{
-  // Plugin is not registered
-  auto tab = mTabs.find(name);
-  if (tab == mTabs.end())
-    return;
-
-  // Make sure the tab is not available in the menu
-  mMenu->removeAction(tab->action);
-
-  // Close the tab in case it is open
-  emit closeView(tab->view);
-
-  // Remove the plugin from the list
-  delete tab->view;
-  mTabs.remove(name);
-}
-
-void PluginTab::registerTools(const QString& name, const QVector<maki::Tool>& tools)
-{
-  if (tools.isEmpty())
-    return;
-
-  const auto externalSection = tr("External Tools");
-  auto* section = findToolSection(externalSection);
-  if (!section)
-    mToolsMenu->addSection(externalSection);
-
-  auto* menu = mToolsMenu->addMenu(name);
-  for (const auto& tool : tools)
-  {
-    auto* action = menu->addAction(tool.icon, tool.name);
-    action->setToolTip(tool.description);
-
-    mTools.insert(tool.id, tool);
-
-    connect(action, &QAction::triggered, this, [this, id = tool.id] {
-      auto result = openTool(id);
-      if (!result.IsSuccess())
-        NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "{}", result.ErrorMessage());
-    });
-  }
-}
-
-VoidResult PluginTab::openTool(const QString& id) const
-{
-  const auto it = mTools.constFind(id);
-  if (it == mTools.cend())
-    return VoidResult::Failed("Tool '{}' not found", id);
-
-  const auto& tool = it.value();
-
-  if (const auto* internal = std::get_if<maki::Tool::InternalTool>(&tool.implementation))
-  {
-    if (!internal->create)
-      return VoidResult::Failed("Tool '{}' has no factory", id);
-
-    const QIcon icon = tool.icon.isNull() ? QIcon(":/icons/tool-tab.svg") : tool.icon;
-    emit openInternalToolRequested(tool.id, icon, internal->create);
-
-    return VoidResult();
-  }
-
-  if (const auto* external = std::get_if<maki::Tool::ExternalTool>(&tool.implementation))
-  {
-    if (!external->launch)
-      return VoidResult::Failed("Tool '{}' has no launcher", id);
-
-    return external->launch();
-  }
-
-  return VoidResult::Failed("Unsupported tool '{}'", id);
-}
-
-QAction* PluginTab::findToolSection(const QString& name) const
-{
-  for (auto* action : mToolsMenu->actions())
-    if (action && action->isSeparator() && action->text() == name)
-      return action;
-
-  return nullptr;
-}
-
-VoidResult PluginTab::registerMissionParameter(const maki::MissionParameter& parameter)
-{
-  VoidResult result = VoidResult::Failed("No callback available");
-  emit createMissionParameter(parameter, result);
-  return result;
-}
-
-void PluginTab::showDialog(QDialog* dialog)
-{
-  if (auto* mainWindow = qobject_cast<QMainWindow*>(parent()))
-  {
-    dialog->setParent(mainWindow, dialog->windowFlags());
-    dialog->show();
-    dialog->raise();
-    dialog->activateWindow();
-  }
-}
-
-void PluginTab::addTab(const QString& name, QWidget* tabWidget)
-{
-  auto tab = mTabs.find(name);
-  if (tab == mTabs.end())
-    return;
-
-  tab->tab = tabWidget;
-  emit addBottomTab(name, tabWidget);
-}
-
-void PluginTab::closeTab(const QString& name, QWidget* tabWidget)
-{
-  auto tab = mTabs.find(name);
-  if (tab == mTabs.end())
-    return;
-
-  emit removeBottomTab(tabWidget);
 }

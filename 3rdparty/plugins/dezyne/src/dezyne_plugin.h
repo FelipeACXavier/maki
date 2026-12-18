@@ -9,6 +9,7 @@
 #include "licensing/axiom_licence_manager.h"
 #include "pipeline_action.h"
 #include "plugin/iplugin.h"
+#include "plugin/plugin_context.h"
 #include "trace/maki_element_ref.h"
 
 namespace maki
@@ -23,12 +24,11 @@ class DezynePlugin : public QObject, public maki::IPlugin
 public:
   // =================================================================
   // General plugin methods
-  bool setup() override;
+  bool setup(const maki::PluginContext& context) override;
   bool tearDown() override;
-  void setHostServices(maki::IHostServices* services) override;
   void settingsChanged(const QVector<maki::SettingField>& settings) override;
 
-  QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
+  QVector<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
 
   // =================================================================
   // For the plugin actions
@@ -43,7 +43,7 @@ public slots:
   void showAxiomLicenceDialog();
 
 private:
-  void buildSettings() override;
+  void buildSettings(QVector<maki::SettingField>& settings) override;
   bool usesAxiom() const;
   bool autoRenewsAxiomLicence() const;
   QString configuredAxiomLicenceDir() const;

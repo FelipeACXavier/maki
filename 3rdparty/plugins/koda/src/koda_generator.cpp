@@ -9,7 +9,7 @@
 #include "maki_to_koda.h"
 #include "pipeline_artifact.h"
 #include "plugin/idocument.h"
-#include "plugin/ilogging.h"
+#include "plugin/ilogger.h"
 #include "plugin/ipipeline.h"
 #include "plugin/isettings.h"
 #include "plugin/iui.h"
@@ -17,34 +17,17 @@
 #include "trace/itraceability_service.h"
 #include "typing/type_registry.h"
 
-bool KodaGenerator::setup()
+bool KodaGenerator::setup(const maki::PluginContext& context)
 {
   return true;
 }
 
 bool KodaGenerator::tearDown()
 {
-  if (auto* tab = mServices->ui())
-    tab->deregisterPlugin(languageName());
-
   return true;
 }
 
-void KodaGenerator::setHostServices(maki::IHostServices* services)
-{
-  mServices = services;
-
-  if (auto logger = mServices->logger())
-  {
-    logging::gSourceName = languageName().toStdString();
-    logging::gSilentLog = false;
-    logger->registerPlugin(languageName(), logging::gLogToStream);
-  }
-
-  buildSettings();
-}
-
-QList<std::shared_ptr<maki::IPipelineAction>> KodaGenerator::pipelineActions()
+QVector<std::shared_ptr<maki::IPipelineAction>> KodaGenerator::pipelineActions()
 {
   return {
     std::make_shared<GenerateKodaAction>(this),
@@ -56,8 +39,8 @@ void KodaGenerator::publishErrors(const std::vector<koda::Error>& errors) const
   if (!errors.empty())
   {
     auto firstError = errors.front();
-    if (mServices)
-      mServices->errorOnNode(QString::fromStdString(firstError.nodeId), QString::fromStdString(firstError.flowId), QString::fromStdString(firstError.message));
+    if (auto* srv = services())
+      srv->errorOnNode(QString::fromStdString(firstError.nodeId), QString::fromStdString(firstError.flowId), QString::fromStdString(firstError.message));
   }
 }
 
@@ -66,17 +49,17 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
   if (!outputFolder.exists())
     outputFolder.mkdir(".");
 
-  LOG_DEBUG("Generating Koda files with {} nodes", mServices->document()->getnodes().size());
+  LOG_DEBUG("Generating Koda files with {} nodes", services()->document()->getnodes().size());
   QString code = "";
 
   // Clean before generation
-  const auto* typeRegistry = mServices->document()->getTypesRegistry();
+  const auto* typeRegistry = services()->document()->getTypesRegistry();
 
   auto makiAstWriter = std::make_shared<maki::trace::MappingWriter>("KODA", "maki", "maki.nodes", "KODA", "koda.ast");
 
   koda::MakiToKoda makiToKoda(typeRegistry, makiAstWriter);
-  const auto missionParameters = mServices->document()->getparameters();
-  auto generated = makiToKoda.generate(mServices->document(), missionParameters);
+  const auto missionParameters = services()->document()->getparameters();
+  auto generated = makiToKoda.generate(services()->document(), missionParameters);
   publishErrors(makiToKoda.getErrors());
   if (!generated)
     return Result<maki::PipelineArtifact>::Failed(generated.ErrorMessage());
@@ -84,7 +67,7 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
   if (const auto* mapping = makiAstWriter->mapping())
   {
     mapping->print();
-    if (const auto* traceability = mServices->traceability())
+    if (const auto* traceability = services()->traceability())
       RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
   }
 
@@ -102,7 +85,7 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
 
   koda::CompilerOptions options;
   options.ast = std::make_shared<koda::System>(makiToKoda.getAST());
-  options.typeRegistry = std::make_shared<koda::types::TypeRegistry>(*mServices->document()->getTypesRegistry());
+  options.typeRegistry = std::make_shared<koda::types::TypeRegistry>(*services()->document()->getTypesRegistry());
   options.inputFile = fileName.toStdString();
   if (parameters.contains("Verbose") && parameters.at("Verbose").toBool())
     options.verbose = 3;
@@ -113,7 +96,7 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
   RETURN_ON_FAILURE_AS(compiler.generate(), maki::PipelineArtifact);
 
   if (const auto* mapping = options.mappingWriter->mapping())
-    if (const auto* traceability = mServices->traceability())
+    if (const auto* traceability = services()->traceability())
       RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
 
   // Serialize it
@@ -142,7 +125,7 @@ Result<maki::PipelineArtifact> KodaGenerator::generateKoda(const maki::PipelineA
   return output;
 }
 
-void KodaGenerator::buildSettings()
+void KodaGenerator::buildSettings(QVector<maki::SettingField>& settings)
 {
   // maki::SettingField testSetting;
   // testSetting.setKey("testSetting");

@@ -26,13 +26,14 @@ class NotificationManager;
 class PluginTab;
 class PluginView;
 class QPlainTextEdit;
-class Logger;
 class LanguageManager;
 class EdgeRouter;
 class DraggableItem;
 class LibraryContainer;
 class ITour;
 class BreadcrumbWidget;
+class DocumentService;
+class PluginActionPalette;
 
 struct DocumentEvent;
 template <typename Event>
@@ -109,15 +110,16 @@ private:
   std::shared_ptr<LanguageManager> mLanguageManager;                   /// Language manager shared pointer.
   std::shared_ptr<EventDispatcher<DocumentEvent>> mDocumentScheduler;  /// Language manager shared pointer.
   std::shared_ptr<maki::TraceabilityService> mTraceabilityService;
+  std::shared_ptr<DocumentService> mDocumentService;
 
   Pipeline* mPipeline = nullptr;                        /// Pointer to the pipeline.
   HostServices* mHostServices = nullptr;                /// Pointer to the host services.
   Canvas* mActiveCanvas = nullptr;                      /// Pointer to the active canvas.
   PluginTab* mPluginTab = nullptr;                      /// Pointer to the plugin tab.
   NotificationManager* mNotificationManager = nullptr;  /// Pointer to the notification manager.
-  Logger* mLogger = nullptr;                            /// Pointer to the logger.
   maki::PluginPipeline* mPluginPipeline = nullptr;
   maki::IExecutionReceiver* mMonitoringServer = nullptr;
+  PluginActionPalette* mPluginPalette = nullptr;
 
   oclero::qlementine::ThemeManager* mThemeManager;  /// Pointer to the theme manager.
 

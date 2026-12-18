@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 
 QString AppPaths::appDir()
@@ -13,6 +14,19 @@ QString AppPaths::appDir()
 QString AppPaths::userDataDir()
 {
   return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+}
+
+QString AppPaths::userConfigDir()
+{
+  return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+}
+
+bool AppPaths::validStorageKey(const QString& key)
+{
+  static const QRegularExpression pattern(QStringLiteral("\\A[A-Za-z0-9][A-Za-z0-9_.-]*\\z"));
+  // Avoid reserved DOS device names as well as paths and separators.
+  static const QRegularExpression reserved(QStringLiteral("\\A(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\\.|\\z)"), QRegularExpression::CaseInsensitiveOption);
+  return pattern.match(key).hasMatch() && !key.endsWith('.') && !reserved.match(key).hasMatch();
 }
 
 QString AppPaths::userPluginDir()

@@ -1,517 +1,706 @@
 #include "plugin_manager.h"
 
-#include <QApplication>
-#include <QComboBox>
 #include <QDir>
-#include <QMenu>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QLibrary>
 #include <QPluginLoader>
-#include <QProcess>
-#include <QProgressBar>
+#include <QPointer>
+#include <QScopedValueRollback>
+#include <QThread>
 #include <QTimer>
-#include <QVBoxLayout>
-#include <oclero/qlementine/widgets/Label.hpp>
+#include <algorithm>
+#include <exception>
+#include <utility>
 
 #include "app_paths.h"
-#include "host_services.h"
 #include "logging.h"
-#include "macros.h"
-#include "notifications.h"
+#include "pipeline/pipeline.h"
 #include "pipeline/plugin_action_registry.h"
-#include "result.h"
+#include "pipeline/plugin_pipeline.h"
+#include "plugin/ihost_services.h"
+#include "plugin/iplugin.h"
+#include "plugin_action_palette.h"
+#include "plugin_tab.h"
 
-// Include after the rest to avoid conflicts
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
 
-PluginManager::PluginManager(Pipeline* pipeline, QObject* parent)
-    : QObject(parent)
-    , mPlugin{nullptr}
-    , mPipeline(pipeline)
-    , mIsRunning(false)
+struct PluginManager::Record
 {
-  connect(mPipeline, &Pipeline::finishedLast, this, [this](const Pipeline::Info& info, int exitCode, const QString& message) {
-    if (!mIsRunning)
-      return;
+  maki::Manifest manifest;
+  State state = State::Unloaded;
+  QString error;
+  bool nativeUnload = false;
 
-    mInfo = info;
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Installation Progress", progressContent());
+  // Destruction order is intentional: loader before services.
+  std::unique_ptr<maki::IHostServices> services;
+  std::unique_ptr<QPluginLoader> loader;
+  QPointer<QObject> object;
+  maki::IPlugin* plugin = nullptr;
+  bool setupEntered = false;
+  bool uiReleased = false;
+  bool teardownDone = false;
 
-    // Send an empty content so the widget is cleared
-    NOTIFY_LONG_INFO(mProgressId, "Installation Progress", nullptr);
-    mProgressId.clear();
-    mIsRunning = false;
-  });
-  connect(mPipeline, &Pipeline::errorOccurred, this, [this](const Pipeline::Info& info, QProcess::ProcessError /* error */, const QString& message) {
-    if (!mIsRunning)
-      return;
+#ifdef Q_OS_WIN
+  DLL_DIRECTORY_COOKIE dllCookie = nullptr;
+#endif
+};
 
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Installation Progress", progressContent());
-    NOTIFY_ERROR("Plugin installation", "Error occurred: {} ", message.toStdString());
-    mProgressId.clear();
-    mIsRunning = false;
-  });
-  connect(mPipeline, &Pipeline::startingPipeline, this, [this](const Pipeline::Info& info) {
-    if (!mIsRunning)
-      return;
-
-    mInfo = info;
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Installation Progress", progressContent());
-  });
-  connect(mPipeline, &Pipeline::startingGroup, this, [this](const Pipeline::Info& info, const QString& groupName) {
-    if (!mIsRunning)
-      return;
-
-    mInfo = info;
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Installation Progress", progressContent());
-  });
-  connect(mPipeline, &Pipeline::processStarted, this, [this](const Pipeline::Info& info, const QString& /* process */, const QStringList& /* arguments */) {
-    if (!mIsRunning)
-      return;
-
-    mInfo = info;
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Installation Progress", progressContent());
-  });
-  connect(mPipeline, &Pipeline::finishedGroup, this, [this](const Pipeline::Info& info, const QString& groupName, int exitCode, const QString& message) {
-    if (!mIsRunning)
-      return;
-
-    mInfo = info;
-    mProgressId = NOTIFY_LONG_INFO(mProgressId, "Installation Progress", progressContent());
-  });
+PluginManager::PluginManager(maki::PluginPipeline& pipeline, PluginTab& tabs, PluginActionPalette& palette, HostBindings bindings, QObject* parent)
+    : QObject(parent)
+    , mPluginSettings(QDir(AppPaths::userConfigDir()))
+    , mPluginStatus(QDir(AppPaths::userConfigDir()))
+    , mPipeline(pipeline)
+    , mTabs(tabs)
+    , mPalette(palette)
+    , mBindings(std::move(bindings))
+{
+  connect(&mPipeline, &maki::PluginPipeline::pipelineFinished, this, [this] { scheduleInstall(); }, Qt::QueuedConnection);
 }
 
 PluginManager::~PluginManager()
 {
-  for (const auto& plugin : mPlugins)
-    plugin.plugin->tearDown();
-
-  mPlugin = nullptr;
+  // Fail closed rather than silently destroying a facade that a live plugin
+  // still references. MainWindow should call shutdown before destroying UI
+  // and handle a failure (e.g. reject closing until workers have stopped).
+  const auto result = shutdown();
+  if (!result)
+    qFatal("PluginManager destroyed without safe shutdown: %s", result.ErrorMessage().c_str());
 }
 
-VoidResult PluginManager::start(const PluginSettings& settings, HostServices* services)
+PluginSettingsStore& PluginManager::pluginSettings()
 {
+  return mPluginSettings;
+}
+
+PluginStatusStore& PluginManager::pluginStatus()
+{
+  return mPluginStatus;
+}
+
+PluginManager::Record* PluginManager::record(const QString& id) const
+{
+  const auto it = mRecords.find(id);
+  return it == mRecords.end() ? nullptr : it->second.get();
+}
+
+maki::IPlugin* PluginManager::plugin(const QString& id) const
+{
+  const auto* entry = record(id);
+  return entry && entry->state == State::Loaded ? entry->plugin : nullptr;
+}
+
+QVector<PluginManager::PluginInfo> PluginManager::plugins() const
+{
+  QVector<PluginInfo> result;
+  result.reserve(mRecords.size());
+  for (const auto& [id, entry] : mRecords)
+    result.append(PluginInfo{entry->manifest, entry->state, mPluginStatus.isEnabled(id), entry->nativeUnload, entry->error});
+  return result;
+}
+
+VoidResult PluginManager::checkIdle() const
+{
+  if (QThread::currentThread() != thread())
+    return VoidResult::Failed("Plugin lifecycle operations require the GUI thread");
+  if (mTransition || mStopping || mTabs.isDispatching())
+    return VoidResult::Failed("Plugin lifecycle is busy");
+  if (mPipeline.isRunning())
+    return VoidResult::Failed("Finish the generation pipeline before changing plugins");
+  return VoidResult();
+}
+
+void PluginManager::setState(Record& entry, State state, const QString& error)
+{
+  entry.state = state;
+  entry.error = QString(error.constData(), error.size());
+  emit stateChanged(entry.manifest.id, state);
+}
+
+VoidResult PluginManager::reportFailure(Record& entry, const std::string& error, State state)
+{
+  const auto message = QString::fromStdString(error);
+  setState(entry, state, message);
+  emit pluginError(entry.manifest.id, message);
+  return VoidResult::Failed(error);
+}
+
+Result<PluginManager::Discovery> PluginManager::readManifest(const QString& directory) const
+{
+  QFile file(QDir(directory).filePath("plugin.json"));
+  if (!file.open(QIODevice::ReadOnly))
+    return Result<Discovery>::Failed("No readable plugin.json in {}", directory);
+
+  QJsonParseError error;
+  const auto doc = QJsonDocument::fromJson(file.readAll(), &error);
+  if (error.error != QJsonParseError::NoError || !doc.isObject())
+    return Result<Discovery>::Failed("Invalid plugin manifest in {}", directory);
+
+  const auto object = doc.object();
+  auto manifest = maki::Manifest::fromJson(QDir(directory).absolutePath(), object);
+  if (!AppPaths::validStorageKey(manifest.id) || manifest.name.trimmed().isEmpty() || manifest.version.trimmed().isEmpty() ||
+      manifest.entryPoint.trimmed().isEmpty())
+    return Result<Discovery>::Failed("Incomplete or invalid plugin manifest in {}", directory);
+
+  // Default: safely reset the Qt plugin instance, keeping its binary mapped.
+  // Opt in only after auditing all Qt metatypes, callbacks and library objects.
+  return Discovery{std::move(manifest), object.value("hotUnload").toBool(false)};
+}
+
+VoidResult PluginManager::discover()
+{
+  RETURN_ON_FAILURE(checkIdle());
+  QScopedValueRollback<bool> transition(mTransition, true);
+
   for (const auto& path : AppPaths::pluginSearchPaths())
   {
-    QDir pluginParentDir(path);
-    LOG_DEBUG("Plugin search path: {}", pluginParentDir.absolutePath());
-    for (const auto& subFolder : pluginParentDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
+    QDir search(path);
+    for (const auto& directory : search.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
     {
-      QDir pluginsDir(pluginParentDir.absoluteFilePath(subFolder));
+      const QString root = search.absoluteFilePath(directory);
+      if (!QFileInfo::exists(QDir(root).filePath("plugin.json")))
+        continue;
 
-      LOG_DEBUG("Loading plugins from {}", pluginsDir.path());
-      auto manifestResult = getPluginManifest(pluginsDir);
-      if (!manifestResult)
+      auto discovered = readManifest(root);
+      if (!discovered)
       {
-        LOG_DEBUG(manifestResult.ErrorMessage());
+        LOG_WARNING("{}", discovered.ErrorMessage());
         continue;
       }
 
-      maki::Manifest manifest = manifestResult.Value();
-      auto status = settings.pluginStatus(manifest.name);
-      if (status == PluginSettings::Status::Disabled)
+      auto info = discovered.Value();
+      const auto duplicate = std::find_if(mRecords.cbegin(), mRecords.cend(),
+                                          [&](const auto& pair) { return pair.first.compare(info.manifest.id, Qt::CaseInsensitive) == 0; });
+      if (duplicate != mRecords.cend())
       {
-        LOG_DEBUG("Not loading plugin: {}, it is disabled", manifest.name);
+        if (duplicate->second->manifest.pluginRoot != info.manifest.pluginRoot)
+          LOG_WARNING("Ignoring duplicate plugin '{}' from {}", info.manifest.id, root);
         continue;
       }
 
-      auto loaded = loadPlugin(pluginsDir, manifest, services, status);
-      if (!loaded)
-        NOTIFY_WARNING("Plugin system", loaded.ErrorMessage());
-    }
-  }
-
-  // Clean plugins from the settings
-  QStringList availablePlugins = {};
-  for (const auto& plugin : mPlugins)
-    availablePlugins << plugin.plugin->languageName();
-
-  emit cleanStalePlugins(availablePlugins);
-
-  if (mPlugins.isEmpty())
-  {
-    LOG_DEBUG("No plugins to load");
-    return VoidResult();
-  }
-
-  // Try setting the config plugin, otherwise just try the first
-  if (setPlugin(settings.defaultPlugin) || setPlugin(mPlugins.front().plugin->languageName()))
-  {
-    if (currentPlugin())
-      LOG_DEBUG("Starting with plugin: {}", currentPlugin()->languageName());
-  }
-
-  if (mPipeline->size() > 0)
-  {
-    LOG_DEBUG("There are installation steps needed");
-    QTimer::singleShot(0, this, [this] {
-      auto result = mPipeline->start();
-      if (!result.IsSuccess())
+      auto schema = mPluginSettings.discover(info.manifest);
+      if (!schema)
       {
-        LOG_WARNING(result.ErrorMessage());
-        return;
+        LOG_WARNING("{}", schema.ErrorMessage());
+        continue;
       }
+      auto status = mPluginStatus.importLegacy(info.manifest.id, info.manifest.name);
+      if (!status)
+        LOG_WARNING("{}", status.ErrorMessage());
 
-      mIsRunning = true;
-    });
+      auto entry = std::make_unique<Record>();
+      entry->manifest = std::move(info.manifest);
+      entry->nativeUnload = info.nativeUnload;
+      const auto id = entry->manifest.id;
+      mRecords.emplace(id, std::move(entry));
+      emit pluginDiscovered(id);
+    }
   }
 
   return VoidResult();
 }
 
-VoidResult PluginManager::loadPlugin(const QDir& pluginDir, const maki::Manifest& manifest, HostServices* services, PluginSettings::Status status)
+VoidResult PluginManager::start()
 {
-  if (manifest.entryPoint.isEmpty())
-    return VoidResult::Failed("No entry point defined in manifest");
-
-  auto pluginName = manifest.name;
-  auto pluginPath = manifest.pluginPath();
-
-  LOG_DEBUG("Loading plugin: {} from {} with status: {}", pluginName, pluginPath, (int)status);
-  const auto* exists = pluginByLanguage(pluginName);
-  if (exists != nullptr)
-    return VoidResult::Failed("Plugin {} ({}) already exists", pluginName, pluginPath);
-
-  RETURN_ON_FAILURE(loadPluginLibraryDir(manifest));
-
-  // If it is the first time we are seeing this plugin, then we might need to install it
-  if (status == PluginSettings::Status::Unknown)
-    RETURN_ON_FAILURE(installPlugin(manifest));
-
-  auto loader = QSharedPointer<QPluginLoader>::create(pluginPath);
-#ifdef DEV_BUILD
-  loader->setLoadHints(QLibrary::LoadHints{});
-#endif
-  if (!loader->load())
-    return VoidResult::Failed("Loader: {} - {}", loader->errorString(), pluginPath);
-
-  QObject* plugin = loader->instance();
-  if (!plugin)
-    return VoidResult::Failed("Failed to load plugin: {}", loader->errorString());
-
-  auto* codeGen = qobject_cast<maki::IPlugin*>(plugin);
-  if (!codeGen)
-    return VoidResult::Failed("Plugin: '{}' does not adhere to maki::IPlugin", pluginPath);
-
-  codeGen->setManifest(manifest);
-  codeGen->setHostServices(services);
-
-  QDir assets = QDir(pluginDir.absoluteFilePath("assets"));
-  LOG_DEBUG("Using asset path: {}", assets.absolutePath());
-  if (assets.exists())
-    codeGen->setAssetDir(assets);
-
-  if (!codeGen->setup())
-    return VoidResult::Failed("Could not setup plugin");
-
-  mPlugins.append({loader, codeGen});
-  LOG_DEBUG("Loaded plugin for language: {}", pluginName);
-
-  emit pluginAdded(mPlugins.last());
-
-  return VoidResult();
-}
-
-Result<maki::Manifest> PluginManager::getPluginManifest(const QDir& path) const
-{
-  auto manifestFiles = path.entryList({"plugin.json"}, QDir::Files);
-  if (manifestFiles.isEmpty())
-    return Result<maki::Manifest>::Failed("No manifest available");
-
-  if (manifestFiles.size() != 1)
-    return Result<maki::Manifest>::Failed("Plugin folder has more than one manifest");
-
-  auto fileName = path.absoluteFilePath(manifestFiles.at(0));
-  auto manifestJSON = JSON::fromFile(fileName);
-  if (!manifestJSON.IsSuccess())
-    return Result<maki::Manifest>::Failed("Failed to parse manifest: {}", manifestJSON.ErrorMessage());
-
-  auto data = manifestJSON.Value();
-  return maki::Manifest::fromJson(path.absolutePath(), data);
-}
-
-bool PluginManager::setPlugin(const QString& language)
-{
-  auto plugin = pluginByLanguage(language);
-  if (plugin == nullptr)
+  RETURN_ON_FAILURE(discover());
+  QStringList failures;
+  for (const auto& info : plugins())
   {
-    LOG_TRACE("Trying to set plugin that doesn't exist: " + language.toStdString());
-    return false;
-  }
-
-  if (mPlugin)
-  {
-    // No need to set the same plugin again...
-    if (mPlugin->languageName() == language)
-    {
-      LOG_TRACE("Plugin {} already set", language);
-      return false;
-    }
-
-    mPlugin->tearDown();
-  }
-
-  mPlugin = plugin;
-
-  LOG_DEBUG("Setting plugin: {}", language);
-  return plugin->setup();
-}
-
-maki::IPlugin* PluginManager::currentPlugin() const
-{
-  return mPipeline && mPipeline->isRunning() ? nullptr : mPlugin;
-}
-
-maki::IPlugin* PluginManager::pluginByLanguage(const QString& language) const
-{
-  auto existing = maki::findIf(mPlugins, [&language](const auto& opt) { return opt.plugin->languageName() == language; });
-  if (existing)
-    return existing->plugin;
-
-  return nullptr;
-}
-
-VoidResult PluginManager::loadPluginLibraryDir(const maki::Manifest& manifest)
-{
-  if (manifest.libs.isEmpty())
-    return VoidResult();
-
-#ifdef Q_OS_WIN
-  const auto pluginDir = QFileInfo(manifest.pluginPath()).absolutePath();
-  LOG_DEBUG("Adding DLL path: {}", pluginDir);
-  DLL_DIRECTORY_COOKIE cookie = AddDllDirectory(reinterpret_cast<LPCWSTR>(pluginDir.utf16()));
-  if (!cookie)
-    return VoidResult::Failed("Failed to add DLL directory: {}", pluginDir.toStdString());
-
-  // const QString pluginDir = QFileInfo(manifest.path).absolutePath();
-  // LOG_DEBUG("Adding DLL path to PATH: {}", pluginDir);
-
-  // QString path = qEnvironmentVariable("PATH");
-  // const QString normalisedPluginDir = QDir(pluginDir).absolutePath();
-
-  // const QStringList parts = path.split(';', Qt::SkipEmptyParts);
-  // bool alreadyPresent = false;
-  // for (const QString& part : parts)
-  // {
-  //   if (QDir(part).absolutePath().compare(normalisedPluginDir, Qt::CaseInsensitive) == 0)
-  //   {
-  //     alreadyPresent = true;
-  //     break;
-  //   }
-  // }
-
-  // if (!alreadyPresent)
-  //   qputenv("PATH", (normalisedPluginDir + ";" + path).toLocal8Bit());
-
-#endif
-  return VoidResult();
-}
-
-VoidResult PluginManager::installPlugin(const maki::Manifest& manifest)
-{
-  mPipeline->startGroup(manifest.name);
-  for (const auto& step : manifest.installationSteps)
-  {
-    QProcess* install = new QProcess(this);
-    install->setWorkingDirectory(manifest.pluginRoot);
-    install->setProgram(step.command);
-    install->setArguments(step.args);
-    mPipeline->add(install, maki::OnFail::STOP);
-  }
-
-  mPipeline->endGroup();
-
-  return VoidResult();
-}
-
-void PluginManager::settingsChanged(const PluginSettings& settings, HostServices* services)
-{
-  for (const auto& ps : settings.plugins)
-  {
-    auto index = getPluginIndex(ps.name);
-    if (index >= 0)
-    {
-      if (!ps.enabled)
-        LOG_WARN_ON_FAILURE(deregisterPlugin(mPlugins.at(index)));
-      else
-        mPlugins.at(index).plugin->settingsChanged(ps.settings);
-    }
-    else if (ps.enabled)
-    {
-      for (const auto& path : AppPaths::pluginSearchPaths())
-      {
-        QDir pluginParentDir(path);
-        for (const auto& subFolder : pluginParentDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot))
-        {
-          QDir pluginsDir(pluginParentDir.absoluteFilePath(subFolder));
-
-          LOG_DEBUG("Loading plugins from {}", pluginsDir.path());
-          auto manifestResult = getPluginManifest(pluginsDir);
-          if (!manifestResult || manifestResult.Value().name != ps.name)
-            continue;
-
-          maki::Manifest manifest = manifestResult.Value();
-          LOG_WARN_ON_FAILURE(loadPlugin(pluginsDir, manifest, services, PluginSettings::Status::Enabled));
-        }
-      }
-    }
-  }
-}
-
-int PluginManager::getPluginIndex(const QString& pluginName) const
-{
-  for (int i = 0; i < mPlugins.size(); ++i)
-    if (mPlugins.at(i).plugin && mPlugins.at(i).plugin->languageName() == pluginName)
-      return i;
-
-  return -1;
-}
-
-VoidResult PluginManager::deregisterPlugin(const Plugin& plugin)
-{
-  LOG_TRACE("Deregistering plugin: {}", plugin.plugin->languageName());
-  const auto index = getPluginIndex(plugin.plugin->languageName());
-  if (index == -1)
-    return VoidResult::Failed("Plugin not registered");
-
-  if (!plugin.plugin)
-    return VoidResult::Failed("Plugin missing");
-
-  // In case we are running the plugin, we must update it
-  if (mPlugin && plugin.plugin->languageName() == mPlugin->languageName())
-  {
-    // Get the next plugin to auto update the picker
-    int nextIndex = 0;
-    if (index + 1 >= mPlugins.size())
-      nextIndex = index - 1;
-    else
-      nextIndex = index + 1;
-
-    LOG_TRACE("Plugin was running");
-    if (nextIndex >= 0)
-    {
-      const auto nextPlugin = mPlugins.at(nextIndex);
-      setPlugin(nextPlugin.plugin->languageName());
-    }
-    else
-    {
-      // If there are no plugins to swap, just tear down the current plugin and reset it
-      mPlugin->tearDown();
-      mPlugin = nullptr;
-    }
-  }
-
-  // Unload immediately
-  if (!plugin.loader->unload())
-    LOG_WARNING("Failed to unload the plugin: {}", plugin.plugin->languageName());
-
-  // Finally, remove it from the list
-  auto removed = mPlugins.removeIf([&](const Plugin& p) { return p.plugin->languageName() == plugin.plugin->languageName(); });
-  if (removed != 1)
-    return VoidResult::Failed("Failed to remove plugin from the list");
-
-  return VoidResult();
-}
-
-VoidResult PluginManager::reloadPlugin(const QString& pluginName, HostServices* services)
-{
-  LOG_DEBUG("Reloading plugin: {}", pluginName);
-  const int index = getPluginIndex(pluginName);
-  if (index < 0)
-    return VoidResult::Failed("Plugin not loaded: {}", pluginName.toStdString());
-
-  const auto old = mPlugins.at(index);
-  const QDir pluginDir = QDir(old.plugin->manifest().pluginRoot);
-
-  RETURN_ON_FAILURE(deregisterPlugin(old));
-
-  auto manifestResult = getPluginManifest(pluginDir);
-  if (!manifestResult)
-    return VoidResult::Failed(manifestResult.ErrorMessage());
-
-  RETURN_ON_FAILURE(loadPlugin(pluginDir, manifestResult.Value(), services, PluginSettings::Status::Enabled));
-
-  setPlugin(pluginName);
-  return VoidResult();
-}
-
-QWidget* PluginManager::progressContent()
-{
-  QWidget* container = new QWidget();
-  container->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-
-  QVBoxLayout* layout = new QVBoxLayout(container);
-
-  auto getRunningTask = [](const Pipeline::GroupInfo& group) -> QString {
-    bool allDone = true;
-    for (const auto& p : group.processes)
-    {
-      if (p.status == Pipeline::State::Running)
-        return p.name;
-      if (p.status == Pipeline::State::Error)
-        return QString("Error");
-
-      allDone = allDone && (p.status == Pipeline::State::Done);
-    }
-
-    return QString(allDone ? "Done" : "Waiting");
-  };
-  auto getCompleteTasks = [](const Pipeline::GroupInfo& group) -> int {
-    return maki::countIf<int>(group.processes, [](const auto& opt) { return opt.status == Pipeline::State::Done; });
-  };
-
-  // For each group, we have
-  for (const auto& group : mInfo.groupInfo)
-  {
-    if (group.processes.isEmpty())
+    if (!info.enabled)
       continue;
+    const auto result = loadPlugin(info.manifest.id);
+    if (!result)
+      failures.append(QString::fromStdString(result.ErrorMessage()));
+  }
+  if (!failures.isEmpty())
+    return VoidResult::Failed("Some plugins failed to load: {}", failures.join("; "));
+  return VoidResult();
+}
 
-    auto* row = new QWidget(container);
-    row->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+VoidResult PluginManager::refreshManifest(Record& entry)
+{
+  auto discovered = readManifest(entry.manifest.pluginRoot);
+  if (!discovered)
+    return VoidResult::Failed(discovered.ErrorMessage());
+  auto info = discovered.Value();
+  if (info.manifest.id != entry.manifest.id || info.manifest.name != entry.manifest.name)
+    return VoidResult::Failed("Plugin ID or legacy pipeline namespace changed; restart/migrate project IDs");
 
-    auto* rowLayout = new QVBoxLayout(row);
-    rowLayout->setContentsMargins(0, 0, 0, 0);
-    rowLayout->setSpacing(4);
+  RETURN_ON_FAILURE(mPluginSettings.updateManifest(info.manifest));
+  entry.manifest = std::move(info.manifest);
+  entry.nativeUnload = info.nativeUnload;
+  return VoidResult();
+}
 
-    // Header row: group name + count
-    auto* header = new QWidget(row);
-    header->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+VoidResult PluginManager::loadPlugin(const QString& id)
+{
+  RETURN_ON_FAILURE(checkIdle());
+  auto* entry = record(id);
+  if (!entry)
+    return VoidResult::Failed("Unknown plugin '{}'", id);
+  if (!mPluginStatus.isEnabled(id))
+    return VoidResult::Failed("Plugin '{}' is disabled", id);
+  if (entry->state == State::Loaded || entry->state == State::Installing)
+    return VoidResult();
+  if (entry->loader || entry->services || entry->state == State::Blocked)
+    return VoidResult::Failed("Plugin '{}' requires successful teardown before loading again", id);
+  if (!mBindings.createServices || !mBindings.releaseHostUi)
+    return VoidResult::Failed("Plugin host bindings are incomplete");
 
-    auto* headerLayout = new QHBoxLayout(header);
-    headerLayout->setContentsMargins(0, 0, 0, 0);
-    headerLayout->setSpacing(8);
+  QScopedValueRollback<bool> transition(mTransition, true);
+  auto refreshed = refreshManifest(*entry);
+  if (!refreshed)
+    return reportFailure(*entry, refreshed.ErrorMessage());
 
-    auto* nameLabel = new oclero::qlementine::Label(group.name, header);
-    nameLabel->setRole(oclero::qlementine::TextRole::H4);
-    nameLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-
-    auto completed = getCompleteTasks(group);
-    auto total = group.processes.count();
-    auto* countLabel = new QLabel(QString("%1 / %2 tasks").arg(completed).arg(total), header);
-
-    headerLayout->addWidget(nameLabel);
-    headerLayout->addWidget(countLabel);
-
-    // Progress bar
-    auto* progress = new QProgressBar(row);
-    progress->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    progress->setRange(0, total);
-    progress->setValue(completed);
-    progress->setTextVisible(false);
-
-    // Current task label
-    auto currentTask = getRunningTask(group);
-    auto* currentTaskLabel = new oclero::qlementine::Label(currentTask, row);
-    currentTaskLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    currentTaskLabel->setWordWrap(false);
-    currentTaskLabel->setRole(oclero::qlementine::TextRole::H5);
-
-    rowLayout->addWidget(header);
-    rowLayout->addWidget(progress);
-    rowLayout->addWidget(currentTaskLabel);
-
-    layout->addWidget(row);
+  if (!entry->manifest.installationSteps.isEmpty() && mPluginStatus.installedVersion(id) != entry->manifest.version)
+  {
+    setState(*entry, State::Installing);
+    mInstallQueue.append(id);
+    scheduleInstall();
+    return VoidResult();  // Accepted; final outcome is published through stateChanged.
   }
 
-  return container;
+  return activate(*entry);
+}
+
+VoidResult PluginManager::prepareLibrarySearch(Record& entry)
+{
+#ifdef Q_OS_WIN
+  if (!entry.manifest.libs.isEmpty())
+  {
+    const auto folder = QFileInfo(entry.manifest.pluginPath()).absolutePath();
+    entry.dllCookie = AddDllDirectory(reinterpret_cast<LPCWSTR>(folder.utf16()));
+    if (!entry.dllCookie)
+      return VoidResult::Failed("Failed to add DLL directory '{}'", folder);
+  }
+#else
+  Q_UNUSED(entry);
+#endif
+  return VoidResult();
+}
+
+void PluginManager::releaseLibrarySearch(Record& entry)
+{
+#ifdef Q_OS_WIN
+  if (entry.dllCookie)
+  {
+    RemoveDllDirectory(entry.dllCookie);
+    entry.dllCookie = nullptr;
+  }
+#else
+  Q_UNUSED(entry);
+#endif
+}
+
+VoidResult PluginManager::activate(Record& entry)
+{
+  setState(entry, State::Loading);
+  auto result = [&]() -> VoidResult {
+    try
+    {
+      RETURN_ON_FAILURE(prepareLibrarySearch(entry));
+
+      entry.loader = std::make_unique<QPluginLoader>(entry.manifest.pluginPath());
+      // Check the IID before calling instance() or loading old plugin code.
+      if (entry.loader->metaData().value("IID").toString() != MAKI_GENERATORPLUGIN_IID)
+        return VoidResult::Failed("Plugin '{}' uses an incompatible SDK IID", entry.manifest.id);
+
+      auto hints = entry.loader->loadHints();
+      hints.setFlag(QLibrary::PreventUnloadHint, !entry.nativeUnload);
+      entry.loader->setLoadHints(hints);
+
+      if (!entry.loader->load())
+        return VoidResult::Failed("Could not load {}: {}", entry.manifest.id, entry.loader->errorString());
+
+      entry.object = entry.loader->instance();
+      if (!entry.object)
+        return VoidResult::Failed("Could not construct {}: {}", entry.manifest.id, entry.loader->errorString());
+
+      entry.plugin = qobject_cast<maki::IPlugin*>(entry.object.data());
+      if (!entry.plugin)
+        return VoidResult::Failed("Plugin '{}' does not implement IPlugin", entry.manifest.id);
+
+      return setupAndRegister(entry);
+    } catch (const std::exception& e)
+    {
+      return VoidResult::Failed("Plugin '{}' setup threw: {}", entry.manifest.id, e.what());
+    } catch (...)
+    {
+      return VoidResult::Failed("Plugin '{}' setup threw", entry.manifest.id);
+    }
+  }();
+
+  if (!result)
+  {
+    // Contribution locals have been destroyed before rollback. No plugin
+    // pointer escapes if activation fails partway through.
+    const std::string error = result.ErrorMessage();
+    const auto cleaned = retire(entry);
+    if (!cleaned)
+      return reportFailure(entry, error + "; rollback blocked: " + cleaned.ErrorMessage(), State::Blocked);
+    return reportFailure(entry, error);
+  }
+
+  if (entry.manifest.installationSteps.isEmpty())
+  {
+    const auto status = mPluginStatus.setInstalledVersion(entry.manifest.id, entry.manifest.version);
+    if (!status)
+      LOG_WARNING("{}", status.ErrorMessage());
+  }
+
+  mLoadOrder.removeAll(entry.manifest.id);
+  mLoadOrder.append(entry.manifest.id);
+  setState(entry, State::Loaded);
+  emit pluginLoaded(entry.manifest.id);
+  return VoidResult();
+}
+
+VoidResult PluginManager::setupAndRegister(Record& entry)
+{
+  // Pure schema query: no host callbacks, no worker creation.
+  auto effective = mPluginSettings.registerDefinitions(entry.manifest.id, entry.plugin->settings());
+  if (!effective)
+    return VoidResult::Failed(effective.ErrorMessage());
+
+  entry.services = mBindings.createServices(entry.manifest);
+  if (!entry.services)
+    return VoidResult::Failed("Host service factory returned null");
+
+  const maki::PluginContext context{.manifest = entry.manifest,
+                                    .assetDir = QDir(QDir(entry.manifest.pluginRoot).filePath("assets")),
+                                    .settings = effective.Value(),
+                                    .services = entry.services.get()};
+
+  entry.setupEntered = true;
+  if (!entry.plugin->setup(context))
+    return VoidResult::Failed("Plugin '{}' rejected setup", entry.manifest.id);
+
+  // Pull the contributions ONCE, after successful initialization.
+  const auto actions = entry.plugin->pipelineActions();
+  const auto views = entry.plugin->views();
+  const auto tools = entry.plugin->tools();
+
+  auto& registry = maki::PipelineActionRegistry::instance();
+  RETURN_ON_FAILURE(registry.registerActions(entry.manifest.id, actions));
+  RETURN_ON_FAILURE(mPalette.registerActions(entry.manifest, actions));
+  RETURN_ON_FAILURE(mTabs.registerContributions(entry.manifest.id, entry.manifest.name, views, tools));
+  return VoidResult();
+}
+
+VoidResult PluginManager::retire(Record& entry)
+{
+  const auto id = entry.manifest.id;
+  auto& registry = maki::PipelineActionRegistry::instance();
+
+  // On normal unloading this is also checked before entering Unloading.
+  RETURN_ON_FAILURE(registry.canUnregisterPlugin(id));
+
+  // Remove executable contributions and all widgets/factories before
+  // destroying plugin-owned state. These operations are idempotent.
+  RETURN_ON_FAILURE(registry.unregisterPlugin(id));
+  mPalette.removePlugin(id);
+  RETURN_ON_FAILURE(mTabs.deregisterPlugin(id));
+
+  try
+  {
+    if (entry.services && !entry.uiReleased)
+    {
+      RETURN_ON_FAILURE(mBindings.releaseHostUi(id, *entry.services));
+      entry.uiReleased = true;
+    }
+
+    // tearDown is mandatory after any attempted setup, including failures.
+    // Logging and the shared document/traceability services still exist.
+    if (entry.setupEntered && !entry.teardownDone)
+    {
+      if (!entry.object || !entry.plugin || !entry.plugin->tearDown())
+        return VoidResult::Failed("Plugin '{}' did not finish tearDown", id);
+      entry.teardownDone = true;
+    }
+  } catch (const std::exception& e)
+  {
+    return VoidResult::Failed("Plugin '{}' teardown threw: {}", id, e.what());
+  } catch (...)
+  {
+    return VoidResult::Failed("Plugin '{}' teardown threw", id);
+  }
+
+  // Root QObject ownership belongs to QPluginLoader, never delete it yourself.
+  if (entry.loader && entry.loader->isLoaded() && !entry.loader->unload())
+    return VoidResult::Failed("Could not unload '{}': {}", id, entry.loader->errorString());
+
+  // A different loader may still reference the instance. Do not destroy
+  // its facade in that case, even if this loader is no longer active.
+  if (entry.object)
+    return VoidResult::Failed("Plugin '{}' instance is still alive", id);
+
+  entry.plugin = nullptr;
+  entry.loader.reset();
+  releaseLibrarySearch(entry);
+  entry.services.reset();  // Last: plugin destructor may have logged through it.
+  entry.setupEntered = false;
+  entry.uiReleased = false;
+  entry.teardownDone = false;
+  mLoadOrder.removeAll(id);
+
+  return VoidResult();
+}
+
+VoidResult PluginManager::unloadPlugin(const QString& id)
+{
+  RETURN_ON_FAILURE(checkIdle());
+  auto* entry = record(id);
+  if (!entry)
+    return VoidResult::Failed("Unknown plugin '{}'", id);
+  QScopedValueRollback<bool> transition(mTransition, true);
+  if (entry->state == State::Installing)
+  {
+    if (mInstallingId == id)
+      return VoidResult::Failed("Installation is still running for '{}'", id);
+    mInstallQueue.removeAll(id);
+    setState(*entry, State::Unloaded);
+    return VoidResult();
+  }
+  if (!entry->loader && !entry->services)
+  {
+    setState(*entry, State::Unloaded);
+    return VoidResult();
+  }
+
+  RETURN_ON_FAILURE(mPipeline.releaseIdleResources());
+  RETURN_ON_FAILURE(maki::PipelineActionRegistry::instance().canUnregisterPlugin(id));
+
+  setState(*entry, State::Unloading);
+  auto result = retire(*entry);
+  if (!result)
+    return reportFailure(*entry, result.ErrorMessage(), State::Blocked);
+
+  setState(*entry, State::Unloaded);
+  emit pluginUnloaded(id);
+  return VoidResult();
+}
+
+VoidResult PluginManager::reloadPlugin(const QString& id)
+{
+  RETURN_ON_FAILURE(unloadPlugin(id));
+  return loadPlugin(id);
+}
+
+VoidResult PluginManager::setEnabled(const QString& id, bool enabled)
+{
+  if (QThread::currentThread() != thread() || mTransition || mStopping)
+    return VoidResult::Failed("Plugin lifecycle is busy");
+  if (!record(id))
+    return VoidResult::Failed("Unknown plugin '{}'", id);
+
+  // This is the desired status and remains saved even if the runtime action
+  // fails. The UI can show both values (e.g. disabled, but teardown blocked).
+  RETURN_ON_FAILURE(mPluginStatus.setEnabled(id, enabled));
+  return applyEnablement(id);
+}
+
+VoidResult PluginManager::applyEnablement(const QString& id)
+{
+  if (!record(id))
+    return VoidResult::Failed("Unknown plugin '{}'", id);
+
+  return mPluginStatus.isEnabled(id) ? loadPlugin(id) : unloadPlugin(id);
+}
+
+VoidResult PluginManager::applyPluginSettings(const QString& id)
+{
+  RETURN_ON_FAILURE(checkIdle());
+  auto* active = plugin(id);
+  if (!active)
+    return VoidResult();  // Saved values will be applied at next setup.
+
+  QScopedValueRollback<bool> transition(mTransition, true);
+  try
+  {
+    active->settingsChanged(mPluginSettings.getPluginSettings(id));
+    return VoidResult();
+  } catch (const std::exception& e)
+  {
+    return VoidResult::Failed("Settings saved, but '{}' could not apply them: {}", id, e.what());
+  } catch (...)
+  {
+    return VoidResult::Failed("Settings saved, but '{}' could not apply them", id);
+  }
+}
+
+void PluginManager::scheduleInstall()
+{
+  QTimer::singleShot(0, this, [this] { pumpInstallQueue(); });
+}
+
+void PluginManager::pumpInstallQueue()
+{
+  if (mStopping || mPipeline.isRunning() || mInstaller || mInstallQueue.isEmpty())
+    return;
+  if (mTransition || mTabs.isDispatching())
+  {
+    QTimer::singleShot(50, this, [this] { pumpInstallQueue(); });
+    return;
+  }
+
+  QScopedValueRollback<bool> transition(mTransition, true);
+  const auto id = mInstallQueue.takeFirst();
+  auto* entry = record(id);
+  if (!entry || entry->state != State::Installing)
+  {
+    scheduleInstall();
+    return;
+  }
+  if (!mPluginStatus.isEnabled(id))
+  {
+    setState(*entry, State::Unloaded);
+    scheduleInstall();
+    return;
+  }
+
+  // The actual version may have been installed while this request was queued.
+  if (mPluginStatus.installedVersion(id) == entry->manifest.version)
+  {
+    activate(*entry);
+    scheduleInstall();
+    return;
+  }
+
+  mInstaller = std::make_unique<Pipeline>();
+  mInstallingId = id;
+  const auto epoch = ++mInstallEpoch;
+  connect(mInstaller.get(), &Pipeline::finishedLast, this, [this, epoch](const Pipeline::Info&, int exitCode, const QString& message) {
+    // Never delete a running Pipeline on its own finishedLast stack.
+    QTimer::singleShot(0, this, [this, epoch, exitCode, message] { installationFinished(epoch, exitCode, message); });
+  });
+  emit installationRunnerCreated(id, mInstaller.get());
+
+  mInstaller->startGroup(id);
+  for (const auto& step : entry->manifest.installationSteps)
+  {
+    auto* process = new QProcess(mInstaller.get());
+    process->setWorkingDirectory(entry->manifest.pluginRoot);
+    process->setProgram(step.command);
+    process->setArguments(step.args);
+    const auto added = mInstaller->add(process, maki::OnFail::STOP);
+    if (!added)
+    {
+      delete process;
+      mInstaller.reset();
+      mInstallingId.clear();
+      reportFailure(*entry, added.ErrorMessage());
+      scheduleInstall();
+      return;
+    }
+  }
+  mInstaller->endGroup();
+
+  auto result = mInstaller->start();
+  if (!result)
+  {
+    mInstaller.reset();
+    mInstallingId.clear();
+    reportFailure(*entry, result.ErrorMessage());
+    scheduleInstall();
+  }
+}
+
+void PluginManager::installationFinished(quint64 epoch, int exitCode, const QString& message)
+{
+  if (epoch != mInstallEpoch || !mInstaller || mStopping)
+    return;
+  if (mTransition || mTabs.isDispatching())
+  {
+    QTimer::singleShot(50, this, [this, epoch, exitCode, message] { installationFinished(epoch, exitCode, message); });
+    return;
+  }
+
+  QScopedValueRollback<bool> transition(mTransition, true);
+  auto* entry = record(mInstallingId);
+  mInstaller.reset();
+  mInstallingId.clear();
+
+  if (entry)
+  {
+    if (exitCode != 0)
+      reportFailure(*entry, QString("Installation failed (%1): %2").arg(exitCode).arg(message).toStdString());
+    else
+    {
+      auto recorded = mPluginStatus.setInstalledVersion(entry->manifest.id, entry->manifest.version);
+      if (!recorded)
+        reportFailure(*entry, recorded.ErrorMessage());
+      else if (!mPluginStatus.isEnabled(entry->manifest.id))
+        setState(*entry, State::Unloaded);
+      else
+        // pumpInstallQueue sees the installed version and activates when idle.
+        mInstallQueue.prepend(entry->manifest.id);
+    }
+  }
+  scheduleInstall();
+}
+
+VoidResult PluginManager::shutdown()
+{
+  // Idempotent even when called again in the destructor after UI has been
+  // torn down. Once stopped, no plugin records hold executable objects.
+  if (mStopping)
+    return VoidResult();
+
+  RETURN_ON_FAILURE(checkIdle());
+  QScopedValueRollback<bool> transition(mTransition, true);
+  mStopping = true;
+
+  // Cancel installation (owned by MAKI, not by a plugin).
+  if (mInstaller)
+  {
+    auto aborted = mInstaller->abort(true);
+    if (mInstaller->isRunning())
+    {
+      mStopping = false;
+      return VoidResult::Failed("Installation is still running; retry shutdown");
+    }
+    if (!aborted)
+      LOG_WARNING("{}", aborted.ErrorMessage());
+    mInstaller->disconnect(this);
+    mInstaller.reset();
+  }
+  mInstallQueue.clear();
+  ++mInstallEpoch;
+  mInstallingId.clear();
+
+  auto released = mPipeline.releaseIdleResources();
+  if (!released)
+  {
+    mStopping = false;
+    return released;
+  }
+
+  // Reverse activation order. Include partially loaded/blocked records too.
+  QStringList order = mLoadOrder;
+  for (const auto& [id, entry] : mRecords)
+    if (!order.contains(id))
+      order.append(id);
+
+  for (auto it = order.crbegin(); it != order.crend(); ++it)
+  {
+    auto* entry = record(*it);
+    if (!entry)
+      continue;
+    if (entry->loader || entry->services)
+    {
+      setState(*entry, State::Unloading);
+      auto result = retire(*entry);
+      if (!result)
+      {
+        mStopping = false;
+        return reportFailure(*entry, result.ErrorMessage(), State::Blocked);
+      }
+      emit pluginUnloaded(*it);
+    }
+    setState(*entry, State::Unloaded);
+  }
+  return VoidResult();
 }

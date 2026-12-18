@@ -2,6 +2,26 @@
 
 namespace maki
 {
+QVector<SettingField> IPlugin::settings() const
+{
+  return mSettings;
+}
+
+QVector<plugin::Tool> IPlugin::tools() const
+{
+  return {};
+}
+
+QVector<plugin::ViewContribution> IPlugin::views() const
+{
+  return {};
+}
+
+QVector<std::shared_ptr<maki::IPipelineAction>> IPlugin::pipelineActions()
+{
+  return {};
+}
+
 void IPlugin::setManifest(const maki::Manifest& manifest)
 {
   mManifest = manifest;
@@ -10,11 +30,6 @@ void IPlugin::setManifest(const maki::Manifest& manifest)
 maki::Manifest IPlugin::manifest() const
 {
   return mManifest;
-}
-
-QVector<maki::SettingField> IPlugin::settings() const
-{
-  return mSettings;
 }
 
 QDir IPlugin::assetDir() const
@@ -37,17 +52,22 @@ PluginVersion IPlugin::version() const
   return maki::PluginVersion::fromString(mManifest.version);
 }
 
-void IPlugin::settingsChanged(const QVector<maki::SettingField>& settings)
+maki::IHostServices* IPlugin::services() const
 {
-  for (auto& setting : mSettings)
-    for (const auto& incoming : settings)
-    {
-      if (setting.getKey() != incoming.getKey())
-        continue;
+  return mServices;
+}
 
-      setting.setValue(incoming.getValue());
-      break;  // Update every registered field, not just the first one.
-    }
+void IPlugin::settingsChanged(const QVector<SettingField>& settings)
+{
+  mSettings = settings;
+}
+
+void IPlugin::applyContext(const PluginContext& context)
+{
+  mManifest = context.manifest;
+  mServices = context.services;
+  mSettings = context.settings;
+  mAssetDir = context.assetDir;
 }
 
 std::optional<maki::SettingField> IPlugin::getSetting(const QString& key) const
@@ -59,9 +79,8 @@ std::optional<maki::SettingField> IPlugin::getSetting(const QString& key) const
   return std::nullopt;
 }
 
-// =================================================================
-// Optional methods, may be overloaded if needed
-void IPlugin::buildSettings()
+void IPlugin::buildSettings(QVector<maki::SettingField>& /* settings */)
 {
 }
+
 }  // namespace maki

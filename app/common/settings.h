@@ -6,8 +6,6 @@
 #include <oclero/qlementine.hpp>
 
 #include "app_paths.h"
-#include "plugin/isettings.h"
-#include "plugin/plugin_version.h"
 
 /**
  * @brief Holds general application settings.
@@ -25,6 +23,7 @@ struct GeneralSettings
   int notificationFadeTime = 3000;          /// How long the notifications should be shown before fading
   int persistentNotifications = false;      /// Whether notifications should be persistent
   int recentHistorySize = 10;               /// Size of the recent history list.
+  bool showCombinedLogs = false;            /// Display plugin logs in the application log.
   bool showWelcomeMessage = true;           /// Whether to show the welcome message.
   bool showTourOnStart = true;              /// Whether to show the welcome message.
   QVector<QString> recentFiles = {};        /// List of recent files.
@@ -66,40 +65,4 @@ struct GenerationSettings
   bool focusOnMonitoring = true;
 
   bool operator!=(const GenerationSettings& s) const;
-};
-
-/**
- * @brief Holds information about a plugin.
- */
-struct PluginInfo
-{
-  QString name;                          /// Name of the plugin.
-  bool enabled = true;                   /// Whether the plugin is enabled.
-  maki::PluginVersion version;           /// Version of the plugin.
-  QVector<maki::SettingField> settings;  /// Settings for the plugin.
-  QString icon;
-  bool registered;
-
-  bool operator==(const PluginInfo& s) const;
-  bool operator!=(const PluginInfo& s) const;
-};
-
-/**
- * @brief Holds information about a plugin.
- */
-struct PluginSettings
-{
-  QString defaultPlugin = "";              /// The default plugin to be used
-  bool showCombinedLogs = false;           /// Whether the plugin logs should be printed with the normal logs
-  QMap<QString, PluginInfo> plugins = {};  /// The list of plugin settings
-
-  enum class Status
-  {
-    Unknown,
-    Enabled,
-    Disabled
-  };
-
-  bool operator!=(const PluginSettings& s) const;
-  Status pluginStatus(const QString& pluginName) const;
 };

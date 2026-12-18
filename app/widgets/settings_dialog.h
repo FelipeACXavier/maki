@@ -1,11 +1,14 @@
 #pragma once
 
+#include <QMap>
 #include <memory>
 #include <oclero/qlementine.hpp>
 
 #include "base_dialog.h"
 #include "language_manager.h"
 #include "mission_parameter.h"
+#include "plugin_settings_store.h"
+#include "plugin_status_store.h"
 #include "result.h"
 #include "settings_manager.h"
 #include "theme_editor.h"
@@ -46,7 +49,12 @@ public:
    * @param languageManager A shared pointer to the LanguageManager.
    * @param parent The parent widget.
    */
-  SettingsDialog(const QString& title, std::shared_ptr<SettingsManager> manager, std::shared_ptr<LanguageManager> languageManager, QWidget* parent = nullptr);
+  SettingsDialog(const QString& title, std::shared_ptr<SettingsManager> manager, std::shared_ptr<LanguageManager> languageManager,
+                 PluginSettingsStore& pluginSettings, PluginStatusStore& pluginStatus, QWidget* parent = nullptr);
+
+signals:
+  void pluginSettingsSaved(const QString& pluginId);
+  void pluginEnablementSaved(const QString& pluginId);
 
 private slots:
   /**
@@ -112,15 +120,17 @@ private:
   maki::BooleanWidget* mFocusOnMonitoring = nullptr;
 
   // Plugins
-  PluginSettings mPluginSettings;                  /// Vector of plugin settings.
-  maki::SelectorWidget* mDefaultPlugin = nullptr;  /// Widget for editing the default plugin
-  maki::BooleanWidget* mMergeLogs = nullptr;       /// Widget for editing the default plugin
+  PluginSettingsStore& mPluginSettingsStore;
+  PluginStatusStore& mPluginStatusStore;
+  QMap<QString, maki::ValueMap> mPluginDrafts;
+  QMap<QString, bool> mStatusDrafts;
+  maki::BooleanWidget* mMergeLogs = nullptr;
 
   oclero::qlementine::Theme mTheme;  /// Current theme.
 
   // ------------------------------------------
   // Methods
-  void saveToSettings();  /// Saves the current settings to the manager.
+  VoidResult saveToSettings();  /// Saves the current settings to the manager.
 
   /**
    * Constructs a standard settings page and assigns the selector accordingly.

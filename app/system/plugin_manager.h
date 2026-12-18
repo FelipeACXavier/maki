@@ -1,161 +1,143 @@
 #pragma once
 
-#include <QDir>
-#include <QJsonArray>
-#include <QPluginLoader>
-#include <QWidget>
+#include <QObject>
+#include <QStringList>
+#include <QVector>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
 
-#include "json.h"
-#include "keys.h"
-#include "logging.h"
-#include "pipeline/pipeline.h"
-#include "plugin/iplugin.h"
+#include "plugin/plugin_manifest.h"
+#include "plugin_settings_store.h"
+#include "plugin_status_store.h"
 #include "result.h"
-#include "widgets/settings_manager.h"
 
-class QComboBox;
-class HostServices;
+class Pipeline;
+class PluginTab;
+class PluginActionPalette;
 
-/**
- * @brief Manages plugins and their associated functionality.
- */
-class PluginManager : public QObject
+namespace maki
+{
+class IHostServices;
+class IPlugin;
+class PluginPipeline;
+}  // namespace maki
+
+// All lifecycle operations run on the GUI thread. Plugins never register
+// their own settings, views, tools or pipeline actions.
+class PluginManager final : public QObject
 {
   Q_OBJECT
 
 public:
-  struct Plugin
+  enum class State
   {
-    QSharedPointer<QPluginLoader> loader;
-    maki::IPlugin* plugin;  /// Pointer to the generator plugin.
+    Unloaded,
+    Installing,
+    Loading,
+    Loaded,
+    Unloading,
+    Failed,
+    Blocked
+  };
+  Q_ENUM(State)
+
+  struct PluginInfo
+  {
+    maki::Manifest manifest;
+    State state;
+    bool enabled;                // Persisted user preference, not state.
+    bool nativeUnloadRequested;  // Explicit plugin.json opt-in.
+    QString error;
   };
 
-  /**
-   * @brief Constructs a new PluginManager object.
-   *
-   * @param parent The parent QObject.
-   */
-  explicit PluginManager(Pipeline* pipeline, QObject* parent = nullptr);
+  struct HostBindings
+  {
+    // MainWindow supplies its actual host implementation; the manager owns
+    // the returned facade. It must not also have a QObject parent.
+    std::function<std::unique_ptr<maki::IHostServices>(const maki::Manifest&)> createServices;
 
-  /**
-   * @brief Destructs the PluginManager object.
-   */
-  virtual ~PluginManager();
+    // Block further UI requests/feedback, synchronously destroy dialogs and
+    // plugin controls, cancel queued host feedback. Idempotent. Return failure
+    // if anything remains unsafe to destroy. Logging stays available.
+    // Called while the plugin and its services are still alive.
+    std::function<VoidResult(const QString&, maki::IHostServices&)> releaseHostUi;
+  };
 
-  /**
-   * @brief Starts the plugin manager and populates the menu, combo box, and services.
-   *
-   * @param menu The QMenu to populate with plugins.
-   * @param comboBox The QComboBox to populate with plugin options.
-   * @param services The HostServices object for plugin interaction.
-   * @return A VoidResult indicating success or failure.
-   */
-  VoidResult start(const PluginSettings& settings, HostServices* services);
+  PluginManager(maki::PluginPipeline& pipeline, PluginTab& tabs, PluginActionPalette& palette, HostBindings bindings, QObject* parent = nullptr);
+  ~PluginManager() override;
 
-  /**
-   * @brief Retrieves the currently selected plugin.
-   *
-   * @return The current maki::IPlugin pointer.
-   */
-  maki::IPlugin* currentPlugin() const;
+  VoidResult discover();
+  VoidResult start();
+  VoidResult loadPlugin(const QString& pluginId);
+  VoidResult unloadPlugin(const QString& pluginId);
+  VoidResult reloadPlugin(const QString& pluginId);
 
-  /**
-   * @brief Retrieves a plugin by its language.
-   *
-   * @param language The language of the plugin to retrieve.
-   * @return The corresponding maki::IPlugin pointer, or nullptr if not found.
-   */
-  maki::IPlugin* pluginByLanguage(const QString& language) const;
+  // Persist desired state, then attempt the runtime change.
+  VoidResult setEnabled(const QString& pluginId, bool enabled);
+  // For the existing settings dialog, which already persisted the status.
+  VoidResult applyEnablement(const QString& pluginId);
+  VoidResult applyPluginSettings(const QString& pluginId);
 
-  /**
-   * @brief Updates the plugins when a setting changes
-   */
-  void settingsChanged(const PluginSettings& settings, HostServices* services);
+  // Must succeed before shared services/UI are destroyed.
+  VoidResult shutdown();
 
-  /**
-   * @brief Reloads a given plugin
-   *
-   * @param pluginName The name of the plugin to be reloaded.
-   * @param menu The QMenu to populate with plugins.
-   * @param comboBox The QComboBox to populate with plugin options.
-   * @param services The HostServices object for plugin interaction.
-   * @return A VoidResult indicating success or failure.
-   */
-  VoidResult reloadPlugin(const QString& pluginName, HostServices* services);
+  QVector<PluginInfo> plugins() const;
+  // Borrowed pointer, valid only during the current activation; don't cache.
+  maki::IPlugin* plugin(const QString& pluginId) const;
+  PluginSettingsStore& pluginSettings();
+  PluginStatusStore& pluginStatus();
 
 signals:
-  void pluginAdded(const Plugin& plugin) const;
-  void cleanStalePlugins(const QStringList& availablePlugin);
+  void pluginDiscovered(const QString& pluginId);
+  void stateChanged(const QString& pluginId, PluginManager::State state);
+  void pluginLoaded(const QString& pluginId);
+  void pluginUnloaded(const QString& pluginId);
+  void pluginError(const QString& pluginId, const QString& error);
+  void installationRunnerCreated(const QString& pluginId, Pipeline* runner);
 
 private:
-  maki::IPlugin* mPlugin;    /// Pointer to the currently selected plugin.
-  QVector<Plugin> mPlugins;  /// List of all plugins managed by this manager.
+  struct Record;
 
-  Pipeline::Info mInfo;  /// Holds information regarding the current generation pipeline
-  Pipeline* mPipeline;   /// Pipeline responsible for installation processes
-  QString mProgressId;   /// Holds the id of the progress widget
-  bool mIsRunning;
+  struct Discovery
+  {
+    maki::Manifest manifest;
+    bool nativeUnload = false;
+  };
 
-  /**
-   * @brief Loads a plugin from a directory and populates the menu, combo box, and services.
-   *
-   * @param pluginDir The QDir object representing the plugin directory.
-   * @param path The Manifest object containing the plugin information.
-   * @param menu The QMenu to populate with plugins.
-   * @param comboBox The QComboBox to populate with plugin options.
-   * @param services The HostServices object for plugin interaction.
-   * @return A VoidResult indicating success or failure.
-   */
-  VoidResult loadPlugin(const QDir& pluginDir, const maki::Manifest& path, HostServices* services, PluginSettings::Status status);
+  std::map<QString, std::unique_ptr<Record>> mRecords;
+  QStringList mLoadOrder;
+  PluginSettingsStore mPluginSettings;
+  PluginStatusStore mPluginStatus;
+  maki::PluginPipeline& mPipeline;
+  PluginTab& mTabs;
+  PluginActionPalette& mPalette;
+  HostBindings mBindings;
 
-  /**
-   * @brief Sets the current plugin based on a language identifier.
-   *
-   * @param language The language identifier for the plugin to set.
-   * @return true if the plugin was successfully set, false otherwise.
-   */
-  bool setPlugin(const QString& language);
+  // A fresh Pipeline per install; installation is sequential and setup
+  // only starts once dependencies have successfully been installed.
+  std::unique_ptr<Pipeline> mInstaller;
+  QStringList mInstallQueue;
+  QString mInstallingId;
+  quint64 mInstallEpoch = 0;
+  bool mTransition = false;
+  bool mStopping = false;
 
-  /**
-   * @brief Retrieves the manifest of a plugin from a directory.
-   *
-   * @param path The QDir object representing the plugin directory.
-   * @return A Result<Manifest> containing the manifest or an error if not found.
-   */
-  Result<maki::Manifest> getPluginManifest(const QDir& path) const;
+  Record* record(const QString& pluginId) const;
+  VoidResult checkIdle() const;
+  void setState(Record& record, State state, const QString& error = {});
+  VoidResult reportFailure(Record& record, const std::string& error, State state = State::Failed);
+  Result<Discovery> readManifest(const QString& directory) const;
+  VoidResult refreshManifest(Record& record);
 
-  /**
-   * @brief Loads a plugin library directory.
-   *
-   * @param manifest The Manifest object containing the plugin information.
-   * @return A VoidResult indicating success or failure.
-   */
-  VoidResult loadPluginLibraryDir(const maki::Manifest& manifest);
+  VoidResult activate(Record& record);
+  VoidResult setupAndRegister(Record& record);
+  VoidResult retire(Record& record);
+  VoidResult prepareLibrarySearch(Record& record);
+  void releaseLibrarySearch(Record& record);
 
-  /**
-   * @brief Run the plugin installation steps
-   *
-   * @param manifest The Manifest object containing the plugin information.
-   * @return A VoidResult indicating success or failure.
-   */
-  VoidResult installPlugin(const maki::Manifest& manifest);
-
-  /**
-   * @brief Retrieves the index of a plugin in the manager's list by name.
-   *
-   * @param pluginName The name of the plugin to find.
-   * @return The index of the plugin if found; -1 otherwise.
-   */
-  int getPluginIndex(const QString& pluginName) const;
-
-  /**
-   * @brief Deregisters a plugin from the manager and updates the menu and combo box.
-   *
-   * @param plugin The Plugin object to deregister.
-   * @param menu The QMenu to update.
-   * @param comboBox The QComboBox to update.
-   */
-  VoidResult deregisterPlugin(const Plugin& plugin);
-
-  QWidget* progressContent();  /// Creates and returns the progress content widget.
+  void scheduleInstall();
+  void pumpInstallQueue();
+  void installationFinished(quint64 epoch, int exitCode, const QString& message);
 };

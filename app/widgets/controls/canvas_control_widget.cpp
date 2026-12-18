@@ -78,7 +78,7 @@ void CanvasControlWidget::setTouring()
 
 maki::ControlWidget* CanvasControlWidget::controlWidget() const
 {
-  return mControls;
+  return mControls.data();
 }
 
 void CanvasControlWidget::setControlWidget(maki::ControlWidget* controls, const ControlProperties& properties)
@@ -90,7 +90,8 @@ void CanvasControlWidget::setControlWidget(maki::ControlWidget* controls, const 
 
   if (mControls)
   {
-    mFrameLayout->removeWidget(mControls);
+    QObject::disconnect(mControls.data(), nullptr, this, nullptr);
+    mFrameLayout->removeWidget(mControls.data());
     mControls->removeEventFilter(this);
     mControls->setParent(nullptr);
     mControls = nullptr;
@@ -103,7 +104,7 @@ void CanvasControlWidget::setControlWidget(maki::ControlWidget* controls, const 
   mControls->setParent(mFrame);
   mControls->installEventFilter(this);
 
-  mFrameLayout->insertWidget(0, mControls);
+  mFrameLayout->insertWidget(0, mControls.data());
 
   // Force the QWidget layout to calculate its contents.
   mFrameLayout->invalidate();

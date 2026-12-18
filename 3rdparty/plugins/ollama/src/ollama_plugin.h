@@ -7,7 +7,7 @@
 
 #include "pipeline_action.h"
 #include "plugin/iplugin.h"
-#include "plugin/isettings.h"
+#include "plugin/plugin_context.h"
 
 namespace maki
 {
@@ -18,9 +18,8 @@ class OllamaPlugin : public QObject, public maki::IPlugin
   Q_INTERFACES(maki::IPlugin)
 
 public:
-  bool setup() override;
+  bool setup(const maki::PluginContext& context) override;
   bool tearDown() override;
-  void setHostServices(maki::IHostServices* services) override;
 
   Result<maki::PipelineArtifact> sendRequest(const QString& request, maki::IPipeline* pipeline);
   QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;

@@ -1,6 +1,7 @@
 #include "action_scheduler.h"
 
 #include <QQueue>
+#include <QScopedValueRollback>
 #include <QTimer>
 #include <algorithm>
 
@@ -55,6 +56,27 @@ int ActionScheduler::maxParallelActions() const
 bool ActionScheduler::isRunning() const
 {
   return mRunning;
+}
+
+VoidResult ActionScheduler::releaseIdleResources()
+{
+  if (mRunning || mPumping || mFinishing)
+    return VoidResult::Failed("Pipeline is still executing");
+
+  // Completed runners may still be waiting for deleteLater. Destroy them
+  // synchronously while the plugin libraries (and callbacks) are alive.
+  for (auto* runner : findChildren<Pipeline*>(QString(), Qt::FindDirectChildrenOnly))
+    if (runner->isRunning())
+      return VoidResult::Failed("A pipeline runner is still running");
+
+  ++mEpoch;
+  for (auto* runner : findChildren<Pipeline*>(QString(), Qt::FindDirectChildrenOnly))
+    delete runner;
+
+  mNodes.clear();
+  mOrder.clear();
+  mContext = PipelineContext{};
+  return VoidResult();
 }
 
 const PipelineContext& ActionScheduler::context() const
@@ -130,7 +152,7 @@ VoidResult ActionScheduler::prepare(const PipelineGraph& graph)
 
 VoidResult ActionScheduler::run(const PipelineGraph& graph, const PipelineContext& context)
 {
-  if (mRunning)
+  if (mRunning || mPumping || mFinishing)
     return VoidResult::Failed("A plugin pipeline is already running");
 
   // Never reuse an earlier run's queued callbacks.
@@ -144,7 +166,11 @@ VoidResult ActionScheduler::run(const PipelineGraph& graph, const PipelineContex
 
   auto prepared = prepare(graph);
   if (!prepared)
+  {
+    mNodes.clear();
+    mOrder.clear();
     return prepared;
+  }
 
   mRunning = true;
   emit started();
@@ -429,6 +455,7 @@ void ActionScheduler::maybeFinish()
   const bool success = !mStopping;
   const QString message = success ? mContext.projectDir.absolutePath() : (mAborted ? QStringLiteral("Pipeline aborted") : mFirstError);
   mRunning = false;
+  QScopedValueRollback<bool> finishing(mFinishing, true);
   emit finished(success, message);
 }
 

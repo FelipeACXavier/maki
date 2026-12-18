@@ -433,9 +433,8 @@ void RosPointCaptureWidget::acceptPoint(const QString& frame, double x, double y
   }
 
   auto* document = mServices ? mServices->document() : nullptr;
-  auto* ui = mServices ? mServices->ui() : nullptr;
   koda::types::TypeReference type;
-  if (!document || !ui || !resolveGoalPose(*document, type))
+  if (!document || !resolveGoalPose(*document, type))
   {
     fail(tr("The active document no longer has the robotics::GoalPose type."));
     return;
@@ -460,7 +459,7 @@ void RosPointCaptureWidget::acceptPoint(const QString& frame, double x, double y
 
   // QProcess signals execute in this widget's GUI thread. The host can
   // therefore update SaveInfo and the mission-parameter widget synchronously.
-  const auto result = ui->registerMissionParameter(parameter);
+  const auto result = document->addparameter(&parameter);
   if (!result)
   {
     mStatus->setText(tr("Could not register %1: %2").arg(name, QString::fromStdString(result.ErrorMessage())));

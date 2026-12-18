@@ -7,7 +7,7 @@
 
 #include "pipeline_action.h"
 #include "plugin/iplugin.h"
-#include "plugin/isettings.h"
+#include "plugin/plugin_context.h"
 
 class ProjectPage;
 class QPlainTextEdit;
@@ -24,9 +24,8 @@ class PlatformIOPlugin : public QObject, public maki::IPlugin
   Q_INTERFACES(maki::IPlugin)
 
 public:
-  bool setup() override;
+  bool setup(const maki::PluginContext& context) override;
   bool tearDown() override;
-  void setHostServices(maki::IHostServices* services) override;
 
   QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
   Result<maki::PipelineArtifact> initialiseProject(const QDir& outputFolder, maki::IPipeline* pipeline);
@@ -50,7 +49,7 @@ private:
 
   VoidResult runPio(const QString& workingDir, const QStringList& arguments, bool waitForFinished = true);
 
-  void buildSettings() override;
+  void buildSettings(QVector<maki::SettingField>& settings) override;
 };
 
 }  // namespace maki

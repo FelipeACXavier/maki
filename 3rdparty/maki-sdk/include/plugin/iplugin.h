@@ -7,12 +7,14 @@
 #include <QObject>
 #include <QString>
 
-#include "ihost_services.h"
-#include "isettings.h"
 #include "pipeline_action.h"
-#include "plugin_manifest.h"
-#include "plugin_version.h"
-#include "result.h"
+#include "plugin/ihost_services.h"
+#include "plugin/isettings.h"
+#include "plugin/plugin_context.h"
+#include "plugin/plugin_manifest.h"
+#include "plugin/plugin_version.h"
+#include "plugin/tool.h"
+#include "plugin/view_contribution.h"
 
 namespace maki
 {
@@ -24,17 +26,22 @@ public:
 
   // =================================================================
   // Purely virtual methods, must be implemented by every plugin
-  virtual bool setup() = 0;
+  virtual bool setup(const maki::PluginContext& context) = 0;
   virtual bool tearDown() = 0;
-  virtual void setHostServices(maki::IHostServices* services) = 0;
-  virtual QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() = 0;
+
+  // Different contriutions provided by the plugins
+  // By default, plugins do not need to provide any of these contributions
+  virtual QVector<plugin::Tool> tools() const;
+  virtual QVector<SettingField> settings() const;
+  virtual QVector<plugin::ViewContribution> views() const;
+  virtual QVector<std::shared_ptr<maki::IPipelineAction>> pipelineActions();
 
   // =================================================================
   // Generic setters and getters, shall not be overloaded
+  maki::IHostServices* services() const;
+
   void setManifest(const maki::Manifest& manifest);
   maki::Manifest manifest() const;
-
-  QVector<maki::SettingField> settings() const;
 
   QDir assetDir() const;
   void setAssetDir(const QDir& dir);
@@ -42,13 +49,10 @@ public:
   QString languageName() const;
   PluginVersion version() const;
 
-  virtual void settingsChanged(const QVector<maki::SettingField>& settings);
+  virtual void settingsChanged(const QVector<SettingField>& settings);
 
 protected:
-  maki::Manifest mManifest = {};               // Plugin manifest, generic
-  maki::IHostServices* mServices = nullptr;    // Pointer to the MAKI services
-  QVector<maki::SettingField> mSettings = {};  // Collection of plugin settings if they exist
-  std::optional<QDir> mAssetDir;               // If the plugin contains assets, they can be found here
+  void applyContext(const PluginContext& context);
 
   /**
    * @brief Gets the setting via its key
@@ -58,9 +62,13 @@ protected:
    */
   std::optional<maki::SettingField> getSetting(const QString& key) const;
 
-  // =================================================================
-  // Optional methods, may be overloaded if needed
-  virtual void buildSettings();
+  virtual void buildSettings(QVector<maki::SettingField>& settings);
+
+private:
+  maki::Manifest mManifest = {};               // Plugin manifest, generic
+  maki::IHostServices* mServices = nullptr;    // Pointer to the MAKI services
+  QVector<maki::SettingField> mSettings = {};  // Collection of plugin settings if they exist
+  std::optional<QDir> mAssetDir = {};          // If the plugin contains assets, they can be found here
 };
 
 }  // namespace maki

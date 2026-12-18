@@ -24,7 +24,7 @@
 #include "licensing/axiom_licence_dialog.h"
 #include "logging.h"
 #include "mission_parameter.h"
-#include "plugin/ilogging.h"
+#include "plugin/ilogger.h"
 #include "plugin/ipipeline.h"
 #include "plugin/isettings.h"
 #include "trace/itraceability_service.h"
@@ -34,7 +34,7 @@ static const QString REJECT_TEXT = "Reject";
 
 namespace maki
 {
-bool DezynePlugin::setup()
+bool DezynePlugin::setup(const maki::PluginContext& context)
 {
   if (!mSimulator)
   {
@@ -57,29 +57,10 @@ bool DezynePlugin::tearDown()
   if (mLicenceManager)
     mLicenceManager->configure({});
 
-  if (auto* ui = mServices->ui())
-    ui->deregisterPlugin(languageName());
-
   return stopDaemon();
 }
 
-void DezynePlugin::setHostServices(maki::IHostServices* services)
-{
-  mServices = services;
-  if (auto logger = mServices->logger())
-  {
-    logging::gSourceName = languageName().toStdString();
-    logging::gSilentLog = false;
-    logger->registerPlugin(languageName(), logging::gLogToStream);
-  }
-
-  buildSettings();
-
-  if (auto pluginTab = mServices->ui())
-    pluginTab->registerPlugin(languageName(), [this](QGraphicsScene* scene) { return createSimulationScene(scene, mLastUpdate); });
-}
-
-QList<std::shared_ptr<maki::IPipelineAction>> DezynePlugin::pipelineActions()
+QVector<std::shared_ptr<maki::IPipelineAction>> DezynePlugin::pipelineActions()
 {
   return {
     std::make_shared<GenerateDezyneAction>(this),
@@ -91,7 +72,7 @@ QList<std::shared_ptr<maki::IPipelineAction>> DezynePlugin::pipelineActions()
 
 // =================================================================
 // For the plugin settings
-void DezynePlugin::buildSettings()
+void DezynePlugin::buildSettings(QVector<maki::SettingField>& settings)
 {
   // -d, --debug             enable debug ouput
   // -b, --view-port=PORT    browser view listen PORT [3002]
@@ -114,7 +95,7 @@ void DezynePlugin::buildSettings()
   httpPort.setMetadata(httpMetadata);
 
   httpPort.setType(koda::types::TypeReference::createInt());
-  mSettings.push_back(httpPort);
+  settings.push_back(httpPort);
 
   maki::SettingField idePort;
   idePort.setKey("idePort");
@@ -122,7 +103,7 @@ void DezynePlugin::buildSettings()
   idePort.setDescription("IDE command listen port");
   idePort.setDefaultValue(maki::Value::createInt(3001));
   idePort.setType(koda::types::TypeReference::createInt());
-  mSettings.push_back(idePort);
+  settings.push_back(idePort);
 
   maki::SettingField viewPort;
   viewPort.setKey("viewPort");
@@ -130,7 +111,7 @@ void DezynePlugin::buildSettings()
   viewPort.setDescription("Browser view listen port");
   viewPort.setDefaultValue(maki::Value::createInt(3002));
   viewPort.setType(koda::types::TypeReference::createInt());
-  mSettings.push_back(viewPort);
+  settings.push_back(viewPort);
 
   maki::SettingField editorPort;
   editorPort.setKey("editorPort");
@@ -138,7 +119,7 @@ void DezynePlugin::buildSettings()
   editorPort.setDescription("Editor listen port");
   editorPort.setDefaultValue(maki::Value::createInt(3003));
   editorPort.setType(koda::types::TypeReference::createInt());
-  mSettings.push_back(editorPort);
+  settings.push_back(editorPort);
 
   maki::SettingField debug;
   debug.setKey("debug");
@@ -146,7 +127,7 @@ void DezynePlugin::buildSettings()
   debug.setDescription("Enable debug output");
   debug.setDefaultValue(maki::Value::createBool(false));
   debug.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(debug);
+  settings.push_back(debug);
 
   maki::SettingField verbose;
   verbose.setKey("verbose");
@@ -154,7 +135,7 @@ void DezynePlugin::buildSettings()
   verbose.setDescription("Be more verbose, show progress");
   verbose.setDefaultValue(maki::Value::createBool(false));
   verbose.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(verbose);
+  settings.push_back(verbose);
 
   maki::SettingField taskOnly;
   taskOnly.setKey("taskOnly");
@@ -162,7 +143,7 @@ void DezynePlugin::buildSettings()
   taskOnly.setDescription("Only verify the top level task");
   taskOnly.setDefaultValue(maki::Value::createBool(false));
   taskOnly.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(taskOnly);
+  settings.push_back(taskOnly);
 
   maki::SettingField validateOnSave;
   validateOnSave.setKey("validateOnSave");
@@ -170,7 +151,7 @@ void DezynePlugin::buildSettings()
   validateOnSave.setDescription("Validate the system on every save");
   validateOnSave.setDefaultValue(maki::Value::createBool(false));
   validateOnSave.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(validateOnSave);
+  settings.push_back(validateOnSave);
 
   maki::SettingField focusOnSimulation;
   focusOnSimulation.setKey("focusOnSimulation");
@@ -178,7 +159,7 @@ void DezynePlugin::buildSettings()
   focusOnSimulation.setDescription("If set, the simulator will focus on the MAKI blocks instead of the sequence diagram");
   focusOnSimulation.setDefaultValue(maki::Value::createBool(true));
   focusOnSimulation.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(focusOnSimulation);
+  settings.push_back(focusOnSimulation);
 
   // The legacy toolchain remains the default. Explicitly enabling Axiom
   // selects its CLI/IDE and enables licence management, without credentials.
@@ -188,7 +169,7 @@ void DezynePlugin::buildSettings()
   useAxiom.setDescription("Use the Verum Axiom installation on PATH; open its licence manager on activation.");
   useAxiom.setDefaultValue(maki::Value::createBool(false));
   useAxiom.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(useAxiom);
+  settings.push_back(useAxiom);
 
   maki::SettingField licenceDirectory;
   licenceDirectory.setKey("axiomLicenceDirectory");
@@ -199,7 +180,7 @@ void DezynePlugin::buildSettings()
   licenceDirectory.setDefaultValue(maki::Value::createString(""));
   licenceDirectory.setType(koda::types::TypeReference::createString());
 
-  mSettings.push_back(licenceDirectory);
+  settings.push_back(licenceDirectory);
 
   maki::SettingField autoRenew;
   autoRenew.setKey("autoRenewAxiomLicence");
@@ -207,7 +188,7 @@ void DezynePlugin::buildSettings()
   autoRenew.setDescription("Renew a valid personal Axiom licence file before it expires.");
   autoRenew.setDefaultValue(maki::Value::createBool(true));
   autoRenew.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(autoRenew);
+  settings.push_back(autoRenew);
 }
 
 bool DezynePlugin::usesAxiom() const
@@ -286,7 +267,7 @@ void DezynePlugin::showAxiomLicenceDialog()
 {
   // Pipeline actions may request the dialog on a worker; invoke this slot
   // through the plugin object's event loop instead of creating UI there.
-  if (!mSetupComplete || !usesAxiom() || !qobject_cast<QApplication*>(QCoreApplication::instance()) || !mServices || !mServices->ui())
+  if (!mSetupComplete || !usesAxiom() || !qobject_cast<QApplication*>(QCoreApplication::instance()) || !services() || !services()->ui())
     return;
 
   if (!mLicenceManager)
@@ -295,7 +276,7 @@ void DezynePlugin::showAxiomLicenceDialog()
   if (!mLicenceDialog)
     mLicenceDialog = new AxiomLicenceDialog(mLicenceManager);
 
-  if (auto* ui = mServices->ui(); ui)
+  if (auto* ui = services()->ui(); ui)
     ui->showDialog(mLicenceDialog);
 
   mLicenceManager->checkLicence();
@@ -360,14 +341,14 @@ VoidResult DezynePlugin::verify(const maki::PipelineArtifact& artifact, const QD
     return Result<maki::PipelineArtifact>::Failed("verify, missing input sources");
   else if (!artifact.metadata.contains(dezyne::INCLUDES))
     return Result<maki::PipelineArtifact>::Failed("verify, missing input includes");
-  else if (mServices == nullptr)
+  else if (services() == nullptr)
     return VoidResult::Failed("Cannot proceed with verification, no services provided");
   else if (pipeline == nullptr)
     return VoidResult::Failed("Cannot proceed with verification, no pipeline provided");
-  else if (mServices->document() == nullptr)
+  else if (services()->document() == nullptr)
     return VoidResult::Failed("Cannot proceed with verification, no document provided");
 
-  if (mServices->document()->getnodes().isEmpty())
+  if (services()->document()->getnodes().isEmpty())
     return VoidResult::Failed("Nothing to verify");
 
   if (auto licence = checkAxiomLicence(); !licence)
@@ -431,11 +412,11 @@ VoidResult DezynePlugin::simulate(const maki::PipelineArtifact& artifact)
 {
   LOG_INFO("Running simulation");
 
-  if (mServices == nullptr)
+  if (services() == nullptr)
     return VoidResult::Failed("Cannot proceed with simulation, no services provided");
-  else if (mServices->ui() == nullptr)
+  else if (services()->ui() == nullptr)
     return VoidResult::Failed("Cannot proceed with simulation, no plugin tab provided");
-  else if (mServices->document() == nullptr)
+  else if (services()->document() == nullptr)
     return VoidResult::Failed("Cannot proceed with simulation, no document provided");
 
   if (!artifact.paths.contains(dezyne::MODEL_DIR))
@@ -479,7 +460,7 @@ VoidResult DezynePlugin::simulate(const maki::PipelineArtifact& artifact)
 Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::PipelineArtifact& artifact, const QDir& outputFolder, const maki::ValueMap& parameters,
                                                             maki::IPipeline* pipeline)
 {
-  if (mServices->document() == nullptr)
+  if (services()->document() == nullptr)
     return Result<maki::PipelineArtifact>::Failed("Cannot proceed with generation, no document provided");
 
   if (!artifact.metadata.contains(dezyne::KODA_IR_ARTIFACT_ID))
@@ -514,12 +495,12 @@ Result<maki::PipelineArtifact> DezynePlugin::generateDezyne(const maki::Pipeline
                                                                        dezyne::PLUGIN_NAME.toStdString());
   options.outputDir = modelsOutputFolder.absolutePath().toStdString();
 
-  RETURN_ON_FAILURE_AS(emitter.generate(archive.program, archive.symbols, *mServices->document()->getTypesRegistry(), options), maki::PipelineArtifact);
+  RETURN_ON_FAILURE_AS(emitter.generate(archive.program, archive.symbols, *services()->document()->getTypesRegistry(), options), maki::PipelineArtifact);
 
   if (const auto* mapping = options.mappingWriter->mapping())
   {
     // mapping->print();
-    if (const auto* traceability = mServices->traceability())
+    if (const auto* traceability = services()->traceability())
       RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
   }
 
@@ -612,11 +593,11 @@ Result<maki::PipelineArtifact> DezynePlugin::generateCpp(const maki::PipelineArt
   pipeline->endGroup();
 
   // Add dzn lib includes as well
-  LOG_DEBUG("Using asset dir: {}", mAssetDir->absolutePath());
+  LOG_DEBUG("Using asset dir: {}", assetDir().absolutePath());
   maki::PipelineArtifact output;
   output.paths = {
-    {dezyne::INCLUDE_DIR, mAssetDir->absoluteFilePath("dzn_files/include")},
-    {dezyne::SOURCE_DIR, {mAssetDir->absoluteFilePath("dzn_files/src")}},
+    {dezyne::INCLUDE_DIR, assetDir().absoluteFilePath("dzn_files/include")},
+    {dezyne::SOURCE_DIR, {assetDir().absoluteFilePath("dzn_files/src")}},
   };
   output.metadata = {
     {dezyne::SOURCES, outputSourceFiles},
@@ -709,24 +690,24 @@ bool DezynePlugin::stopDaemon()
 
 void DezynePlugin::simulationStarted()
 {
-  if (!mServices)
+  if (!services())
     return;
 
   mSimulator->triggerEvent("api.trigger");
 
-  if (auto pluginTab = mServices->ui())
-  {
-    LOG_INFO("Simulation started");
-    pluginTab->openScene(languageName());
-  }
+  // if (auto pluginTab = services()->ui())
+  // {
+  //   LOG_INFO("Simulation started");
+  //   pluginTab->openScene(languageName());
+  // }
 }
 
 void DezynePlugin::simulationUpdated(const QJsonObject& obj)
 {
   LOG_DEBUG("Simulation updated");
   mLastUpdate = obj;
-  if (auto ui = mServices->ui())
-    ui->updateScene(languageName());
+  // if (auto ui = services()->ui())
+  //   ui->updateScene(languageName());
 }
 
 VoidResult DezynePlugin::createSimulationScene(QGraphicsScene* scene, const QJsonObject& obj)
@@ -738,7 +719,7 @@ VoidResult DezynePlugin::createSimulationScene(QGraphicsScene* scene, const QJso
   // auto pretty = QJsonDocument(obj).toJson(QJsonDocument::Indented);
   // LOG_DEBUG("Received message: {}", pretty.toStdString());
 
-  auto currentTheme = mServices->ui()->currentTheme();
+  auto currentTheme = services()->ui()->currentTheme();
   if (!mTraceBuilder)
     mTraceBuilder = std::make_unique<TraceSceneBuilder>(currentTheme, TraceSceneBuilder::Style{});
 
@@ -760,7 +741,7 @@ VoidResult DezynePlugin::createSimulationScene(QGraphicsScene* scene, const QJso
 
 void DezynePlugin::highlightActiveNode(const QJsonObject& json, QGraphicsScene* currentScene, const maki::Theme& theme)
 {
-  if (!mServices)
+  if (!services())
     return;
 
   QString lastEvent;
@@ -768,7 +749,7 @@ void DezynePlugin::highlightActiveNode(const QJsonObject& json, QGraphicsScene* 
   if (!trail.isEmpty())
   {
     const auto emitterEvent = trail.last().toString();
-    if (const auto* traceability = mServices->traceability())
+    if (const auto* traceability = services()->traceability())
     {
       const auto sources = traceability->resolveToMaki({
         .domain = "Dezyne",
@@ -886,15 +867,15 @@ void DezynePlugin::highlightActiveNode(const QJsonObject& json, QGraphicsScene* 
     containerLayout->addWidget(controlsContainer);
 
     LOG_DEBUG("Sending simulateOnNode: {} {}", candidate.source.id, candidate.source.flowId);
-    mServices->simulateOnNode(QString::fromStdString(candidate.source.id), QString::fromStdString(candidate.source.flowId),
-                              maki::SimulationProperties{.widget = container, .highlight = highlight});
+    services()->simulateOnNode(QString::fromStdString(candidate.source.id), QString::fromStdString(candidate.source.flowId),
+                               maki::SimulationProperties{.widget = container, .highlight = highlight});
   }
 
   // Clean the controls
   if (candidates.isEmpty())
     for (const auto& candidate : mPreviousCandidates)
-      mServices->simulateOnNode(QString::fromStdString(candidate.source.id), QString::fromStdString(candidate.source.flowId),
-                                maki::SimulationProperties{.widget = nullptr});
+      services()->simulateOnNode(QString::fromStdString(candidate.source.id), QString::fromStdString(candidate.source.flowId),
+                                 maki::SimulationProperties{.widget = nullptr});
 
   mPreviousCandidates = candidates;
 }
@@ -1067,7 +1048,7 @@ QVector<DezynePlugin::Candidate> DezynePlugin::collectCandidates(const QJsonObje
 
     LOG_INFO("Looking for source: {}", instanceName.toStdString());
 
-    const auto* traceability = mServices->traceability();
+    const auto* traceability = services()->traceability();
     if (!traceability)
       continue;
 

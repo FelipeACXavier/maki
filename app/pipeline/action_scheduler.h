@@ -41,6 +41,7 @@ public:
   VoidResult run(const PipelineGraph& graph, const PipelineContext& context);
   VoidResult abort();
   bool isRunning() const;
+  VoidResult releaseIdleResources();
   void setMaxParallelActions(int count);
   int maxParallelActions() const;
   const PipelineContext& context() const;
@@ -87,6 +88,7 @@ private:
   bool mStopping = false;
   bool mAborted = false;
   bool mPumping = false;
+  bool mFinishing = false;
   quint64 mEpoch = 0;
 
   VoidResult prepare(const PipelineGraph& graph);

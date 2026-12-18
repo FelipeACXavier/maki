@@ -6,13 +6,13 @@
 #include "ast/koda_compiler.h"
 #include "compiler/koda_arduino_plugin.h"
 #include "logging.h"
-#include "plugin/ilogging.h"
+#include "plugin/ilogger.h"
 #include "plugin/ipipeline.h"
 #include "plugin/isettings.h"
 
 namespace maki
 {
-bool ArduinoPlugin::setup()
+bool ArduinoPlugin::setup(const maki::PluginContext& context)
 {
   return true;
 }
@@ -22,20 +22,7 @@ bool ArduinoPlugin::tearDown()
   return true;
 }
 
-void ArduinoPlugin::setHostServices(maki::IHostServices* services)
-{
-  mServices = services;
-  if (auto logger = mServices->logger())
-  {
-    logging::gSourceName = languageName().toStdString();
-    logging::gSilentLog = false;
-    logger->registerPlugin(languageName(), logging::gLogToStream);
-  }
-
-  buildSettings();
-}
-
-QList<std::shared_ptr<maki::IPipelineAction>> ArduinoPlugin::pipelineActions()
+QVector<std::shared_ptr<maki::IPipelineAction>> ArduinoPlugin::pipelineActions()
 {
   return {
     std::make_shared<ArduinoGenerateCpp>(this),

@@ -388,6 +388,9 @@ public slots:
 
   void clearFocus();
 
+  // Synchronous cleanup for plugin unload, not ordinary focus changes.
+  void clearFocusImmediately();
+
   /**
    * @brief Handles removal of a node.
    *

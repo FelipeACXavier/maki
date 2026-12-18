@@ -10,6 +10,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPointer>
 #include <QUndoStack>
 #include <memory>
 
@@ -42,6 +43,7 @@
 #include "undo_commands/batch_remove.h"
 #include "undo_commands/distribute.h"
 #include "undo_commands/toggle_label.h"
+#include "widgets/controls/canvas_control_widget.h"
 #include "widgets/controls/capability_call_selector.h"
 #include "widgets/controls/capability_selector.h"
 #include "widgets/controls/flow_and_cap_call_selector.h"
@@ -2395,6 +2397,26 @@ void Canvas::clearFocus()
       nodeItem->hideControl();
       nodeItem->dismissHighlight();
     }
+}
+
+void Canvas::clearFocusImmediately()
+{
+  // Snapshot proxies first; some have already been scheduled for deleteLater.
+  QList<QPointer<CanvasControlWidget>> proxies;
+  for (auto* item : items())
+    if (auto* proxy = dynamic_cast<CanvasControlWidget*>(item))
+      proxies.append(QPointer<CanvasControlWidget>(proxy));
+
+  for (auto* item : items())
+    if (auto* node = qgraphicsitem_cast<NodeItem*>(item))
+    {
+      node->dismissControl();
+      node->dismissHighlight();
+    }
+
+  for (const auto& proxy : proxies)
+    if (proxy)
+      delete proxy.data();
 }
 
 void Canvas::onRemoveNode(const QString& flowId, const QString& nodeId)

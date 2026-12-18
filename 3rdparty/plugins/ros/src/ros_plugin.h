@@ -5,7 +5,7 @@
 
 #include "pipeline_action.h"
 #include "plugin/iplugin.h"
-#include "plugin/isettings.h"
+#include "plugin/plugin_context.h"
 
 namespace maki
 {
@@ -20,9 +20,9 @@ class ROSPlugin : public QObject, public maki::IPlugin
 public:
   // =================================================================
   // General plugin methods
-  bool setup() override;
+  bool setup(const maki::PluginContext& context) override;
   bool tearDown() override;
-  void setHostServices(maki::IHostServices* services) override;
+
   QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
 
   Result<maki::PipelineArtifact> buildRosProject(const maki::PipelineArtifact& artifact, const QDir& outputFolder, const QString& rosFolder,
@@ -32,7 +32,7 @@ public:
 private:
   QPointer<RosPointCaptureWidget> mPointCapture;
 
-  void buildSettings() override;
+  void buildSettings(QVector<maki::SettingField>& settings) override;
   VoidResult launchRviz();
 };
 

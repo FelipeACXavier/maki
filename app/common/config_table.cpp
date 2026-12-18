@@ -1,5 +1,7 @@
 #include "config_table.h"
 
+#include <utility>
+
 ConfigurationTable& ConfigurationTable::instance()
 {
   static ConfigurationTable table;
@@ -18,6 +20,15 @@ VoidResult ConfigurationTable::add(const QString& key, std::shared_ptr<NodeConfi
 
   mMap.insert({key, value});
 
+  return VoidResult();
+}
+
+VoidResult ConfigurationTable::replace(const QString& key, std::shared_ptr<NodeConfig> value)
+{
+  const auto it = mMap.find(key);
+  if (it == mMap.end() || !value)
+    return VoidResult::Failed("Cannot replace unknown node configuration");
+  it->second = std::move(value);
   return VoidResult();
 }
 

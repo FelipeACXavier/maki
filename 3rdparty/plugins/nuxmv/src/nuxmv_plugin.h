@@ -4,7 +4,7 @@
 
 #include "pipeline_action.h"
 #include "plugin/iplugin.h"
-#include "trace/maki_element_ref.h"
+#include "plugin/plugin_context.h"
 
 namespace maki
 {
@@ -32,9 +32,8 @@ class NuxmvPlugin : public QObject, public maki::IPlugin
 public:
   // =================================================================
   // General plugin methods
-  bool setup() override;
+  bool setup(const maki::PluginContext& context) override;
   bool tearDown() override;
-  void setHostServices(maki::IHostServices* services) override;
 
   QList<std::shared_ptr<maki::IPipelineAction>> pipelineActions() override;
 
@@ -45,7 +44,7 @@ public:
                                           maki::IPipeline* pipeline);
 
 private:
-  void buildSettings() override;
+  void buildSettings(QVector<maki::SettingField>& settings) override;
 };
 
 }  // namespace maki

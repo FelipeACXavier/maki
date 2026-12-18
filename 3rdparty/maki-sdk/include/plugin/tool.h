@@ -8,6 +8,8 @@
 
 namespace maki
 {
+namespace plugin
+{
 struct Tool
 {
   QString id;
@@ -27,4 +29,5 @@ struct Tool
 
   std::variant<InternalTool, ExternalTool> implementation;
 };
+}  // namespace plugin
 }  // namespace maki

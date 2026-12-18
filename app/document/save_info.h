@@ -77,6 +77,8 @@ public:
    * @return QVector<maki::MissionParameter> A vector with the mission parameters
    */
   QVector<const IParameter*> getparameters() const override;
+  VoidResult addparameter(const IParameter* parameter) override;
+
   QVector<maki::MissionParameter> missionParameters() const;
 
   QVector<std::pair<QString, QString>> getLinkNodes() const;

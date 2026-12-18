@@ -379,6 +379,30 @@ QVector<const IParameter*> SaveInfo::getparameters() const
   return out;
 }
 
+VoidResult SaveInfo::addparameter(const IParameter* parameter)
+{
+  if (!parameter)
+    return VoidResult::Failed("Invalid reference to parameter provided");
+
+  const auto exists = maki::findIf(mMissionParameters, [parameter](const auto& p) { return p.getname() == parameter->getname(); });
+  if (exists)
+  {
+    if (exists->gettype() != parameter->gettype())
+      return VoidResult::Failed("Parameter {} already registered and has a different type, current: {} vs incoming: {}", parameter->getname(),
+                                exists->gettype().toString(), parameter->gettype().toString());
+
+    return VoidResult::Failed("Parameter {} already registered", parameter->getname());
+  }
+
+  if (const auto* mission = dynamic_cast<const maki::MissionParameter*>(parameter); mission)
+  {
+    addParameter(*mission);
+    return VoidResult();
+  }
+
+  return VoidResult::Failed("Tried to add a parameter that is not a mission parameter");
+}
+
 QVector<maki::MissionParameter> SaveInfo::missionParameters() const
 {
   return mMissionParameters;

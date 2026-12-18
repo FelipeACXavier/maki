@@ -31,6 +31,7 @@ public:
 
   VoidResult run(const PipelineGraph& graph, const PipelineContext& context, bool clearCache);
   bool isRunning() const;
+  VoidResult releaseIdleResources();
   VoidResult abort();
   void setMaxParallelActions(int count);
   int maxParallelActions() const;
@@ -60,6 +61,7 @@ private:
   int mCompleted = 0;
   int mTotal = 0;
   bool mRefreshQueued = false;
+  quint64 mProgressEpoch = 0;
 
   QWidget* progressWidget() const;
   void refreshProgress(bool error = false);

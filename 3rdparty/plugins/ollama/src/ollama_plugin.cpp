@@ -6,13 +6,13 @@
 #include "logging.h"
 #include "pipeline_action.h"
 #include "pipeline_artifact.h"
-#include "plugin/ilogging.h"
+#include "plugin/ilogger.h"
 #include "plugin/ipipeline.h"
 #include "plugin/isettings.h"
 
 namespace maki
 {
-bool OllamaPlugin::setup()
+bool OllamaPlugin::setup(const maki::PluginContext& context)
 {
   return true;
 }
@@ -20,19 +20,6 @@ bool OllamaPlugin::setup()
 bool OllamaPlugin::tearDown()
 {
   return true;
-}
-
-void OllamaPlugin::setHostServices(maki::IHostServices* services)
-{
-  mServices = services;
-  if (auto logger = mServices->logger())
-  {
-    logging::gSourceName = languageName().toStdString();
-    logging::gSilentLog = false;
-    logger->registerPlugin(languageName(), logging::gLogToStream);
-  }
-
-  buildSettings();
 }
 
 Result<maki::PipelineArtifact> OllamaPlugin::sendRequest(const QString& request, maki::IPipeline* pipeline)
@@ -58,7 +45,7 @@ Result<maki::PipelineArtifact> OllamaPlugin::sendRequest(const QString& request,
   return maki::PipelineArtifact{};
 }
 
-QList<std::shared_ptr<maki::IPipelineAction>> OllamaPlugin::pipelineActions()
+QVector<std::shared_ptr<maki::IPipelineAction>> OllamaPlugin::pipelineActions()
 {
   return {
     std::make_shared<OllamaExplainAction>(this),

@@ -17,7 +17,7 @@
 #include "ast/ir_json.h"
 #include "ast/koda_compiler.h"
 #include "logging.h"
-#include "plugin/ilogging.h"
+#include "plugin/ilogger.h"
 #include "plugin/ipipeline.h"
 #include "plugin/isettings.h"
 #include "trace/itraceability_service.h"
@@ -26,7 +26,7 @@
 
 namespace maki
 {
-bool NuxmvPlugin::setup()
+bool NuxmvPlugin::setup(const maki::PluginContext& context)
 {
   return true;
 }
@@ -36,20 +36,7 @@ bool NuxmvPlugin::tearDown()
   return true;
 }
 
-void NuxmvPlugin::setHostServices(maki::IHostServices* services)
-{
-  mServices = services;
-  if (auto logger = mServices->logger())
-  {
-    logging::gSourceName = languageName().toStdString();
-    logging::gSilentLog = false;
-    logger->registerPlugin(languageName(), logging::gLogToStream);
-  }
-
-  buildSettings();
-}
-
-QList<std::shared_ptr<maki::IPipelineAction>> NuxmvPlugin::pipelineActions()
+QVector<std::shared_ptr<maki::IPipelineAction>> NuxmvPlugin::pipelineActions()
 {
   return {
     std::make_shared<GenerateNuxmvAction>(this),
@@ -59,7 +46,7 @@ QList<std::shared_ptr<maki::IPipelineAction>> NuxmvPlugin::pipelineActions()
 
 // =================================================================
 // For the plugin settings
-void NuxmvPlugin::buildSettings()
+void NuxmvPlugin::buildSettings(QVector<maki::SettingField>& settings)
 {
   maki::SettingField debug;
   debug.setKey("debug");
@@ -67,7 +54,7 @@ void NuxmvPlugin::buildSettings()
   debug.setDescription("Enable debug output");
   debug.setDefaultValue(maki::Value::createBool(false));
   debug.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(debug);
+  settings.push_back(debug);
 
   maki::SettingField verbose;
   verbose.setKey("verbose");
@@ -75,7 +62,7 @@ void NuxmvPlugin::buildSettings()
   verbose.setDescription("Be more verbose, show progress");
   verbose.setDefaultValue(maki::Value::createBool(false));
   verbose.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(verbose);
+  settings.push_back(verbose);
 
   maki::SettingField validateOnSave;
   validateOnSave.setKey("validateOnSave");
@@ -83,7 +70,7 @@ void NuxmvPlugin::buildSettings()
   validateOnSave.setDescription("Validate the system on every save");
   validateOnSave.setDefaultValue(maki::Value::createBool(false));
   validateOnSave.setType(koda::types::TypeReference::createBool());
-  mSettings.push_back(validateOnSave);
+  settings.push_back(validateOnSave);
 }
 
 // =================================================================
@@ -193,7 +180,7 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
       };
 
       std::optional<MakiElementRef> target;
-      if (const auto* traceability = mServices ? mServices->traceability() : nullptr)
+      if (const auto* traceability = services() ? services()->traceability() : nullptr)
       {
         const auto refs = traceability->resolveToMaki(reference);
         for (const auto& ref : refs)
@@ -237,8 +224,8 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
     const auto& job = jobs.at(i);
     const auto label = job.file.completeBaseName() + "::" + job.propertyName;
     const auto publish = [this, target = job.target](Types::VerificationStatus status, const QString& detail) {
-      if (target && mServices)
-        mServices->verificationOnNode(QString::fromStdString(target->id), QString::fromStdString(target->flowId), status, detail);
+      if (target && services())
+        services()->verificationOnNode(QString::fromStdString(target->id), QString::fromStdString(target->flowId), status, detail);
     };
 
     // Reset earlier results, including jobs not reached after a cancellation.
@@ -344,7 +331,7 @@ VoidResult NuxmvPlugin::verify(const maki::PipelineArtifact& artifact, const Nux
 Result<maki::PipelineArtifact> NuxmvPlugin::generate(const maki::PipelineArtifact& artifact, const QDir& outputFolder, const maki::ValueMap& parameters,
                                                      maki::IPipeline* pipeline)
 {
-  if (mServices->document() == nullptr)
+  if (services()->document() == nullptr)
     return Result<maki::PipelineArtifact>::Failed("Cannot proceed with generation, no document provided");
 
   if (!artifact.metadata.contains("koda.ir"))
@@ -370,12 +357,12 @@ Result<maki::PipelineArtifact> NuxmvPlugin::generate(const maki::PipelineArtifac
   options.mappingWriter = std::make_shared<maki::trace::MappingWriter>("Nuxmv", "KODA", "koda.ir", "Nuxmv", "Nuxmv");
   options.outputDir = modelsOutputFolder.absolutePath().toStdString();
 
-  RETURN_ON_FAILURE_AS(emitter.generate(archive.program, archive.symbols, *mServices->document()->getTypesRegistry(), options), maki::PipelineArtifact);
+  RETURN_ON_FAILURE_AS(emitter.generate(archive.program, archive.symbols, *services()->document()->getTypesRegistry(), options), maki::PipelineArtifact);
 
   if (const auto* mapping = options.mappingWriter->mapping())
   {
     mapping->print();
-    if (const auto* traceability = mServices->traceability())
+    if (const auto* traceability = services()->traceability())
       RETURN_ON_FAILURE_AS(traceability->registerMapping(*mapping), maki::PipelineArtifact);
   }
 

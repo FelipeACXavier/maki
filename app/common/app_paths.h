@@ -21,6 +21,10 @@ public:
    */
   static QString userDataDir();
 
+  static QString userConfigDir();
+
+  static bool validStorageKey(const QString& key);
+
   /**
    * @brief Returns the user plugin directory.
    * @return QString The user plugin directory path.

@@ -6,6 +6,7 @@
 #include <QString>
 #include <QVector>
 
+#include "result.h"
 #include "types.h"
 #include "typing/type_registry.h"
 
@@ -118,6 +119,8 @@ public:
   virtual ~IDocument() = default;
 
   virtual QVector<std::shared_ptr<INode>> getnodes() const = 0;
-  virtual const koda::types::TypeRegistry* getTypesRegistry() const = 0;
   virtual QVector<const IParameter*> getparameters() const = 0;
+  virtual const koda::types::TypeRegistry* getTypesRegistry() const = 0;
+
+  virtual VoidResult addparameter(const IParameter* parameter) = 0;
 };

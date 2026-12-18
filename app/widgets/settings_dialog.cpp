@@ -4,11 +4,13 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QList>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
@@ -21,6 +23,7 @@
 #include <QTreeWidget>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
+#include <limits>
 #include <oclero/qlementine/widgets/IconWidget.hpp>
 #include <oclero/qlementine/widgets/Label.hpp>
 
@@ -34,10 +37,12 @@
 #include "widget_factory.h"
 
 SettingsDialog::SettingsDialog(const QString& title, std::shared_ptr<SettingsManager> manager, std::shared_ptr<LanguageManager> languageManager,
-                               QWidget* parent)
+                               PluginSettingsStore& pluginSettings, PluginStatusStore& pluginStatus, QWidget* parent)
     : BaseDialog(title, 0.5, 0.6, parent)
     , mSettingsManager(manager)
     , mLanguageManager(languageManager)
+    , mPluginSettingsStore(pluginSettings)
+    , mPluginStatusStore(pluginStatus)
 {
   auto* mainLayout = new QHBoxLayout();
   mainLayout->setSpacing(0);
@@ -85,7 +90,9 @@ SettingsDialog::SettingsDialog(const QString& title, std::shared_ptr<SettingsMan
   connect(buttonBox, &QDialogButtonBox::accepted, this, &SettingsDialog::apply);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-  apply();
+  // Opening the dialog must not persist anything.
+  if (mPageSelector->topLevelItemCount() > 0)
+    mPageSelector->setCurrentItem(mPageSelector->topLevelItem(0));
 }
 
 SettingsDialog::SelectorPage SettingsDialog::addPage(const QString& pageName, const QString& iconName, std::function<void()> resetCallback,
@@ -100,8 +107,8 @@ SettingsDialog::SelectorPage SettingsDialog::addPage(const QString& pageName, co
   auto* headerRow = new QHBoxLayout();
   headerRow->setContentsMargins(10, 0, 10, 0);
 
-  auto icon = iconFromTheme(iconName, true);
-  auto iconPath = iconPathFromTheme(iconName);
+  const auto iconPath = QFileInfo(iconName).isAbsolute() ? iconName : iconPathFromTheme(iconName);
+  const auto icon = QIcon(iconPath);
 
   // We use an svg widget here so we can show the icon colours
   auto* titleIcon = new QSvgWidget(iconPath, page);
@@ -114,7 +121,10 @@ SettingsDialog::SelectorPage SettingsDialog::addPage(const QString& pageName, co
   resetButton->setToolTip(tr("Reset settings for this page"));
   resetButton->setIcon(QIcon(":/icons/reset.svg"));
 
-  connect(resetButton, &QPushButton::pressed, resetCallback);
+  if (resetCallback)
+    connect(resetButton, &QPushButton::pressed, this, std::move(resetCallback));
+  else
+    resetButton->hide();
 
   headerRow->addWidget(titleIcon, 0, Qt::AlignVCenter);
   headerRow->addWidget(title);
@@ -176,7 +186,9 @@ VoidResult SettingsDialog::createGeneralPage()
     mConfirmOnClose->setValue(defaultSettings.confirmOnCloseWithExecution);
     mEnableDebugLogs->setValue(defaultSettings.enableDebugLogs);
 
-    mSettingsManager->setGeneral(defaultSettings);
+    mLanguageCombo->setValue(defaultSettings.language);
+    mShowWelcomeMessage->setValue(defaultSettings.showWelcomeMessage);
+    mShowTourOnStart->setValue(defaultSettings.showTourOnStart);
   });
 
   maki::WidgetAlignment alignment = {
@@ -273,8 +285,6 @@ VoidResult SettingsDialog::createAppearancePage()
     mShowGrid->setValue(defaultSettings.showCanvasGrid);
     mStartLogTableFilters->setValue(defaultSettings.startLogFilterExpanded);
     mTransitionShape->setValue(EdgeRouter::optionToString(defaultSettings.edgeShape));
-
-    mSettingsManager->setAppearance(defaultSettings);
   });
 
   maki::WidgetAlignment alignment = {
@@ -386,7 +396,14 @@ VoidResult SettingsDialog::createAppearancePage()
 VoidResult SettingsDialog::createGenerationPage()
 {
   auto generation = mSettingsManager->generation();
-  auto [selector, page] = addPage(tr("Generation"), "run-build", [this] { mSettingsManager->setGeneration(GenerationSettings()); });
+  auto [selector, page] = addPage(tr("Generation"), "run-build", [this] {
+    const GenerationSettings defaults;
+    mGenerationDirEdit->setValue(defaults.generationDir);
+    mFocusOnVerification->setValue(defaults.focusOnVerification);
+    mFocusOnSimulation->setValue(defaults.focusOnSimulation);
+    mFocusOnError->setValue(defaults.focusOnError);
+    mFocusOnMonitoring->setValue(defaults.focusOnMonitoring);
+  });
 
   auto* pathRow = new QWidget(page);
   mGenerationDirEdit = new maki::StringWidget(tr("Generation output folder"), generation.generationDir, maki::WidgetAlignment::Inline(), pathRow);
@@ -436,197 +453,134 @@ VoidResult SettingsDialog::createGenerationPage()
 
 VoidResult SettingsDialog::createPluginPages()
 {
-  // -----------------------------------------------------------------
-  // Load Plugin settings
-  mPluginSettings = mSettingsManager->plugins();
-  LOG_DEBUG("Loaded from settings with {} plugins", mPluginSettings.plugins.size());
-
-  // Add top level plugin page
-  auto [topSelector, topPage] = addPage(tr("Plugins"), "plugins", [this] {
-    mSettingsManager->setPlugins(PluginSettings());
-    mSettingsManager->applySettings();
-  });
-
-  // -------------------------------------------------------------------------
-  // Plugins table
-  auto tableLayout = new maki::WidgetGroup(tr("Installed plugins"), topPage);
-
-  auto* table = new QTableWidget(tableLayout);
+  auto [topSelector, topPage] = addPage(tr("Plugins"), "plugins", nullptr);
+  auto* tableGroup = new maki::WidgetGroup(tr("Discovered plugins"), topPage);
+  auto* table = new QTableWidget(tableGroup);
   table->setColumnCount(4);
+  table->setHorizontalHeaderLabels({"", tr("Name"), tr("Version"), tr("Enabled on startup")});
+  table->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table->setSelectionBehavior(QAbstractItemView::SelectRows);
-  table->setSelectionMode(QAbstractItemView::ExtendedSelection);
-  table->setHorizontalHeaderLabels({"", "Name", "Version", "Enabled"});
-  table->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-
-  table->setAlternatingRowColors(false);
-  table->verticalHeader()->setVisible(false);
-  table->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft);
+  table->verticalHeader()->hide();
   table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
-  table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+  table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
   table->horizontalHeader()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
 
-  // -------------------------------------------------------------------------
-  // Add new plugin
-  auto* buttonRow = new QHBoxLayout();
-
-  auto* addBtn = new maki::ButtonWidget("Add", tableLayout);
-  addBtn->setFixedWidth(100);
-  addBtn->setIcon(QIcon(":/icons/plus.svg"));
-
-  auto* removeBtn = new maki::ButtonWidget("Remove", tableLayout);
-  removeBtn->setIcon(QIcon(":/icons/clear.svg"));
-  removeBtn->setFixedWidth(100);
-  removeBtn->setEnabled(false);
-
-  connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, topPage,
-          [removeBtn, table]() { removeBtn->setEnabled(table->selectionModel()->hasSelection()); });
-
-  buttonRow->addStretch();
-  buttonRow->addWidget(addBtn);
-  buttonRow->addWidget(removeBtn);
-
-  auto generalLayout = new maki::WidgetGroup(tr("Other settings"), topPage);
-  mDefaultPlugin = new maki::SelectorWidget(tr("Default plugin"), maki::WidgetAlignment::Inline(), generalLayout);
-  mDefaultPlugin->addDescription(tr("MAKI will set this plugin as the default on start"));
-  mDefaultPlugin->addItem(Constants::EMPTY_COMBO, "");
-
-  mMergeLogs = new maki::BooleanWidget(tr("Merge plugin logs"), mPluginSettings.showCombinedLogs, maki::WidgetAlignment::Inline(), generalLayout);
-  mMergeLogs->addDescription(tr("If enabled, plugin logs will be available in the log table"));
-
-  // -------------------------------------------------------------------------
-  // Go through all the plugins and build the page
-  for (const auto& plugin : mPluginSettings.plugins)
+  // Discovered metadata is available even when no shared library has been loaded.
+  for (const auto& plugin : mPluginSettingsStore.entries())
   {
-    if (!plugin.registered)
+    const auto pluginId = plugin.id;
+    const int row = table->rowCount();
+    table->insertRow(row);
+    auto* icon = new QTableWidgetItem();
+    icon->setIcon(QIcon(plugin.iconPath));
+    table->setItem(row, 0, icon);
+    auto* name = new QTableWidgetItem(plugin.name);
+    name->setToolTip(plugin.id);
+    table->setItem(row, 1, name);
+    table->setItem(row, 2, new QTableWidgetItem(plugin.version));
+
+    auto* container = new QWidget(table);
+    auto* rowLayout = new QHBoxLayout(container);
+    rowLayout->setContentsMargins(0, 0, 0, 0);
+    rowLayout->setAlignment(Qt::AlignCenter);
+    auto* enabled = new QCheckBox(container);
+    enabled->setChecked(mPluginStatusStore.isEnabled(pluginId));
+    connect(enabled, &QCheckBox::toggled, this, [this, pluginId](bool checked) {
+      if (checked == mPluginStatusStore.isEnabled(pluginId))
+        mStatusDrafts.remove(pluginId);
+      else
+        mStatusDrafts[pluginId] = checked;
+    });
+    rowLayout->addWidget(enabled);
+    table->setCellWidget(row, 3, container);
+
+    // Schemas exist only after loading a plugin. Do not invent schemas for disabled plugins.
+    if (!plugin.hasDefinitions)
     {
-      LOG_DEBUG("Plugin {} is not registered", plugin.name);
+      name->setToolTip(plugin.id + "\n" + tr("Settings unavailable until the plugin has been loaded."));
       continue;
     }
-
-    auto pluginId = plugin.name;
-    auto settings = plugin.settings;
-
-    // Add the available plugins to the combo box
-    if (plugin.enabled)
-      mDefaultPlugin->addItem(pluginId, pluginId);
-
-    int newRow = table->rowCount();
-    table->insertRow(newRow);
-
-    {
-      auto* container = new QWidget(table);
-      auto* layout = new QHBoxLayout(container);
-      layout->setContentsMargins(0, 0, 0, 0);
-      layout->setAlignment(Qt::AlignCenter);
-
-      auto* pluginIcon = new QSvgWidget(plugin.icon, table);
-      pluginIcon->setFixedSize(Config::MEDIUM_BUTTON_SIZE);
-
-      layout->addWidget(pluginIcon);
-      table->setCellWidget(newRow, 0, container);
-    }
-
-    table->setItem(newRow, 1, new QTableWidgetItem(pluginId));
-    table->setItem(newRow, 2, new QTableWidgetItem(plugin.version.toString()));
-
-    {
-      auto* container = new QWidget(table);
-      auto* layout = new QHBoxLayout(container);
-      layout->setContentsMargins(0, 0, 0, 0);
-      layout->setAlignment(Qt::AlignCenter);
-
-      auto* pluginEnabled = new QCheckBox(container);
-      pluginEnabled->setChecked(plugin.enabled);
-      connect(pluginEnabled, &QCheckBox::checkStateChanged, this, [this, pluginId](Qt::CheckState state) {
-        if (mPluginSettings.plugins.contains(pluginId))
-          mPluginSettings.plugins[pluginId].enabled = state;
-      });
-
-      layout->addWidget(pluginEnabled);
-      table->setCellWidget(newRow, 3, container);
-    }
-
-    if (settings.isEmpty())
-    {
-      LOG_DEBUG("Plugin {} does not have any setting", plugin.name);
+    if (plugin.settings.isEmpty())
       continue;
-    }
 
-    auto [selector, page] = addPage(pluginId, plugin.icon, nullptr, topSelector);
+    // Keep host-created editors and default values for this page's Reset button.
+    struct EditorDefault
+    {
+      maki::InputWidget* editor;
+      QString key;
+      maki::Value value;
+    };
 
-    QVBoxLayout* layout = page->findChild<QVBoxLayout*>("ContentArea");
-    layout->setSpacing(2);
-
-    for (const auto& setting : settings)
+    auto editors = std::make_shared<QVector<EditorDefault>>();
+    auto [selector, page] = addPage(
+      plugin.name, plugin.iconPath,
+      [this, pluginId, editors] {
+        for (const auto& item : *editors)
+        {
+          item.editor->setValue(item.value);
+          mPluginDrafts[pluginId][item.key] = item.value;  // Remove even a redundant saved override.
+        }
+      },
+      topSelector);
+    auto* content = page->findChild<QVBoxLayout*>("ContentArea");
+    content->setSpacing(2);
+    for (const auto& setting : plugin.settings)
     {
       bool isBoolean = false;
       bool isNumeric = false;
       if (setting.getType().isPrimitive())
       {
-        if (setting.getType().primitiveKind() == koda::types::PrimitiveKind::Void)
+        const auto primitive = setting.getType().primitiveKind();
+        if (primitive == koda::types::PrimitiveKind::Void)
           continue;
-        if (setting.getType().primitiveKind() == koda::types::PrimitiveKind::Bool)
-          isBoolean = true;
-        if (koda::types::isInteger(setting.getType().primitiveKind()))
-          isNumeric = true;
+        isBoolean = primitive == koda::types::PrimitiveKind::Bool;
+        isNumeric = koda::types::isInteger(primitive);
       }
-
       auto* editor = maki::ValueEditorFactory::create(setting.getLabel(), setting.getType(), setting.getValue(),
                                                       isBoolean ? maki::WidgetAlignment::Inline() : maki::WidgetAlignment::Vertical(), page);
       if (!editor)
       {
-        LOG_DEBUG("Could not create editor for property '{}' of type '{}'", setting.getLabel(), setting.getType().toString());
+        LOG_WARNING("No editor for {} / {}", pluginId, setting.getKey());
         continue;
       }
-
       if (isNumeric)
       {
-        auto metadata = setting.getMetadata();
-        int min = std::numeric_limits<int>::min();
-        int max = std::numeric_limits<int>::max();
-        if (metadata.contains("min"))
-          min = metadata.at("min").toInt();
-        if (metadata.contains("max"))
-          max = metadata.at("max").toInt();
-
-        if (auto* intEditor = qobject_cast<maki::IntegerWidget*>(editor); intEditor)
+        const auto metadata = setting.getMetadata();
+        const int min = metadata.contains("min") ? metadata.at("min").toInt() : std::numeric_limits<int>::min();
+        const int max = metadata.contains("max") ? metadata.at("max").toInt() : std::numeric_limits<int>::max();
+        if (auto* intEditor = qobject_cast<maki::IntegerWidget*>(editor))
           intEditor->setLimits(min, max);
       }
-
-      const auto description = setting.getDescription();
-      if (!description.isEmpty())
-        editor->addDescription(description);
-
+      if (!setting.getDescription().isEmpty())
+        editor->addDescription(setting.getDescription());
       connect(editor, &maki::InputWidget::valueChanged, this,
-              [this, pluginId, editor, id = setting.getKey()] { updatePluginSetting(pluginId, id, editor->getValue()); });
-
-      layout->addWidget(editor);
+              [this, pluginId, editor, key = setting.getKey()] { updatePluginSetting(pluginId, key, editor->getValue()); });
+      editors->append(EditorDefault{editor, setting.getKey(), setting.getDefaultValue()});
+      content->addWidget(editor);
     }
-
-    // Make sure the widgets are pushed up
-    layout->addStretch();
+    content->addStretch();
   }
 
-  // Make sure the combo box is updated on start
-  mDefaultPlugin->setValue(mPluginSettings.defaultPlugin);
+  tableGroup->addWidget(table);
+  auto* hint = new QLabel(tr("Disabled plugins keep their saved settings. If a plugin is busy, the requested change can be retried later."), topPage);
+  hint->setWordWrap(true);
 
-  QVBoxLayout* topPageLayout = topPage->findChild<QVBoxLayout*>("ContentArea");
-  tableLayout->addWidget(table);
-  tableLayout->addLayout(buttonRow);
-  generalLayout->addWidget(mDefaultPlugin);
-  generalLayout->addWidget(mMergeLogs);
-
-  topPageLayout->addWidget(tableLayout);
-  topPageLayout->addWidget(generalLayout);
-  topPageLayout->addStretch();
-
+  auto* generalGroup = new maki::WidgetGroup(tr("Other settings"), topPage);
+  // This is an application preference, not a setting belonging to any plugin.
+  mMergeLogs = new maki::BooleanWidget(tr("Merge plugin logs"), mSettingsManager->general().showCombinedLogs, maki::WidgetAlignment::Inline(), generalGroup);
+  generalGroup->addWidget(mMergeLogs);
+  auto* topContent = topPage->findChild<QVBoxLayout*>("ContentArea");
+  topContent->addWidget(tableGroup);
+  topContent->addWidget(hint);
+  topContent->addWidget(generalGroup);
+  topContent->addStretch();
   return VoidResult();
 }
 
-void SettingsDialog::saveToSettings()
+VoidResult SettingsDialog::saveToSettings()
 {
-  GeneralSettings general;
+  GeneralSettings general = mSettingsManager->general();
   general.language = mLanguageCombo->getValue();
   general.autosaveEnabled = mAutosaveEnabled->getValue();
   general.enableDebugLogs = mEnableDebugLogs->getValue();
@@ -644,7 +598,7 @@ void SettingsDialog::saveToSettings()
   // The dialog should not mess with the recent files
   general.recentFiles = mSettingsManager->general().recentFiles;
 
-  AppearanceSettings appearance;
+  AppearanceSettings appearance = mSettingsManager->appearance();
   appearance.theme = mThemeCombo->getValue();
   appearance.themeVars = mTheme;
   appearance.uiScalePercent = mUiScale->getValue();
@@ -656,43 +610,69 @@ void SettingsDialog::saveToSettings()
   appearance.numberOfColumnsTask = mNumberOfTaskColumns->getValue();
   appearance.edgeShape = mTransitionShape->getData().toInt();
 
-  GenerationSettings generation;
+  GenerationSettings generation = mSettingsManager->generation();
   generation.generationDir = mGenerationDirEdit->getValue();
   generation.focusOnVerification = mFocusOnVerification->getValue();
   generation.focusOnSimulation = mFocusOnSimulation->getValue();
   generation.focusOnError = mFocusOnError->getValue();
   generation.focusOnMonitoring = mFocusOnMonitoring->getValue();
 
-  mPluginSettings.defaultPlugin = mDefaultPlugin->getValue();
-  mPluginSettings.showCombinedLogs = mMergeLogs->getValue();
+  general.showCombinedLogs = mMergeLogs->getValue();
+
+  // Validate ALL plugin edits before writing any file.
+  for (auto it = mPluginDrafts.cbegin(); it != mPluginDrafts.cend(); ++it)
+    RETURN_ON_FAILURE(mPluginSettingsStore.validateValues(it.key(), it.value()));
+
+  // Commit only changed values. A per-plugin file is atomic, but the whole
+  // dialog is not a transaction spanning multiple files. Keep unsaved drafts on error.
+  for (auto it = mPluginDrafts.begin(); it != mPluginDrafts.end();)
+  {
+    const auto pluginId = it.key();
+    RETURN_ON_FAILURE(mPluginSettingsStore.saveValues(pluginId, it.value()));
+    it = mPluginDrafts.erase(it);
+    emit pluginSettingsSaved(pluginId);  // Apply only after persistence succeeds.
+  }
+
+  for (auto it = mStatusDrafts.begin(); it != mStatusDrafts.end();)
+  {
+    const auto pluginId = it.key();
+    RETURN_ON_FAILURE(mPluginStatusStore.setEnabled(pluginId, it.value()));
+    it = mStatusDrafts.erase(it);
+    emit pluginEnablementSaved(pluginId);
+  }
 
   mSettingsManager->setGeneral(general);
   mSettingsManager->setAppearance(appearance);
   mSettingsManager->setGeneration(generation);
-  mSettingsManager->setPlugins(mPluginSettings);
-  mSettingsManager->applySettings();
+  return mSettingsManager->applySettings();
 }
 
 void SettingsDialog::apply()
 {
-  saveToSettings();
+  auto saved = saveToSettings();
+  if (!saved)
+    QMessageBox::warning(this, tr("Settings not fully saved"), QString::fromStdString(saved.ErrorMessage()));
 }
 
 void SettingsDialog::updatePluginSetting(const QString& pluginId, const QString& key, const maki::Value& value)
 {
-  LOG_DEBUG("Updating plugin {} with {}", pluginId, key);
-  for (auto& plugin : mPluginSettings.plugins)
+  // Never update a live plugin or QSettings from an editor's signal.
+  const auto current = mPluginSettingsStore.getPluginSettings(pluginId);
+  for (const auto& field : current)
   {
-    if (plugin.name != pluginId)
+    if (field.getKey() != key)
       continue;
-
-    for (auto& set : plugin.settings)
-      if (set.getKey() == key)
+    if (field.getValue() == value)
+    {
+      if (auto draft = mPluginDrafts.find(pluginId); draft != mPluginDrafts.end())
       {
-        set.setValue(value);
-        return;
+        draft->erase(key);
+        if (draft->empty())
+          mPluginDrafts.erase(draft);
       }
+    }
+    else
+      mPluginDrafts[pluginId][key] = value;
+    return;
   }
-
-  LOG_DEBUG("Could not find it");
 }

@@ -14,7 +14,7 @@
 #include "mission_parameter.h"
 #include "pipeline_artifact.h"
 #include "plugin/idocument.h"
-#include "plugin/ilogging.h"
+#include "plugin/ilogger.h"
 #include "plugin/ipipeline.h"
 #include "plugin/isettings.h"
 #include "plugin/iui.h"
@@ -61,7 +61,7 @@ void stopRvizSession(QProcess* process)
 }
 }  // namespace
 
-bool ROSPlugin::setup()
+bool ROSPlugin::setup(const maki::PluginContext& context)
 {
   return true;
 }
@@ -78,70 +78,56 @@ bool ROSPlugin::tearDown()
   return true;
 }
 
-void ROSPlugin::setHostServices(maki::IHostServices* services)
-{
-  mServices = services;
+// #ifdef RUN_NATIVE
+//   bool isNative = true;
+// #else
+//   bool isNative = false;
+// #endif
+//   if (auto ui = services()->ui())
+//   {
+//     QList<maki::Tool> tools{
+//       maki::Tool{.id = "ros.parameters",
+//                  .name = "Runtime Parameters",
+//                  .description = "Inspect and change live ROS 2 node parameters",
+//                  .implementation =
+//                    maki::Tool::InternalTool{
+//                      [isNative](QWidget* parent = nullptr) -> QWidget* { return new RosParameterWidget(isNative, parent); },
+//                    }},
+//       maki::Tool{.id = "ros.graph",
+//                  .name = "ROS Graph Explorer",
+//                  .description = "Inspect running ROS nodes, topics, services and actions",
+//                  .implementation =
+//                    maki::Tool::InternalTool{
+//                      [isNative](QWidget* parent = nullptr) -> QWidget* { return new RosGraphWidget(isNative, parent); },
+//                    }},
+//     };
+// #ifdef RUN_NATIVE
+//     tools.append(maki::Tool{
+//       .id = "ros.mission_points",
+//       .name = "Mission Point Capture",
+//       .description = "Open RViz and save clicked map points as navigation mission parameters",
+//       .implementation =
+//         maki::Tool::InternalTool{
+//           [this](QWidget* parent) -> QWidget* {
+//             const auto mapFile = optionalFile(settingValue(getSetting("mapFile"), maki::Value::createString("")));
+//             const bool useSimTime = settingValue(getSetting("rvizUseSimTime"), maki::Value::createBool(false)).toBool();
+//             auto* widget = new RosPointCaptureWidget(services(), mapFile, useSimTime, parent);
+//             mPointCapture = widget;
+//             return widget;
+//           },
+//         },
+//     });
+//     tools.append(maki::Tool{.id = "rviz",
+//                             .name = "Rviz",
+//                             .description = "Open the RVIZ tool in an external window",
+//                             .implementation = maki::Tool::ExternalTool{
+//                               [this]() { return launchRviz(); },
+//                             }});
+// #endif
+//     ui->registerTools(languageName(), tools);
+//   }
 
-  if (auto logger = mServices->logger())
-  {
-    logging::gSourceName = languageName().toStdString();
-    logging::gSilentLog = false;
-    logger->registerPlugin(languageName(), logging::gLogToStream);
-  }
-
-#ifdef RUN_NATIVE
-  bool isNative = true;
-#else
-  bool isNative = false;
-#endif
-  if (auto ui = mServices->ui())
-  {
-    QList<maki::Tool> tools{
-      maki::Tool{.id = "ros.parameters",
-                 .name = "Runtime Parameters",
-                 .description = "Inspect and change live ROS 2 node parameters",
-                 .implementation =
-                   maki::Tool::InternalTool{
-                     [isNative](QWidget* parent = nullptr) -> QWidget* { return new RosParameterWidget(isNative, parent); },
-                   }},
-      maki::Tool{.id = "ros.graph",
-                 .name = "ROS Graph Explorer",
-                 .description = "Inspect running ROS nodes, topics, services and actions",
-                 .implementation =
-                   maki::Tool::InternalTool{
-                     [isNative](QWidget* parent = nullptr) -> QWidget* { return new RosGraphWidget(isNative, parent); },
-                   }},
-    };
-#ifdef RUN_NATIVE
-    tools.append(maki::Tool{
-      .id = "ros.mission_points",
-      .name = "Mission Point Capture",
-      .description = "Open RViz and save clicked map points as navigation mission parameters",
-      .implementation =
-        maki::Tool::InternalTool{
-          [this](QWidget* parent) -> QWidget* {
-            const auto mapFile = optionalFile(settingValue(getSetting("mapFile"), maki::Value::createString("")));
-            const bool useSimTime = settingValue(getSetting("rvizUseSimTime"), maki::Value::createBool(false)).toBool();
-            auto* widget = new RosPointCaptureWidget(mServices, mapFile, useSimTime, parent);
-            mPointCapture = widget;
-            return widget;
-          },
-        },
-    });
-    tools.append(maki::Tool{.id = "rviz",
-                            .name = "Rviz",
-                            .description = "Open the RVIZ tool in an external window",
-                            .implementation = maki::Tool::ExternalTool{
-                              [this]() { return launchRviz(); },
-                            }});
-#endif
-    ui->registerTools(languageName(), tools);
-  }
-
-  buildSettings();
-}
-
-QList<std::shared_ptr<maki::IPipelineAction>> ROSPlugin::pipelineActions()
+QVector<std::shared_ptr<maki::IPipelineAction>> ROSPlugin::pipelineActions()
 {
   return {
     std::make_shared<RosCopySources>(),
@@ -385,12 +371,10 @@ Result<maki::PipelineArtifact> ROSPlugin::launchRosProject(const maki::PipelineA
   return maki::PipelineArtifact{};
 }
 
-void ROSPlugin::buildSettings()
+void ROSPlugin::buildSettings(QVector<maki::SettingField>& settings)
 {
-  mSettings.clear();
-
-  auto add = [this](const QString& key, const QString& label, const QString& description, const koda::types::TypeReference& type,
-                    const maki::Value& defaultValue, const RecordValue& metadata = {}) {
+  auto add = [&settings](const QString& key, const QString& label, const QString& description, const koda::types::TypeReference& type,
+                         const maki::Value& defaultValue, const RecordValue& metadata = {}) {
     maki::SettingField setting;
     setting.setKey(key);
     setting.setLabel(label);
@@ -398,7 +382,7 @@ void ROSPlugin::buildSettings()
     setting.setType(type);
     setting.setDefaultValue(defaultValue);
     setting.setMetadata(metadata);
-    mSettings.push_back(setting);
+    settings.push_back(setting);
   };
 
   maki::RecordValue mapFileMetadata;

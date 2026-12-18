@@ -39,9 +39,9 @@
 #include "config_table.h"
 #include "document/canvas_info.h"
 #include "document/flow_info.h"
+#include "document_service.h"
 #include "host_services.h"
 #include "keys.h"
-#include "logger.h"
 #include "logging.h"
 #include "macros.h"
 #include "monitoring/tcp_execution_receiver.h"
@@ -50,9 +50,10 @@
 #include "pipeline/pipeline_graph.h"
 #include "pipeline/plugin_action_registry.h"
 #include "pipeline/plugin_pipeline.h"
-#include "plugin/iplugin.h"
+#include "plugin_action_palette.h"
 #include "plugin_manager.h"
 #include "plugin_tab.h"
+#include "plugin_ui_service.h"
 #include "plugin_view.h"
 #include "process_log_bridge.h"
 #include "result.h"
@@ -63,7 +64,6 @@
 #include "tutorials/tours/first_tour.h"
 #include "type_registry.h"
 #include "types.h"
-#include "url_helpers.h"
 #include "widgets/controls/capability_call_selector.h"
 #include "widgets/dialogs/prompt.h"
 #include "widgets/dialogs/text_prompt.h"
@@ -158,24 +158,57 @@ VoidResult MainWindow::start()
   mSettingsManager = std::make_shared<SettingsManager>(mThemeManager, this);
   mLanguageManager = std::make_shared<LanguageManager>(this);
   mTraceabilityService = std::make_shared<maki::TraceabilityService>();
+  mDocumentService = std::make_shared<DocumentService>(SaveInfo::instance(), *mMissionParameters);
   mRouter = std::make_shared<EdgeRouter>();
 
   // auto processPipeline = new Pipeline(this);
   mPipeline = new Pipeline(this);
   mPluginPipeline = new maki::PluginPipeline(this);
-  mLogger = new Logger(this);
   mNotificationManager = new NotificationManager(mEditorWorkspace, this);
-  mPluginManager = std::make_unique<PluginManager>(mPipeline, this);
+
+  // Plugin stuff
+  mPluginTab = new PluginTab(mSpecialTabsMenu, mToolsMenu, mEditorWorkspace, this);
+  mPluginPalette = new PluginActionPalette(*mPipelineTab, [this]() { return mSettingsManager->appearance().numberOfColumns; }, this);
+
+  PluginManager::HostBindings bindings;
+  bindings.createServices = [this](const maki::Manifest& manifest) -> std::unique_ptr<maki::IHostServices> {
+    auto ui = std::make_unique<PluginUIService>(
+      manifest.id, *this, [this](const QString& owner, const QString& id) { mPluginTab->openScene(owner + "/" + id); },
+      [this](const QString& owner, const QString& id) { mPluginTab->updateScene(owner + "/" + id); }, [this]() { return mPluginTab->currentTheme(); });
+
+    auto services = std::make_unique<HostServices>(manifest.id, manifest.name, QCoreApplication::applicationDirPath(), *mDocumentService, *mTraceabilityService,
+                                                   std::move(ui), *mLogTable, *mNotificationManager);
+
+    connect(services.get(), &HostServices::onFocusOnNode, this, &MainWindow::focusOn);
+    return services;
+  };
+  bindings.releaseHostUi = [this](const QString& pluginId, maki::IHostServices& services) -> VoidResult {
+    auto& host = static_cast<HostServices&>(services);
+
+    host.beginUiShutdown();
+    host.destroyDialogs();
+
+    // Remove simulation controls from existing canvases.
+    for (auto* editor : mEditorWorkspace->editors())
+      if (auto* view = qobject_cast<CanvasView*>(editor))
+      {
+        if (auto* canvas = qobject_cast<Canvas*>(view->scene()))
+          canvas->clearFocusImmediately();
+      }
+
+    host.destroySimulationControls();
+    return VoidResult();
+  };
+
+  mPluginManager = std::make_unique<PluginManager>(*mPluginPipeline, *mPluginTab, *mPluginPalette, std::move(bindings));
   mMonitoringServer = new maki::TcpExecutionReceiver(5555, QHostAddress::LocalHost, this);
 
-  mPluginTab = new PluginTab(mSpecialTabsMenu, mToolsMenu, this);
+  mPluginTab = new PluginTab(mSpecialTabsMenu, mToolsMenu, mEditorWorkspace, this);
 
   mMissionParameters->documentUpdated();
 
-  mHostServices = new HostServices(mPipeline, mSettingsManager.get(), QCoreApplication::applicationDirPath(), this);
-  mHostServices->setPluginTab(mPluginTab);
-  mHostServices->setLogger(mLogger);
-  mHostServices->setTraceability(mTraceabilityService.get());
+  // mHostServices = new HostServices(this);
+  // mHostServices->setTraceability(mTraceabilityService.get());
 
   new ProcessLogBridge(mPipeline, mLogTable, "Plugins", "plugin.install", "shared");
 
@@ -191,7 +224,7 @@ VoidResult MainWindow::start()
   // Load elements after the system started
   QTimer::singleShot(0, this, [this]() {
     if (mPluginManager && mSettingsManager)
-      LOG_WARN_ON_FAILURE(mPluginManager->start(mSettingsManager->plugins(), mHostServices));
+      LOG_WARN_ON_FAILURE(mPluginManager->start());
 
     onSettingsChanged();
 
@@ -306,9 +339,6 @@ void MainWindow::onSettingsChanged()
 
   if (mInfoText && !mSettingsManager->general().showWelcomeMessage)
     mInfoText->clear();
-
-  if (mPluginManager)
-    mPluginManager->settingsChanged(mSettingsManager->plugins(), mHostServices);
 
   if (mRouter)
     mRouter->setRouteOption((EdgeRouter::Option)mSettingsManager->appearance().edgeShape);
@@ -427,21 +457,21 @@ void MainWindow::bind()
   mOpenInfoPanel->setShortcut(QKeySequence(Qt::Key_F8));
   mOpenPropertiesPanel->setShortcut(QKeySequence(Qt::Key_F9));
 
-  connect(mPluginTab, &PluginTab::openInternalToolRequested, this,
-          [this](const QString& id, const QIcon& icon, std::function<QWidget*(QWidget * parent)> create) {
-            if (!mEditorWorkspace || !create)
-              return;
+  // connect(mPluginTab, &PluginTab::openInternalToolRequested, this,
+  //         [this](const QString& id, const QIcon& icon, std::function<QWidget*(QWidget * parent)> create) {
+  //           if (!mEditorWorkspace || !create)
+  //             return;
 
-            auto* toolView = create(mEditorWorkspace);
-            mEditorWorkspace->addEditor(id, toolView, id, icon, true, true);
-            mEditorWorkspace->activateEditor(id);
-          });
-  connect(mPluginTab, &PluginTab::openView, this, &MainWindow::addPluginTab);
-  connect(mPluginTab, &PluginTab::closeView, this, &MainWindow::removePluginTab);
-  connect(mPluginTab, &PluginTab::createMissionParameter, this, [this](const maki::MissionParameter& parameter, VoidResult& result) {
-    if (mMissionParameters)
-      result = mMissionParameters->addParameter(parameter);
-  });
+  //           auto* toolView = create(mEditorWorkspace);
+  //           mEditorWorkspace->addEditor(id, toolView, id, icon, true, true);
+  //           mEditorWorkspace->activateEditor(id);
+  //         });
+  // connect(mPluginTab, &PluginTab::openView, this, &MainWindow::addPluginTab);
+  // connect(mPluginTab, &PluginTab::closeView, this, &MainWindow::removePluginTab);
+  // connect(mPluginTab, &PluginTab::createMissionParameter, this, [this](const maki::MissionParameter& parameter, VoidResult& result) {
+  //   if (mMissionParameters)
+  //     result = mMissionParameters->addParameter(parameter);
+  // });
 
   mActionToggleToasts->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_M));
   connect(mActionToggleToasts, &QAction::toggled, this, [this](bool toggled) {
@@ -473,15 +503,25 @@ void MainWindow::bind()
 
   // Setting actions =============================================================
   connect(mOpenAllSettings, &QAction::triggered, this, [this] {
-    SettingsDialog* settingsDialog = new SettingsDialog(tr("Settings"), mSettingsManager, mLanguageManager, this);
+    if (!mPluginManager)
+      return;
+    if (mPluginPipeline && mPluginPipeline->isRunning())
+    {
+      NOTIFY_WARNING("Settings", "Finish the current generation pipeline before editing plugin settings.");
+      return;
+    }
+    auto* settingsDialog = new SettingsDialog(tr("Settings"), mSettingsManager, mLanguageManager, mPluginManager->pluginSettings(),
+                                              mPluginManager->pluginStatus(), this);
     settingsDialog->setAttribute(Qt::WA_DeleteOnClose);
+    settingsDialog->setWindowModality(Qt::WindowModal);
+    connect(settingsDialog, &SettingsDialog::pluginSettingsSaved, mPluginManager.get(), &PluginManager::applyPluginSettings);
     settingsDialog->show();
   });
   mOpenAllSettings->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
 
   connect(mActionDocumentation, &QAction::triggered, this, [] {
     if (maki::warningPrompt(tr("Going outside %1").arg(Config::APPLICATION_NAME), tr("This will open the documentation on your default browser. Continue?")))
-      if (!maki::openUrl(QUrl(Config::MAKI_WEBSITE)))
+      if (!QDesktopServices::openUrl(QUrl(Config::MAKI_WEBSITE)))
         NOTIFY_WARNING(Config::APPLICATION_NAME.toStdString(), "Could not open the documentation");
   });
   mActionDocumentation->setShortcut(QKeySequence(Qt::Key_F1));
@@ -507,7 +547,7 @@ void MainWindow::bind()
   connect(mPropertiesMenu, &PropertiesMenu::flowSelected, this,
           [this](const QString& flowId, const QString& nodeId) { focusOn(nodeId, flowId, maki::FocusProperties::internal()); });
   connect(mPropertiesMenu, &PropertiesMenu::flowCreationRequested, this, &MainWindow::createFlow);
-  connect(mHostServices, &HostServices::onFocusOnNode, this, &MainWindow::focusOn);
+  // connect(mHostServices, &HostServices::onFocusOnNode, this, &MainWindow::focusOn);
 
   connect(mSystemMenu, &SystemMenu::editPipeline, this, &MainWindow::onActionEditPipeline);
   connect(mSystemMenu, &SystemMenu::removePipeline, this, &MainWindow::onActionDeletePipeline);
@@ -537,80 +577,63 @@ void MainWindow::bind()
   connect(mSaveHandler.get(), &SaveHandler::fileLoaded, this, &MainWindow::onFileLoaded);
   connect(mSaveHandler.get(), &SaveHandler::fileSaved, mSettingsManager.get(), &SettingsManager::addRecentFile);
 
-  connect(mPluginManager.get(), &PluginManager::cleanStalePlugins, [this](const QStringList& availablePlugins) {
-    if (!mSettingsManager)
-      return;
+  // connect(mPluginManager.get(), &PluginManager::pluginAdded, [this](const PluginManager::Plugin& plugin) {
+  //   LOG_INFO("====== Plugin added ======");
+  //   const auto& pplugin = plugin.plugin;
 
-    auto toClean = mSettingsManager->plugins();
-    for (const auto& plugin : toClean.plugins)
-    {
-      LOG_DEBUG("Checking if {} is available: {}", plugin.name, availablePlugins.join(","));
-      if (!availablePlugins.contains(plugin.name))
-      {
-        LOG_INFO("Stale plugin: {}, removing from the settings", plugin.name);
-        mSettingsManager->cleanPluginSetting(plugin.name);
-      }
-    }
-  });
-  connect(mPluginManager.get(), &PluginManager::pluginAdded, [this](const PluginManager::Plugin& plugin) {
-    LOG_INFO("====== Plugin added ======");
-    const auto& pplugin = plugin.plugin;
-    if (mSettingsManager)
-      mSettingsManager->registerSettings(pplugin->languageName(), pplugin->version(), pplugin->manifest().iconPath, pplugin->settings());
+  //   QJsonObject library;
+  //   library[ConfigKeys::NAME] = pplugin->languageName();
+  //   library[ConfigKeys::TYPE] = ConfigKeys::PIPELINE;
 
-    QJsonObject library;
-    library[ConfigKeys::NAME] = pplugin->languageName();
-    library[ConfigKeys::TYPE] = ConfigKeys::PIPELINE;
+  //   QJsonArray nodes;
+  //   for (const auto& action : pplugin->pipelineActions())
+  //   {
+  //     LOG_DEBUG("Registering action: {}", action->id());
+  //     LOG_WARN_ON_FAILURE(maki::PipelineActionRegistry::instance().registerAction(pplugin->languageName(), action));
 
-    QJsonArray nodes;
-    for (const auto& action : pplugin->pipelineActions())
-    {
-      LOG_DEBUG("Registering action: {}", action->id());
-      LOG_WARN_ON_FAILURE(maki::PipelineActionRegistry::instance().registerAction(pplugin->languageName(), action));
+  //     QJsonObject node;
+  //     node[ConfigKeys::TYPE] = action->id();
 
-      QJsonObject node;
-      node[ConfigKeys::TYPE] = action->id();
+  //     QJsonObject body;
+  //     body[ConfigKeys::SHAPE] = "ellipse";
+  //     body[ConfigKeys::TEXT_COLOR] = "#FFFFFF";
+  //     body[ConfigKeys::BACKGROUND_COLOR] = "#D1D1D1";
+  //     body[ConfigKeys::WIDTH] = 100;
+  //     body[ConfigKeys::HEIGHT] = 100;
+  //     body[ConfigKeys::ICON] = pplugin->manifest().iconPath;
 
-      QJsonObject body;
-      body[ConfigKeys::SHAPE] = "ellipse";
-      body[ConfigKeys::TEXT_COLOR] = "#FFFFFF";
-      body[ConfigKeys::BACKGROUND_COLOR] = "#D1D1D1";
-      body[ConfigKeys::WIDTH] = 100;
-      body[ConfigKeys::HEIGHT] = 100;
-      body[ConfigKeys::ICON] = pplugin->manifest().iconPath;
+  //     node[ConfigKeys::BODY] = body;
 
-      node[ConfigKeys::BODY] = body;
+  //     QJsonArray ports = {"in", "out"};
+  //     node[ConfigKeys::PORTS] = ports;
 
-      QJsonArray ports = {"in", "out"};
-      node[ConfigKeys::PORTS] = ports;
+  //     QJsonArray properties;
+  //     QJsonObject name;
+  //     QJsonObject nameDefault;
+  //     name[ConfigKeys::ID] = "name";
+  //     name[ConfigKeys::TYPE] = "string";
+  //     nameDefault[ConfigKeys::KIND] = "string";
+  //     nameDefault[ConfigKeys::VALUE] = action->displayName();
+  //     name[ConfigKeys::DEFAULT] = nameDefault;
+  //     properties.append(name);
 
-      QJsonArray properties;
-      QJsonObject name;
-      QJsonObject nameDefault;
-      name[ConfigKeys::ID] = "name";
-      name[ConfigKeys::TYPE] = "string";
-      nameDefault[ConfigKeys::KIND] = "string";
-      nameDefault[ConfigKeys::VALUE] = action->displayName();
-      name[ConfigKeys::DEFAULT] = nameDefault;
-      properties.append(name);
+  //     for (const auto& p : action->parameters())
+  //     {
+  //       QJsonObject prop;
+  //       prop[ConfigKeys::ID] = p.getid();
+  //       prop[ConfigKeys::TYPE] = QString::fromStdString(p.gettype().toString());
+  //       if (const auto* val = maki::asValue(p.getvalue()))
+  //         name[ConfigKeys::DEFAULT] = val->toJson();
+  //       properties.append(prop);
+  //     }
 
-      for (const auto& p : action->parameters())
-      {
-        QJsonObject prop;
-        prop[ConfigKeys::ID] = p.getid();
-        prop[ConfigKeys::TYPE] = QString::fromStdString(p.gettype().toString());
-        if (const auto* val = maki::asValue(p.getvalue()))
-          name[ConfigKeys::DEFAULT] = val->toJson();
-        properties.append(prop);
-      }
+  //     node[ConfigKeys::PROPERTIES] = properties;
+  //     nodes.append(node);
+  //   }
 
-      node[ConfigKeys::PROPERTIES] = properties;
-      nodes.append(node);
-    }
-
-    library[ConfigKeys::NODES] = nodes;
-    LOG_WARN_ON_FAILURE(loadElementLibrary(library[ConfigKeys::NAME].toString(), library, false));
-  });
+  //   library[ConfigKeys::NODES] = nodes;
+  //   LOG_WARN_ON_FAILURE(loadElementLibrary(library[ConfigKeys::NAME].toString(), library, false));
+  // });
   connect(mSettingsManager.get(), &SettingsManager::settingsChanged, this, &MainWindow::onSettingsChanged);
 
   // Pipeline stuff =============================================================
@@ -1136,7 +1159,7 @@ void MainWindow::onActionGenerate(const QString& pipelineId, bool fromScratch)
 
   QByteArray byteArray;
   QDataStream out(&byteArray, QIODevice::WriteOnly);
-  out << mHostServices->document()->getnodes();
+  // out << mHostServices->document()->getnodes();
 
   if (SaveInfo::instance().name.isEmpty() && !onActionSave().IsSuccess())
     return;
@@ -1437,7 +1460,7 @@ void MainWindow::onFileLoaded(const QString& file, const SaveInfo& info, const Q
   GeneralSettings general = mSettingsManager->general();
   general.lastOpenFileDir = mSaveHandler->lastDir();
   mSettingsManager->setGeneral(general);
-  mSettingsManager->applySettings();
+  LOG_WARN_ON_FAILURE(mSettingsManager->applySettings());
 
   // Make sure the menus are updated
   SaveInfo::instance().publish(DocumentEvent{.type = DocumentEvent::Type::DocumentReplaced});
@@ -1884,7 +1907,7 @@ void MainWindow::startFirstTour(bool onStartUp)
         auto general = mSettingsManager->general();
         general.showTourOnStart = false;
         mSettingsManager->setGeneral(general);
-        mSettingsManager->applySettings();
+        LOG_WARN_ON_FAILURE(mSettingsManager->applySettings());
       }
     };
 

@@ -1,47 +1,95 @@
 #include "plugin_action_registry.h"
 
+#include <QSet>
+
 #include "logging.h"
 #include "pipeline_action.h"
 
+namespace
+{
+QString owned(const QString& text)
+{
+  return QString(text.constData(), text.size());
+}
+}  // namespace
+
 namespace maki
 {
-
 PipelineActionRegistry& PipelineActionRegistry::instance()
 {
-  static PipelineActionRegistry actionRegistry;
-  return actionRegistry;
+  static PipelineActionRegistry registry;
+  return registry;
 }
 
 VoidResult PipelineActionRegistry::registerAction(const QString& pluginId, std::shared_ptr<IPipelineAction> action)
 {
-  if (mActions.contains(action->id()))
-    return VoidResult::Failed("Action already registred: {}", action->id());
+  return registerActions(pluginId, {std::move(action)});
+}
 
-  mActions.insert(action->id(), action);
-  if (mActionPluginIds.contains(pluginId))
-    mActionPluginIds[pluginId] += action->id();
-  else
-    mActionPluginIds.insert(pluginId, {action->id()});
+VoidResult PipelineActionRegistry::registerActions(const QString& pluginId, const QList<std::shared_ptr<IPipelineAction>>& actions)
+{
+  if (pluginId.isEmpty())
+    return VoidResult::Failed("Empty plugin ID");
 
-  LOG_DEBUG("Adding action: {} of plugin: {} to the registry", action->id(), pluginId);
+  // Validate ALL contributions before modifying the registry.
+  QSet<QString> ids;
+  QList<QString> keys;
+  for (const auto& action : actions)
+  {
+    if (!action)
+      return VoidResult::Failed("Null action contributed by {}", pluginId);
+    const auto id = owned(action->id());
+    if (id.isEmpty() || ids.contains(id) || mActions.contains(id))
+      return VoidResult::Failed("Empty or duplicate pipeline action '{}'", id);
+    ids.insert(id);
+    keys.append(id);
+  }
 
+  for (qsizetype i = 0; i < actions.size(); ++i)
+    mActions.insert(keys[i], Entry{owned(pluginId), actions[i]});
+
+  return VoidResult();
+}
+
+VoidResult PipelineActionRegistry::canUnregisterPlugin(const QString& pluginId) const
+{
+  for (auto it = mActions.cbegin(); it != mActions.cend(); ++it)
+    if (it->owner == pluginId && it->action.use_count() != 1)
+      return VoidResult::Failed("Action '{}' is still referenced ({} owners)", it.key(), it->action.use_count());
+  return VoidResult();
+}
+
+VoidResult PipelineActionRegistry::unregisterPlugin(const QString& pluginId)
+{
+  RETURN_ON_FAILURE(canUnregisterPlugin(pluginId));
+
+  for (auto it = mActions.begin(); it != mActions.end();)
+    if (it->owner == pluginId)
+      it = mActions.erase(it);
+    else
+      ++it;
   return VoidResult();
 }
 
 std::shared_ptr<IPipelineAction> PipelineActionRegistry::action(const QString& id) const
 {
-  return mActions.value(id, nullptr);
+  const auto it = mActions.constFind(id);
+  return it == mActions.cend() ? nullptr : it->action;
 }
 
 QVector<std::shared_ptr<IPipelineAction>> PipelineActionRegistry::actionsOfPlugin(const QString& pluginId) const
 {
-  const auto& actionIds = mActionPluginIds.value(pluginId);
+  QVector<std::shared_ptr<IPipelineAction>> result;
+  for (auto it = mActions.cbegin(); it != mActions.cend(); ++it)
+    if (it->owner == pluginId)
+      result.append(it->action);
+  return result;
+}
 
-  QVector<std::shared_ptr<IPipelineAction>> actions;
-  actions.reserve(actionIds.size());
-  std::transform(actionIds.cbegin(), actionIds.cend(), std::back_inserter(actions), [this](const auto& id) { return action(id); });
-
-  return actions;
+QString PipelineActionRegistry::ownerOf(const QString& id) const
+{
+  const auto it = mActions.constFind(id);
+  return it == mActions.cend() ? QString{} : it->owner;
 }
 
 bool PipelineActionRegistry::contains(const QString& id) const
@@ -51,8 +99,7 @@ bool PipelineActionRegistry::contains(const QString& id) const
 
 void PipelineActionRegistry::printAll() const
 {
-  LOG_INFO("Available actions:");
-  for (const auto& a : mActions)
-    LOG_INFO("Id: {} - Action Id: {}", a->id(), a->displayName());
+  for (auto it = mActions.cbegin(); it != mActions.cend(); ++it)
+    LOG_INFO("{}: {}", it->owner, it.key());
 }
 }  // namespace maki

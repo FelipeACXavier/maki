@@ -10,7 +10,7 @@
 #include "actions/create_project.h"
 #include "logging.h"
 #include "plugin/idocument.h"
-#include "plugin/ilogging.h"
+#include "plugin/ilogger.h"
 #include "plugin/ipipeline.h"
 #include "plugin/isettings.h"
 #include "plugin/iui.h"
@@ -19,7 +19,7 @@
 namespace maki
 {
 
-bool PlatformIOPlugin::setup()
+bool PlatformIOPlugin::setup(const maki::PluginContext& context)
 {
   // Use the full path for the command
   const QString home = QDir::homePath();
@@ -50,9 +50,9 @@ bool PlatformIOPlugin::setup()
   //   monitor(mCurrentOutputFolder);
   // });
 
-  // if (mServices)
+  // if (services())
   // {
-  //   mServices->addMainTab(
+  //   services()->addMainTab(
   //       "platformio.project",
   //       "PlatformIO",
   //       mProjectPage,
@@ -61,7 +61,7 @@ bool PlatformIOPlugin::setup()
   //   mOutputPanel = new QPlainTextEdit();
   //   mOutputPanel->setReadOnly(true);
 
-  //   mServices->addBottomPanel(
+  //   services()->addBottomPanel(
   //       "platformio.output",
   //       "PlatformIO Output",
   //       mOutputPanel,
@@ -83,9 +83,9 @@ bool PlatformIOPlugin::setup()
   //     monitor(mCurrentOutputFolder);
   //   });
 
-  //   mServices->addToolBarAction("platformio", buildAction);
-  //   mServices->addToolBarAction("platformio", uploadAction);
-  //   mServices->addToolBarAction("platformio", monitorAction);
+  //   services()->addToolBarAction("platformio", buildAction);
+  //   services()->addToolBarAction("platformio", uploadAction);
+  //   services()->addToolBarAction("platformio", monitorAction);
   // }
 
   return true;
@@ -104,24 +104,11 @@ bool PlatformIOPlugin::tearDown()
   return true;
 }
 
-void PlatformIOPlugin::buildSettings()
+void PlatformIOPlugin::buildSettings(QVector<maki::SettingField>& settings)
 {
 }
 
-void PlatformIOPlugin::setHostServices(maki::IHostServices* services)
-{
-  mServices = services;
-  if (auto logger = mServices->logger())
-  {
-    logging::gSourceName = languageName().toStdString();
-    logging::gSilentLog = false;
-    logger->registerPlugin(languageName(), logging::gLogToStream);
-  }
-
-  buildSettings();
-}
-
-QList<std::shared_ptr<maki::IPipelineAction>> PlatformIOPlugin::pipelineActions()
+QVector<std::shared_ptr<maki::IPipelineAction>> PlatformIOPlugin::pipelineActions()
 {
   return {
     std::make_shared<PlatformIOCreateProject>(this),
@@ -134,10 +121,9 @@ Result<maki::PipelineArtifact> PlatformIOPlugin::initialiseProject(const QDir& o
 {
   LOG_DEBUG("Initialising PlatformIO project");
 
-  if (!setup())
-    return Result<maki::PipelineArtifact>::Failed("Failed to setup plugin");
-  else if (!pipeline)
-    return Result<maki::PipelineArtifact>::Failed("No pipeline provided");
+  // if (!setup())
+  //   return Result<maki::PipelineArtifact>::Failed("Failed to setup plugin");
+  // else if (!pipeline) return Result<maki::PipelineArtifact>::Failed("No pipeline provided");
 
   auto projectFolder = outputFolder;
   if (projectFolder.exists())
@@ -180,10 +166,10 @@ Result<maki::PipelineArtifact> PlatformIOPlugin::initialiseProject(const QDir& o
 
 Result<maki::PipelineArtifact> PlatformIOPlugin::buildProject(const maki::PipelineArtifact& artifact, const QDir& outputFolder, maki::IPipeline* pipeline)
 {
-  if (!setup())
-    return Result<maki::PipelineArtifact>::Failed("Failed to setup plugin");
-  else if (!artifact.paths.contains("rootDir"))
-    return Result<maki::PipelineArtifact>::Failed("buildProject, missing root folder");
+  // if (!setup())
+  //   return Result<maki::PipelineArtifact>::Failed("Failed to setup plugin");
+  // else if (!artifact.paths.contains("rootDir"))
+  //   return Result<maki::PipelineArtifact>::Failed("buildProject, missing root folder");
 
   const QString projectDir = artifact.paths["rootDir"].toString();
   const auto profile = mProjectPage->profile();
@@ -372,7 +358,7 @@ void PlatformIOPlugin::appendOutput(const QString& text)
   if (mOutputPanel)
     mOutputPanel->appendPlainText(text.trimmed());
 
-  if (mServices)
+  if (services())
     LOG_INFO("{}", text.trimmed());
 }
 

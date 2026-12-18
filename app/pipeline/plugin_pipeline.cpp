@@ -13,7 +13,6 @@
 
 #include "action_scheduler.h"
 #include "app_configs.h"
-#include "logging.h"
 #include "notifications.h"
 #include "plugin_action_registry.h"
 #include "style_helpers.h"
@@ -53,7 +52,20 @@ PluginPipeline::PluginPipeline(QObject* parent)
     // its groups are cleared. Keep it because the scheduler deletes runners.
     connect(runner, &Pipeline::finishedLast, this, [this, nodeId](const Pipeline::Info& info, int, const QString&) {
       mRunners[nodeId] = nullptr;
-      mCompletedProcessInfo.insert(nodeId, info);
+      auto snapshot = info;
+      auto detach = [](QString& text) { text = QString(text.constData(), text.size()); };
+      detach(snapshot.current);
+      detach(snapshot.currentPath);
+      for (auto& group : snapshot.groupInfo)
+      {
+        detach(group.name);
+        for (auto& process : group.processes)
+        {
+          detach(process.name);
+          detach(process.originalName);
+        }
+      }
+      mCompletedProcessInfo.insert(nodeId, std::move(snapshot));
       queueProgressRefresh(true);
     });
 
@@ -61,9 +73,10 @@ PluginPipeline::PluginPipeline(QObject* parent)
     queueProgressRefresh();
   });
   connect(mScheduler, &ActionScheduler::nodeStarted, this, [this](const QString& id, const QString& displayName) {
-    mActiveNodes.insert(id, displayName);
-    mNodeNames.insert(id, displayName);
-    emit nodeStarted(id, displayName);
+    const QString label(displayName.constData(), displayName.size());
+    mActiveNodes.insert(id, label);
+    mNodeNames.insert(id, label);
+    emit nodeStarted(id, label);
     refreshProgress();
   });
   connect(mScheduler, &ActionScheduler::nodeFinished, this, [this](const QString& id) {
@@ -105,6 +118,24 @@ PipelineActionRegistry* PluginPipeline::registry() const
 bool PluginPipeline::isRunning() const
 {
   return mScheduler->isRunning();
+}
+
+VoidResult PluginPipeline::releaseIdleResources()
+{
+  RETURN_ON_FAILURE(mScheduler->releaseIdleResources());
+  mActiveNodes.clear();
+  mRunners.clear();
+  mCompletedProcessInfo.clear();
+  mNodeNames.clear();
+  mFailedNodes.clear();
+  mSucceededNodes.clear();
+  mNodeOrder.clear();
+  mPipelineId.clear();
+  mCompleted = 0;
+  mTotal = 0;
+  mRefreshQueued = false;
+  ++mProgressEpoch;
+  return VoidResult();
 }
 
 void PluginPipeline::setMaxParallelActions(int count)
@@ -156,6 +187,7 @@ VoidResult PluginPipeline::run(const PipelineGraph& graph, const PipelineContext
   mProgressId.clear();
   mPipelineId = graph.id;
   mRefreshQueued = false;
+  ++mProgressEpoch;
 
   return mScheduler->run(graph, executionContext);
 }
@@ -166,7 +198,10 @@ void PluginPipeline::queueProgressRefresh(bool forceUpdate)
     return;
 
   mRefreshQueued = true;
-  QTimer::singleShot(0, this, [this, forceUpdate]() {
+  const auto epoch = mProgressEpoch;
+  QTimer::singleShot(0, this, [this, forceUpdate, epoch]() {
+    if (epoch != mProgressEpoch)
+      return;
     mRefreshQueued = false;
     if (mScheduler->isRunning() || forceUpdate)
       refreshProgress();

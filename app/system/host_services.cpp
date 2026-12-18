@@ -1,54 +1,59 @@
 #include "host_services.h"
 
-#include "document/save_info.h"
-#include "plugin/idocument.h"
-#include "plugin/ilogging.h"
-#include "plugin/ipipeline.h"
-#include "plugin/iui.h"
+#include <QCoreApplication>
+#include <QEvent>
+#include <QMetaObject>
+#include <QThread>
+#include <utility>
 
-HostServices::HostServices(maki::IPipeline* pipeline, maki::ISettings* settings, const QString& root, QObject* parent)
-    : QObject(parent)
-    , mPipeline(pipeline)
-    , mSettings(settings)
-    , mPluginTab(nullptr)
-    , mLogger(nullptr)
-    , mRoot(root)
+#include "plugin_ui_service.h"
+
+namespace
 {
+QString ownedString(const QString& value)
+{
+  return value.isNull() ? QString{} : QString(value.constData(), value.size());
+}
+}  // namespace
+
+HostServices::HostServices(const QString& pluginId, const QString& pluginName, const QString& root, IDocument& document,
+                           maki::ITraceabilityService& traceability, std::unique_ptr<PluginUIService> ui, LogTableWidget& logTable,
+                           NotificationManager& notifications)
+    : mDocument(document)
+    , mTraceability(traceability)
+    , mRoot(ownedString(root))
+    , mUI(std::move(ui))
+    , mLogger(pluginId, pluginName, logTable)
+    , mNotifications(pluginName.isEmpty() ? pluginId : pluginName, notifications, mLogger)
+{
+  Q_ASSERT(mUI);
 }
 
-void HostServices::setPluginTab(maki::IUI* tab)
-{
-  mPluginTab = tab;
-}
-
-void HostServices::setLogger(maki::ILogging* logger)
-{
-  mLogger = logger;
-}
-
-void HostServices::setTraceability(maki::ITraceabilityService* traceability)
-{
-  mTraceability = traceability;
-}
+HostServices::~HostServices() = default;
 
 IDocument* HostServices::document() const
 {
-  return &SaveInfo::instance();
-}
-
-maki::ISettings* HostServices::settings() const
-{
-  return mSettings;
-}
-
-maki::IPipeline* HostServices::pipeline() const
-{
-  return mPipeline;
+  return &mDocument;
 }
 
 maki::IUI* HostServices::ui() const
 {
-  return mPluginTab;
+  return mUI.get();
+}
+
+maki::ILogger* HostServices::logger() const
+{
+  return &mLogger;
+}
+
+maki::INotificationService* HostServices::notifications() const
+{
+  return &mNotifications;
+}
+
+maki::ITraceabilityService* HostServices::traceability() const
+{
+  return &mTraceability;
 }
 
 QString HostServices::projectRoot() const
@@ -56,27 +61,65 @@ QString HostServices::projectRoot() const
   return mRoot;
 }
 
-maki::ILogging* HostServices::logger() const
-{
-  return mLogger;
-}
-
-maki::ITraceabilityService* HostServices::traceability() const
-{
-  return mTraceability;
-}
-
 void HostServices::verificationOnNode(const QString& nodeId, const QString& flowId, Types::VerificationStatus status, const QString& message)
 {
-  emit onFocusOnNode(nodeId, flowId, maki::FocusProperties::fromVerificationResult(status, message));
+  auto deliver = [this, node = ownedString(nodeId), flow = ownedString(flowId), status, message = ownedString(message)] {
+    emit onFocusOnNode(node, flow, maki::FocusProperties::fromVerificationResult(status, message));
+  };
+
+  if (QThread::currentThread() == thread())
+    deliver();
+  else
+    QMetaObject::invokeMethod(this, std::move(deliver), Qt::QueuedConnection);
 }
 
 void HostServices::errorOnNode(const QString& nodeId, const QString& flowId, const QString& message)
 {
-  emit onFocusOnNode(nodeId, flowId, maki::FocusProperties::fromErrorMessage(message));
+  auto deliver = [this, node = ownedString(nodeId), flow = ownedString(flowId), message = ownedString(message)] {
+    emit onFocusOnNode(node, flow, maki::FocusProperties::fromErrorMessage(message));
+  };
+
+  if (QThread::currentThread() == thread())
+    deliver();
+  else
+    QMetaObject::invokeMethod(this, std::move(deliver), Qt::QueuedConnection);
 }
 
 void HostServices::simulateOnNode(const QString& nodeId, const QString& flowId, maki::SimulationProperties properties)
 {
-  emit onFocusOnNode(nodeId, flowId, maki::FocusProperties::fromSimulation(properties));
+  Q_ASSERT(QThread::currentThread() == thread());
+
+  if (mClosingUi)
+  {
+    // Reject new UI during teardown. The widget's
+    // ownership was transferred to MAKI.
+    delete properties.widget;
+    return;
+  }
+
+  mSimulationControls.track(properties.widget);
+
+  emit onFocusOnNode(ownedString(nodeId), ownedString(flowId), maki::FocusProperties::fromSimulation(properties));
+}
+
+void HostServices::beginUiShutdown()
+{
+  mClosingUi = true;
+
+  // Prevent further focus and feedback signals.
+  blockSignals(true);
+
+  // Remove pending queued service calls.
+  QCoreApplication::removePostedEvents(this, QEvent::MetaCall);
+}
+
+void HostServices::destroyDialogs()
+{
+  if (mUI)
+    mUI->destroyDialogs();
+}
+
+void HostServices::destroySimulationControls()
+{
+  mSimulationControls.clear();
 }
