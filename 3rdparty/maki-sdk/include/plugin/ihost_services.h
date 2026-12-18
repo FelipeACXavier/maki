@@ -2,8 +2,7 @@
 #include <QString>
 #include <QWidget>
 
-#include "control_widget.h"
-#include "simulation_properties.h"
+#include "control_properties.h"
 #include "types.h"
 
 class IDocument;

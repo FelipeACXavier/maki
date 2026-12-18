@@ -2,23 +2,14 @@
 
 #include <oclero/qlementine.hpp>
 
-#include "control_widget.h"
-
 namespace maki
 {
 FocusProperties FocusProperties::internal()
 {
   if (const auto* style = oclero::qlementine::appStyle())
-  {
-    return FocusProperties{
-      .color = style->theme().statusColorInfo,
-      .reason = FocusReason::INTERNAL,
-    };
-  }
+    return FocusProperties{.color = style->theme().statusColorInfo, .reason = FocusReason::INTERNAL};
   else
-  {
     return FocusProperties{.reason = FocusReason::INTERNAL};
-  }
 }
 
 FocusProperties FocusProperties::fromInfoMessage(const QString& message)

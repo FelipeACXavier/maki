@@ -3,7 +3,7 @@
 #include <QColor>
 #include <QString>
 
-#include "plugin/simulation_properties.h"
+#include "plugin/control_properties.h"
 #include "types.h"
 
 namespace maki

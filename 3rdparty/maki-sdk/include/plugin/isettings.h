@@ -4,12 +4,10 @@
 
 #include "mission_parameter.h"
 #include "result.h"
-#include "types.h"
 #include "typing/type_reference.h"
 
 namespace maki
 {
-
 struct PluginVersion;
 
 class SettingField
@@ -17,89 +15,26 @@ class SettingField
 public:
   SettingField() = default;
 
-  QString getKey() const
-  {
-    return mKey;
-  }
+  QString getKey() const;
+  QString getLabel() const;
+  QString getDescription() const;
+  Value getValue() const;
+  Value getDefaultValue() const;
 
-  QString getLabel() const
-  {
-    return mLabel;
-  }
+  koda::types::TypeReference getType() const;
+  RecordValue getMetadata() const;
 
-  QString getDescription() const
-  {
-    return mDescription;
-  }
+  void setKey(const QString& key);
+  void setLabel(const QString& label);
 
-  Value getValue() const
-  {
-    if (!mValue.isValid())
-      return getDefaultValue();
+  void setDescription(const QString& description);
+  void setValue(const Value& value);
+  void setDefaultValue(const Value& defaultValue);
+  void setType(koda::types::TypeReference type);
+  void setMetadata(const RecordValue& metadata);
 
-    return mValue;
-  }
-
-  Value getDefaultValue() const
-  {
-    return mDefaultValue;
-  }
-
-  koda::types::TypeReference getType() const
-  {
-    return mType;
-  }
-
-  RecordValue getMetadata() const
-  {
-    return mMetadata;
-  }
-
-  void setKey(const QString& key)
-  {
-    mKey = key;
-  }
-
-  void setLabel(const QString& label)
-  {
-    mLabel = label;
-  }
-
-  void setDescription(const QString& description)
-  {
-    mDescription = description;
-  }
-
-  void setValue(const Value& value)
-  {
-    mValue = value;
-  }
-
-  void setDefaultValue(const Value& defaultValue)
-  {
-    mDefaultValue = defaultValue;
-  }
-
-  void setType(koda::types::TypeReference type)
-  {
-    mType = type;
-  }
-
-  void setMetadata(const RecordValue& metadata)
-  {
-    mMetadata = metadata;
-  }
-
-  bool operator==(const SettingField& s) const
-  {
-    return getKey() == s.getKey() && getLabel() == s.getLabel() && getDescription() == s.getDescription() && getValue() == s.getValue() &&
-           getDefaultValue() == s.getDefaultValue() && getType() == s.getType() && getMetadata() == s.getMetadata();
-  }
-
-  bool operator!=(const SettingField& s) const
-  {
-    return !(*this == s);
-  }
+  bool operator==(const SettingField& s) const;
+  bool operator!=(const SettingField& s) const;
 
 private:
   QString mKey;
